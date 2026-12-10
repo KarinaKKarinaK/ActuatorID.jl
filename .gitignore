@@ -4,3 +4,4 @@ Manifest.toml
 *.jl.mem
 examples/*.html
 validation/data/zoo/*/log.csv
+__pycache__/
