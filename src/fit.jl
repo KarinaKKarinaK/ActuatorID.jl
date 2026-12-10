@@ -18,8 +18,9 @@ end
 
 const MOTOR = (:k, :kv, :b, :c, :limit, :delay)
 const GRAVITY = (:gravity_sin, :gravity_cos)
-# starting values for the two gear parameters when they are fitted, rad
-const GEAR_START = (deadband = 0.002, backlash = 0.01)
+# starting values for the optional parameters when they are fitted
+const GEAR_START = (deadband = 0.002, backlash = 0.01, load_friction = 0.05,
+    profile_acceleration = 40.0, profile_speed = 2.0)   # a low speed limit, so it is felt from the start
 
 # The optimizer works on unbounded numbers. Logs keep gains, friction and the torque
 # limit positive, a logistic keeps the delay between 0 and max_delay, gravity is free.
@@ -51,7 +52,7 @@ end
 # residuals so the optimizer can back off.
 function residuals(p, t, command, angle; tol = 1e-7)
     failed() = fill(oftype(p.k, 1e3), length(angle))
-    all(isfinite, (p.k, p.kv, p.b, p.c, p.delay, p.gravity_sin, p.gravity_cos, p.deadband, p.backlash)) || return failed()
+    all(isfinite, (p.k, p.kv, p.b, p.c, p.delay, p.gravity_sin, p.gravity_cos, p.deadband, p.backlash, p.load_friction)) || return failed()
     model = simulate(p, t, command; angle0 = angle[1], tol)
     model === nothing && return failed()
     return model .- angle
@@ -110,8 +111,8 @@ the log starts.
 
 By default the six motor and friction parameters are fitted. Set `gravity = true`
 for a joint that carries a gravity load. Pass `free` to choose the fitted parameters
-yourself, for example to add `:deadband` or `:backlash`; the others keep their value
-from `fixed`. The search runs from each of
+yourself, for example to add `:deadband`, `:backlash`, `:load_friction` or the motion
+profile; the others keep their value from `fixed`. The search runs from each of
 `starts` and keeps the best result.
 """
 function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
@@ -130,7 +131,7 @@ function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoPa
     searches = map(starts) do start
         x0 = map(free) do name
             value = getfield(start, name)
-            haskey(GEAR_START, name) && value == 0 && (value = GEAR_START[name])
+            haskey(GEAR_START, name) && (value == 0 || !isfinite(value)) && (value = GEAR_START[name])
             encode(name, value, max_delay)
         end
         Threads.@spawn levenberg_marquardt(residual, x0; iterations)

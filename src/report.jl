@@ -10,6 +10,9 @@ const PARAMETER_INFO = (
     (:gravity_cos, "rad/s²", "gravity load, cosine part"),
     (:deadband, "rad", "position error the controller ignores"),
     (:backlash, "rad", "play in the gears"),
+    (:load_friction, "", "extra Coulomb friction per unit of motor torque"),
+    (:profile_acceleration, "rad/s²", "acceleration limit of the servo's motion profile"),
+    (:profile_speed, "rad/s", "speed limit of the servo's motion profile"),
 )
 
 function Base.show(io::IO, ::MIME"text/plain", result::FitResult)

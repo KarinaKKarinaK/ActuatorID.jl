@@ -1,6 +1,7 @@
 """
     ServoParams(; k, kv = 0, b = 0, c = 0, limit = Inf, delay = 0,
-                gravity_sin = 0, gravity_cos = 0, deadband = 0, backlash = 0)
+                gravity_sin = 0, gravity_cos = 0, deadband = 0, backlash = 0,
+                load_friction = 0, profile_acceleration = Inf, profile_speed = Inf)
 
 Parameters of one position-controlled joint, such as a bus servo in a robot arm.
 Position data alone cannot separate the inertia from the other terms, so every
@@ -15,14 +16,19 @@ torque is divided by the inertia the joint has to move.
 - `gravity_sin`, `gravity_cos`: gravity load as `gravity_sin * sin(angle) + gravity_cos * cos(angle)`, rad/s^2
 - `deadband`: the controller ignores position errors smaller than this, rad
 - `backlash`: total play in the gears between motor and output shaft, rad
+- `load_friction`: extra Coulomb friction per unit of motor torque, as in a loaded
+  gearbox (Duclusaud et al. 2024), no unit
+- `profile_acceleration`, `profile_speed`: limits of the motion profile some servos
+  apply to a new target before the controller sees it, rad/s^2 and rad/s
 
 The acceleration of the motor side is
 
-    clamp(k * dead(command - measured) - kv * speed, -limit, limit)
-        - b * speed - c * sign(speed) + gravity
+    motor = clamp(k * dead(target - measured) - kv * speed, -limit, limit)
+    motor - b * speed - (c + load_friction * |motor|) * sign(speed) + gravity
 
-where `dead` removes the deadband. With backlash, `measured` is the output shaft,
-which only follows the motor once the play has been taken up.
+where `dead` removes the deadband, `target` is the delayed command after the motion
+profile, and with backlash `measured` is the output shaft, which only follows the
+motor once the play has been taken up.
 """
 struct ServoParams{T<:Real}
     k::T
@@ -35,13 +41,18 @@ struct ServoParams{T<:Real}
     gravity_cos::T
     deadband::T
     backlash::T
+    load_friction::T
+    profile_acceleration::T
+    profile_speed::T
 end
 
-ServoParams(values::Vararg{Real,10}) = ServoParams(promote(values...)...)
+ServoParams(values::Vararg{Real,13}) = ServoParams(promote(values...)...)
 
 function ServoParams(; k, kv = 0.0, b = 0.0, c = 0.0, limit = Inf, delay = 0.0,
-        gravity_sin = 0.0, gravity_cos = 0.0, deadband = 0.0, backlash = 0.0)
-    return ServoParams(k, kv, b, c, limit, delay, gravity_sin, gravity_cos, deadband, backlash)
+        gravity_sin = 0.0, gravity_cos = 0.0, deadband = 0.0, backlash = 0.0,
+        load_friction = 0.0, profile_acceleration = Inf, profile_speed = Inf)
+    return ServoParams(k, kv, b, c, limit, delay, gravity_sin, gravity_cos, deadband, backlash,
+        load_friction, profile_acceleration, profile_speed)
 end
 
 # No friction beyond the viscous and Coulomb terms of `ServoParams`.
@@ -81,20 +92,43 @@ function engaged(slack, speed, backlash)
     return forward + backward
 end
 
-# State is [angle, speed] of the motor side, plus the output shaft angle when there
-# is backlash. The motor pulls toward the delayed command with a torque that cannot
-# exceed its limit; friction and gravity act on top. `extra` is any further friction
-# as a function of speed, subtracted like the others. The state is a small fixed-size
-# vector, so a solver step allocates nothing.
+# How quickly the motion profile's speed follows its own plan, s.
+const PROFILE_LAG = 0.004
+
+# Rate of change of the profiled target `r` and its speed `v`: head for the commanded
+# angle as fast as the speed limit allows while still able to stop there in time.
+function profile_rates(p, command, r, v)
+    gap = command - r
+    distance = sqrt(gap^2 + 1e-12)
+    planned = min(p.profile_speed, sqrt(2 * p.profile_acceleration * distance)) * gap / distance
+    return v, clamp((planned - v) / PROFILE_LAG, -p.profile_acceleration, p.profile_acceleration)
+end
+
+# State is [angle, speed] of the motor side, then the output shaft angle if there is
+# backlash, then the profiled target and its speed if there is a motion profile.
+# The motor pulls toward the target with a torque that cannot exceed its limit;
+# friction and gravity act on top. `extra` is any further friction as a function of
+# speed. The state is a small fixed-size vector, so a solver step allocates nothing.
 function servo(x, (p, t, u, extra), τ)
     angle, speed = x[1], x[2]
-    measured = length(x) == 3 ? x[3] : angle
-    error = dead(command_at(t, u, τ - p.delay) - measured, p.deadband)
-    motor = clamp(p.k * error - p.kv * speed, -p.limit, p.limit)
-    push = motor - p.b * speed - p.c * tanh(speed / COULOMB_SMOOTHING) - extra(speed) +
+    # which extra states exist follows from the length of the state, which the compiler
+    # knows, so each case compiles to straight-line code
+    loose = length(x) == 3 || length(x) == 5
+    profiled = length(x) >= 4
+    measured = loose ? x[3] : angle
+    command = command_at(t, u, τ - p.delay)
+    target = profiled ? x[end-1] : command
+    motor = clamp(p.k * dead(target - measured, p.deadband) - p.kv * speed, -p.limit, p.limit)
+    coulomb = p.c + p.load_friction * abs(motor)
+    push = motor - p.b * speed - coulomb * tanh(speed / COULOMB_SMOOTHING) - extra(speed) +
            p.gravity_sin * sin(angle) + p.gravity_cos * cos(angle)
-    length(x) == 3 || return SVector(speed, push)
-    return SVector(speed, push, speed * engaged(angle - x[3], speed, p.backlash))
+    if loose
+        shaft = speed * engaged(angle - x[3], speed, p.backlash)
+        profiled || return SVector(speed, push, shaft)
+        return SVector(speed, push, shaft, profile_rates(p, command, x[4], x[5])...)
+    end
+    profiled || return SVector(speed, push)
+    return SVector(speed, push, profile_rates(p, command, x[3], x[4])...)
 end
 
 # Solve and return the states at the times `t`, or `nothing` if the solver gave up or
@@ -125,9 +159,15 @@ function simulate(p::ServoParams, t, command; angle0 = command[1], speed0 = 0.0,
         throw(ArgumentError("t and command must have the same length"))
     T = promote_type(typeof(p.k), eltype(command), typeof(angle0), typeof(speed0), T)
     # with backlash the output shaft is a third state, and it is what the encoder reads
-    x0 = p.backlash > 0 ? SVector{3,T}(angle0, speed0, angle0) : SVector{2,T}(angle0, speed0)
-    problem = ODEProblem(servo, x0, (t[1], t[end]), (p, t, command, extra_friction))
+    # the output shaft, when there is backlash, is what the encoder reads; the motion
+    # profile starts settled on the first command
+    loose, profiled = p.backlash > 0, isfinite(p.profile_acceleration)
+    start = T[angle0, speed0]
+    loose && push!(start, angle0)
+    profiled && append!(start, (command[1], 0.0))
+    problem = ODEProblem(servo, SVector{length(start),T}(start), (t[1], t[end]), (p, t, command, extra_friction))
     solution = quiet_solve(problem, t, tol)
     solution === nothing && return nothing
-    return [x[end == 3 ? 3 : 1] for x in solution.u]
+    read = loose ? 3 : 1
+    return [x[read] for x in solution.u]
 end
