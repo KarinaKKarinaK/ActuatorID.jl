@@ -17,6 +17,7 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 
 | | |
 |---|---|
+| **47 to 7 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration, on moves kept out of the fit |
 | **3 to 6 mrad** | error on moves of a real SO-101 that the fit never saw, on five of six joints; 110 to 215 mrad without an actuator model |
 | **Within 1.1%** | in simulation: gain, damping, torque limit and rotor inertia of all six SO-101 joints, in physical units, and Coulomb friction within 2%, from two short logs |
 | **0.5 to 0.8 mrad** | how closely MuJoCo replays the log with the fitted values put back in |
@@ -44,6 +45,21 @@ misbehaves on the arm. ActuatorID.jl measures those values from the arm itself:
 - **Controller tuning.** Choose gains on a model that behaves like your hardware.
 
 ## Install
+
+Python, through a thin wrapper that installs Julia on first use ([python/](python)):
+
+```sh
+pip install "git+https://github.com/KarinaKKarinaK/ActuatorID.jl#subdirectory=python"
+```
+
+```python
+import actuatorid
+log = actuatorid.load_log("wrist_roll.csv")            # columns t, command, angle
+result = actuatorid.fit(log, stiff=True)               # a Feetech or Dynamixel servo
+predicted = actuatorid.simulate(result, log["t"], log["command"], angle0=log["angle"][0])
+```
+
+Julia:
 
 Needs Julia 1.10 or newer.
 
@@ -129,7 +145,33 @@ and the whole arm moving at once. Every model is fitted on some logs and scored 
 logs it never saw. `hardware/fit_so101.jl` reproduces all of it; the full output is in
 [hardware/results/so101.md](hardware/results/so101.md). One encoder count is 1.53 mrad.
 
-**Moves the fit never saw.** Fitted on three logs per joint, scored on a repeat and on
+**Sim to real, measured in MuJoCo.** The real arm's commands are replayed in MuJoCo with
+the official SO-101 model, first as distributed, then with the actuator values fitted
+here (`hardware/calibrate_so101.jl`, fitted on two whole-arm logs). Error against the
+real arm on two whole-arm moves kept out of the fit, mrad RMS:
+
+| Joint | Official model | Calibrated |
+|---|---|---|
+| shoulder_pan | 46 to 47 | 4.7 to 4.9 |
+| shoulder_lift | 43 to 45 | 8.8 to 9.2 |
+| elbow_flex | 44 to 46 | 10.6 to 11.1 |
+| wrist_flex | 48 | 6.9 to 7.3 |
+| wrist_roll | 48 | 4.5 to 4.7 |
+| gripper | 49 to 50 | 4.0 to 4.1 |
+| all joints | 47 | 7.1 to 7.2 |
+
+The calibrated values are in [hardware/results/so101_calibrated.xml](hardware/results/so101_calibrated.xml),
+ready to paste into the model, and as a table with error bars in
+[so101_calibration.md](hardware/results/so101_calibration.md). The official model
+moves much faster than the real servo: it has a position gain of 998 N m/rad where
+the arm behaves like 40 to 90, and no delay where the arm has 11 to 34 ms. MuJoCo has
+no actuator delay, so the replay delays each command itself
+(`hardware/replay_mujoco.py`); a policy trained in simulation needs the same.
+`sh hardware/sim_to_real.sh so101_new_calib.xml` reproduces the table. The values are
+from one arm at 7.4 V with the pose range of these logs; another arm, supply or
+firmware setting will differ, which is what the tool is for.
+
+**Moves the fit never saw, one joint at a time.** Fitted on three logs per joint, scored on a repeat and on
 two moves of random steps of up to 29 degrees. "No model" is a simulator that assumes
 the joint is where it was told to be, mrad RMS:
 
@@ -393,6 +435,7 @@ reported as `Inf`.
 | `hardware/read_registers.py` | reads the servos' controller settings | a real SO-101 |
 | `hardware/log_feetech_arm.py` | records all joints moving at once | a real SO-101 |
 | `hardware/campaign.sh` | records the full set of moves on every joint | a real SO-101 |
+| `hardware/calibrate_so101.jl`, `hardware/replay_mujoco.py` | fit the official MuJoCo model's actuators to whole-arm logs and replay the logs in MuJoCo | logs of a real SO-101 |
 | `hardware/telemetry_summary.py` | top speed, load, current and voltage the servos reported | a real SO-101 |
 | `hardware/log_dynamixel.py` | the same for Dynamixel X-series servos (Koch, WidowX) | not yet run on hardware |
 | `hardware/lerobot_to_csv.py` | converts one episode of a LeRobot dataset | a file in the LeRobot layout |

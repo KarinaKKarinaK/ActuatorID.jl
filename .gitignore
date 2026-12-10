@@ -5,3 +5,4 @@ Manifest.toml
 examples/*.html
 validation/data/zoo/*/log.csv
 __pycache__/
+*.egg-info/

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 (2026-12-11)
+
+- A calibrated actuator model of the SO-101 for MuJoCo, fitted on whole-arm logs of a real arm (`hardware/calibrate_so101.jl`, values in `hardware/results/so101_calibrated.xml`). Replayed in MuJoCo, moves kept out of the fit are off by 7 mrad instead of the 47 mrad of the official model (`hardware/replay_mujoco.py`, `hardware/sim_to_real.sh`).
+- A Python interface in `python/`: `actuatorid.fit`, `simulate` and `load_log`, on top of the Julia package through juliacall.
+
 ## 0.6.0 (2026-12-11)
 
 - First results on hardware: a real SO-101, all six joints, 91 logs in the repository, fitted and scored on unseen logs by `hardware/fit_so101.jl`. Unseen moves are predicted to 3 to 6 mrad on five of six joints, against 110 to 215 mrad without an actuator model.

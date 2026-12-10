@@ -1,0 +1,24 @@
+# actuatorid
+
+Python interface to [ActuatorID.jl](https://github.com/KarinaKKarinaK/ActuatorID.jl):
+fit what a robot servo really does from logged motion.
+
+```sh
+pip install "git+https://github.com/KarinaKKarinaK/ActuatorID.jl#subdirectory=python"
+```
+
+The first import installs Julia and the package if they are missing, which takes a few minutes once.
+
+```python
+import actuatorid
+
+log = actuatorid.load_log("wrist_roll.csv")              # columns t, command, angle (s, rad, rad)
+result = actuatorid.fit(log, stiff=True, hold=True)      # stiff=True for Feetech and Dynamixel servos
+print(result["time_constant"], "s")
+print(result["params"]["delay"], "s")
+
+predicted = actuatorid.simulate(result, log["t"], log["command"], angle0=log["angle"][0])
+```
+
+`fit` also takes a list of logs of the same joint, and `gravity=True` for a joint that
+carries a load. Whole-arm fits, reports and MuJoCo export are in the Julia package.

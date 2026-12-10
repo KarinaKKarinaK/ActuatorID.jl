@@ -1,0 +1,83 @@
+"""Replay logs of a real SO-101 in MuJoCo and report how far the simulated arm is from the real one.
+
+    python hardware/replay_mujoco.py so101_new_calib.xml hardware/logs/so101_arm_steps2.csv ...
+    python hardware/replay_mujoco.py so101_new_calib.xml --fitted hardware/results/so101_calibrated.toml hardware/logs/so101_arm_steps2.csv ...
+
+Without `--fitted` the official model is used as it is. With it, every joint's
+armature, damping, friction loss, gains and force range are replaced by the values
+in the file, and each command reaches its motor after the fitted delay.
+
+The logs hold angles relative to the pose the arm was in (`--pose`, in encoder
+counts, as given to the logger). Count 2048 is taken as the model's zero angle, as
+the LeRobot calibration sets it; the gripper's zero is where it is closed.
+Needs `mujoco` and `numpy`, and Python 3.11 or newer for `tomllib`.
+"""
+
+import argparse
+import tomllib
+
+import mujoco
+import numpy as np
+
+NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+ZERO = {name: 2048 for name in NAMES} | {"gripper": 1426}  # count at the model's zero angle
+TIMESTEP = 0.001
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("xml")
+    parser.add_argument("logs", nargs="+")
+    parser.add_argument("--fitted", default=None, help="values written by hardware/calibrate_so101.jl")
+    parser.add_argument("--pose", default="2047,1400,2500,2047,2047,2047", help="counts of the pose, in joint order")
+    args = parser.parse_args()
+
+    model = mujoco.MjModel.from_xml_path(args.xml)
+    model.opt.timestep = TIMESTEP
+    model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
+    delay = np.zeros(len(NAMES))
+    if args.fitted:
+        with open(args.fitted, "rb") as file:
+            for joint in tomllib.load(file)["joint"]:
+                dof = model.jnt_dofadr[model.joint(joint["name"]).id]
+                actuator = model.actuator(joint["name"]).id
+                model.dof_armature[dof] = joint["armature"]
+                model.dof_damping[dof] = joint["damping"]
+                model.dof_frictionloss[dof] = joint["friction"]
+                model.actuator_gainprm[actuator, 0] = joint["kp"]
+                model.actuator_biasprm[actuator, 1] = -joint["kp"]
+                model.actuator_biasprm[actuator, 2] = -joint["kv"]
+                model.actuator_forcerange[actuator] = [-joint["limit"], joint["limit"]]
+                delay[NAMES.index(joint["name"])] = joint["delay"]
+    address = [model.jnt_qposadr[model.joint(name).id] for name in NAMES]
+    motor = [model.actuator(name).id for name in NAMES]
+    offset = np.array([(int(count) - ZERO[name]) * 2 * np.pi / 4096 for name, count in zip(NAMES, args.pose.split(","))])
+
+    print("| Log | " + " | ".join(NAMES) + " | all joints |")
+    print("|---|" + "---|" * (len(NAMES) + 1))
+    for path in args.logs:
+        log = np.genfromtxt(path, delimiter=",", names=True)
+        t = log["t"]
+        commands = np.column_stack([log[f"command_{name}"] for name in NAMES]) + offset
+        angles = np.column_stack([log[f"angle_{name}"] for name in NAMES]) + offset
+        data = mujoco.MjData(model)
+        data.qpos[address] = angles[0]
+        data.ctrl[motor] = commands[0]
+        replay = np.zeros_like(angles)
+        sample = 0
+        for step in range(int(t[-1] / TIMESTEP) + 2):
+            now = step * TIMESTEP
+            while sample < len(t) and t[sample] <= now:
+                replay[sample] = data.qpos[address]
+                sample += 1
+            # every motor sees the command that was sent `delay` ago
+            latest = np.clip(np.searchsorted(t, now - delay, side="right") - 1, 0, len(t) - 1)
+            data.ctrl[motor] = commands[latest, np.arange(len(NAMES))]
+            mujoco.mj_step(model, data)
+        error = 1000 * (replay[:sample] - angles[:sample])
+        cells = [f"{np.sqrt(np.mean(error[:, i] ** 2)):.1f}" for i in range(len(NAMES))]
+        print(f"| {path.split('so101_')[-1].removesuffix('.csv')} | " + " | ".join(cells) + f" | {np.sqrt(np.mean(error**2)):.1f} |")
+
+
+if __name__ == "__main__":
+    main()

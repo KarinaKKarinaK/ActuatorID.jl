@@ -1,0 +1,15 @@
+<!-- joint attributes -->
+<joint name="shoulder_pan" armature="0.0398876" damping="0.172148" frictionloss="0.18051"/>
+<joint name="shoulder_lift" armature="0.0398876" damping="0.704398" frictionloss="3.45696e-10"/>
+<joint name="elbow_flex" armature="0.0398876" damping="0.616469" frictionloss="0.1677"/>
+<joint name="wrist_flex" armature="0.0398876" damping="0.167668" frictionloss="0.228504"/>
+<joint name="wrist_roll" armature="0.0398876" damping="1.26832e-09" frictionloss="0.330836"/>
+<joint name="gripper" armature="0.0398876" damping="2.18812e-09" frictionloss="0.344028"/>
+<actuator>
+  <position name="shoulder_pan" joint="shoulder_pan" kp="74.4879" kv="4.3333" forcerange="-1.15825 1.15825"/>  <!-- command delay 0.0187787 s -->
+  <position name="shoulder_lift" joint="shoulder_lift" kp="60.0496" kv="1.02142" forcerange="-2.67624 2.67624"/>  <!-- command delay 0.0334775 s -->
+  <position name="elbow_flex" joint="elbow_flex" kp="46.4194" kv="0.918829" forcerange="-2.65503 2.65503"/>  <!-- command delay 0.0256375 s -->
+  <position name="wrist_flex" joint="wrist_flex" kp="42.2643" kv="2.66367" forcerange="-1.1653 1.1653"/>  <!-- command delay 0.0112449 s -->
+  <position name="wrist_roll" joint="wrist_roll" kp="87.0751" kv="5.24355" forcerange="-1.02145 1.02145"/>  <!-- command delay 0.0140689 s -->
+  <position name="gripper" joint="gripper" kp="92.0945" kv="5.65546" forcerange="-1.01678 1.01678"/>  <!-- command delay 0.0152162 s -->
+</actuator>

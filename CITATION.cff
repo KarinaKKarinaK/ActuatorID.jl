@@ -4,7 +4,7 @@ title: "ActuatorID.jl: identify the motors of a robot arm from logged motion"
 authors:
   - family-names: "Kalicka-Molin"
     given-names: "Karina Barbara"
-version: 0.6.0
+version: 0.7.0
 date-released: 2026-12-10
 license: MIT
 repository-code: "https://github.com/KarinaKKarinaK/ActuatorID.jl"
