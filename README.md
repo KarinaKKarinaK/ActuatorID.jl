@@ -94,20 +94,18 @@ Angle data cannot separate the inertia from the torques, so every parameter is t
 physical value divided by the inertia the joint moves. To get newton metres, multiply
 by that inertia.
 
-This is the same structure as the Feetech STS3215 joints in the SO-101 MuJoCo model
-published by [TheRobotStudio](https://github.com/TheRobotStudio/SO-ARM100) (commit
-`141aea7`), which the validation below uses as ground truth:
+This is the same structure as the Feetech STS3215 joints in the official SO-101
+MuJoCo model by [TheRobotStudio](https://github.com/TheRobotStudio/SO-ARM100)
+(`Simulation/SO101`, commit `141aea7`), which the validation below uses as ground truth:
 
 | Quantity in that model | Value | Parameter here |
 |---|---|---|
 | Rotor inertia (armature) | 0.028 kg m² | divides everything |
-| Position gain | 36 or 65.4 N m/rad | `k` |
-| Velocity gain | 3.2 or 2.81 N m s/rad | `kv` |
+| Position gain | 998.22 N m/rad, or 17.8 in its `joints_properties.xml` | `k` |
+| Velocity gain | 2.731 N m s/rad, or 0 | `kv` |
 | Joint damping | 0.6 N m s/rad | `b` |
-| Friction loss | 0.05 N m | `c` |
-| Actuator force range | 2.94 N m | `limit` |
-
-For a wrist joint that gives roughly `k` 1270, `kv` 113, `b` 21, `c` 1.8 and `limit` 104.
+| Friction loss | 0.052 N m | `c` |
+| Actuator force range | 3.35 N m | `limit` |
 
 ## How the fit works
 
@@ -281,9 +279,9 @@ See [CITATION.cff](CITATION.cff), or use "Cite this repository" on GitHub.
 
 ## Acknowledgements
 
-The SO-101 simulation model used for validation is by
-[TheRobotStudio](https://github.com/TheRobotStudio/SO-ARM100). The solver, automatic
-differentiation and optimizer are from the [SciML](https://sciml.ai),
+The SO-101 model used for validation is the official one by
+[TheRobotStudio](https://github.com/TheRobotStudio/SO-ARM100) (Apache-2.0). The solver,
+automatic differentiation and optimizer are from the [SciML](https://sciml.ai),
 [JuliaDiff](https://juliadiff.org) and [JuliaNLSolvers](https://github.com/JuliaNLSolvers)
 communities.
 

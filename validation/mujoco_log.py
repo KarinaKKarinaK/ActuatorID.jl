@@ -4,12 +4,15 @@ The fit in this package never sees MuJoCo's parameters. This script records what
 logger on the real arm would record (time, commanded angle, measured angle) and
 writes the values the fit should find next to it, so the two can be compared.
 
-    python validation/mujoco_log.py path/to/so101.xml validation/data/500hz 500
+    python validation/mujoco_log.py so101_new_calib.xml validation/data/stock_500hz 500
+    python validation/mujoco_log.py so101_new_calib.xml validation/data/soft_500hz 500 17.8 0
 
-The last argument is the log rate in Hz (default 100).
+Arguments: the model file, the output folder, the log rate in Hz (default 100) and,
+optionally, a position and a velocity gain that replace the ones in the model.
 
-Needs `mujoco` and `numpy`. The SO-101 model comes from a public
-repository; it is not copied into this repository.
+The model is the official SO-101 description from TheRobotStudio
+(github.com/TheRobotStudio/SO-ARM100, Simulation/SO101, Apache-2.0). It is not
+copied into this repository. Needs `mujoco` and `numpy`. Contacts are switched off.
 """
 
 import csv
@@ -98,11 +101,17 @@ def record(model: mujoco.MjModel, joint: str) -> list[tuple[float, float, float]
 def main() -> None:
     model = mujoco.MjModel.from_xml_path(sys.argv[1])
     folder = Path(sys.argv[2])
+    folder.mkdir(parents=True, exist_ok=True)
     model.opt.timestep = TIMESTEP
-    if len(sys.argv) > 3:  # optional log rate in Hz
+    model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
+    if len(sys.argv) > 3:
         global RATE
         RATE = float(sys.argv[3])
-    folder.mkdir(parents=True, exist_ok=True)
+    if len(sys.argv) > 5:  # replace the motor gains of every joint
+        kp, kv = float(sys.argv[4]), float(sys.argv[5])
+        model.actuator_gainprm[:, 0] = kp
+        model.actuator_biasprm[:, 1] = -kp
+        model.actuator_biasprm[:, 2] = -kv
     names = ["k", "kv", "b", "c", "limit", "gravity_sin", "gravity_cos", "inertia"]
     with open(folder / "truth.csv", "w", newline="") as file:
         writer = csv.writer(file)

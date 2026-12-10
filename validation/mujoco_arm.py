@@ -10,10 +10,13 @@ Writes three files into the output folder:
 - `log.csv`: all joints moving at once through staggered test signals, sampled as
   a logger on the real arm would.
 
-    python validation/mujoco_arm.py path/to/so101.xml validation/data/arm
+    python validation/mujoco_arm.py so101_new_calib.xml validation/data/arm 17.8 0
 
-Needs `mujoco` and `numpy`. Bodies without a joint (camera mount and so on) are
-merged into the link they ride on. Contacts are switched off for the log.
+The optional last two arguments are a position and a velocity gain that replace the
+ones in the model. The model is the official SO-101 description from TheRobotStudio
+(github.com/TheRobotStudio/SO-ARM100, Simulation/SO101, Apache-2.0); the link data
+written to `arm.toml` is derived from it. Needs `mujoco` and `numpy`. Bodies without
+a joint are merged into the link they ride on. Contacts are switched off for the log.
 """
 
 import sys
@@ -167,6 +170,11 @@ def write_log(model, path):
 def main():
     model = mujoco.MjModel.from_xml_path(sys.argv[1])
     model.opt.timestep = TIMESTEP
+    if len(sys.argv) > 4:  # replace the motor gains of every joint
+        kp, kv = float(sys.argv[3]), float(sys.argv[4])
+        model.actuator_gainprm[:, 0] = kp
+        model.actuator_biasprm[:, 1] = -kp
+        model.actuator_biasprm[:, 2] = -kv
     folder = Path(sys.argv[2])
     folder.mkdir(parents=True, exist_ok=True)
     write_arm(model, folder / "arm.toml")

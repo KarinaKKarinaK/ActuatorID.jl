@@ -1,11 +1,11 @@
 # Fit the MuJoCo logs in a folder and compare with the true parameters.
 #
-#   julia --project validation/validate.jl validation/data/500hz
+#   julia --project validation/validate.jl validation/data/soft_500hz
 
 using ActuatorID
 using Printf
 
-folder = isempty(ARGS) ? joinpath(@__DIR__, "data", "500hz") : ARGS[1]
+folder = isempty(ARGS) ? joinpath(@__DIR__, "data", "soft_500hz") : ARGS[1]
 lines = readlines(joinpath(folder, "truth.csv"))
 names = Symbol.(split(lines[1], ',')[2:end])
 

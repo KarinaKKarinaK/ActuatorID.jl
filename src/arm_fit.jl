@@ -1,0 +1,244 @@
+"""
+    JointServo(; kp, kv = 0, damping = 0, friction = 0, limit = Inf, delay = 0, armature = 0)
+
+Motor and friction values of one joint of an arm, in physical units.
+
+- `kp`: position gain, N m/rad
+- `kv`: velocity gain, N m s/rad
+- `damping`: viscous friction, N m s/rad
+- `friction`: Coulomb friction, N m
+- `limit`: torque limit of the motor, N m
+- `delay`: time between a command and the motor acting on it, s
+- `armature`: inertia of the rotor seen at the joint, kg m²
+"""
+struct JointServo{T<:Real}
+    kp::T
+    kv::T
+    damping::T
+    friction::T
+    limit::T
+    delay::T
+    armature::T
+end
+
+JointServo(values::Vararg{Real,7}) = JointServo(promote(values...)...)
+
+function JointServo(; kp, kv = 0.0, damping = 0.0, friction = 0.0, limit = Inf, delay = 0.0, armature = 0.0)
+    return JointServo(kp, kv, damping, friction, limit, delay, armature)
+end
+
+"""
+    load_log_matrix(path, names)
+
+Read a log of several joints: a CSV with a column `t` and, for every joint name,
+the columns `command_<name>` and `angle_<name>`. Returns `t` and two matrices with
+one row per sample and one column per joint.
+"""
+function load_log_matrix(path, names)
+    lines = filter(!isempty, strip.(readlines(path)))
+    header = strip.(split(lines[1], ','))
+    rows = [parse.(Float64, split(line, ',')) for line in lines[2:end]]
+    function column(name)
+        i = findfirst(==(name), header)
+        i === nothing && throw(ArgumentError("$path has no column named $name"))
+        return [row[i] for row in rows]
+    end
+    commands = reduce(hcat, [column("command_" * name) for name in names])
+    angles = reduce(hcat, [column("angle_" * name) for name in names])
+    return (; t = column("t"), commands, angles)
+end
+
+# State is [angles; speeds]. Each motor pulls its joint toward its delayed command;
+# the rigid body dynamics couple the joints through the mass matrix and the bias forces.
+function arm!(dx, x, (arm, servos, t, commands), τ)
+    n = length(arm)
+    q, qd = view(x, 1:n), view(x, n+1:2n)
+    drive = map(1:n) do i
+        s = servos[i]
+        target = command_at(t, view(commands, :, i), τ - s.delay)
+        motor = clamp(s.kp * (target - q[i]) - s.kv * qd[i], -s.limit, s.limit)
+        motor - s.damping * qd[i] - s.friction * tanh(qd[i] / COULOMB_SMOOTHING)
+    end
+    inertia = mass_matrix(arm, q) + Diagonal([s.armature for s in servos])
+    dx[1:n] .= qd
+    dx[n+1:2n] .= inertia \ (drive .- bias_forces(arm, q, qd))
+    return nothing
+end
+
+"""
+    simulate_arm(arm, servos, t, commands; angles0 = commands[1, :])
+
+Angles of all joints at the times `t`, one column per joint, when `commands` holds
+the commanded angle of every joint (one row per sample). Returns `nothing` if the
+solver fails.
+"""
+function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], tol = 1e-7)
+    n = length(arm)
+    size(commands) == (length(t), n) ||
+        throw(ArgumentError("commands must have one row per sample and one column per joint"))
+    length(servos) == n || throw(ArgumentError("need one JointServo per joint"))
+    T = promote_type(typeof(servos[1].kp), eltype(commands), eltype(angles0), Float64)
+    x0 = vcat(T.(angles0), zeros(T, n))
+    problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands))
+    solution = with_logger(NullLogger()) do
+        solve(problem, Tsit5(); saveat = t, abstol = tol, reltol = tol)
+    end
+    length(solution.u) == length(t) || return nothing
+    return permutedims(reduce(hcat, [x[1:n] for x in solution.u]))
+end
+
+"""
+Result of [`fit_arm`](@ref).
+
+- `servos`: fitted values of every joint, in physical units
+- `stderr`: one standard error per value; `Inf` if the log does not pin it down,
+  `NaN` if it was not fitted
+- `free`: names of the fitted values
+- `rmse`: error left per joint, rad
+- `converged`: whether the optimizer reported convergence
+"""
+struct ArmFitResult
+    servos::Vector{JointServo{Float64}}
+    stderr::Vector{JointServo{Float64}}
+    free::Vector{Symbol}
+    rmse::Vector{Float64}
+    converged::Bool
+end
+
+const SERVO_FIELDS = fieldnames(JointServo)
+
+# Same idea as for one joint: logs keep values positive, a logistic bounds the delay.
+arm_decode(name, x, max_delay) = name === :delay ? max_delay / (1 + exp(-x)) : exp(x)
+
+function arm_encode(name, value, max_delay)
+    name === :delay || return log(max(value, 1e-9))
+    share = clamp(value / max_delay, 1e-4, 1 - 1e-4)
+    return log(share / (1 - share))
+end
+
+# Servos with the free values taken from `x` (joint by joint) and the rest from `fixed`.
+function servos_from(fixed, free, x, max_delay)
+    per_joint = length(free)
+    return map(eachindex(fixed)) do joint
+        values = map(SERVO_FIELDS) do name
+            i = findfirst(==(name), free)
+            i === nothing ? getfield(fixed[joint], name) :
+            arm_decode(name, x[(joint-1)*per_joint+i], max_delay)
+        end
+        JointServo(values...)
+    end
+end
+
+function arm_error(servos, arm, t, commands, angles; tol = 1e-6)
+    failed = oftype(servos[1].kp, 1e6)
+    model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], tol)
+    model === nothing && return failed
+    error = sum(abs2, model .- angles) / length(angles)
+    return isfinite(error) ? error : failed
+end
+
+"""
+    gravity_amplitude(arm, joint, pose)
+
+Largest gravity torque on `joint` as it turns through a full circle while the other
+joints stay at `pose`, N m. Zero for a joint whose axis is vertical.
+"""
+function gravity_amplitude(arm::Arm, joint, pose)
+    torques = map(range(0, 2pi; length = 73)) do angle
+        q = collect(float.(pose))
+        q[joint] = angle
+        bias_forces(arm, q, zero(q))[joint]
+    end
+    return (maximum(torques) - minimum(torques)) / 2
+end
+
+"""
+    first_guess(arm, t, commands, angles)
+
+Starting values for [`fit_arm`](@ref), from one single-joint fit per joint.
+
+A single-joint fit only gives values relative to the inertia. Gravity turns them into
+physical units: the link masses are known, so the gravity torque on a joint is known
+in newton metres, and its fitted size relative to the inertia gives the inertia.
+Joints with almost no gravity load borrow the rotor inertia of the others.
+"""
+function first_guess(arm::Arm, t, commands, angles)
+    n = length(arm)
+    pose = vec(sum(angles; dims = 1)) ./ size(angles, 1)
+    links_only = diag(mass_matrix(arm, pose))
+    fits = [fit(t, commands[:, i], angles[:, i]; gravity = true) for i in 1:n]
+    torques = [gravity_amplitude(arm, i, pose) for i in 1:n]
+    loaded = [i for i in 1:n if torques[i] > 0.05 * maximum(torques)]
+    inertia = fill(NaN, n)
+    for i in loaded
+        p = fits[i].params
+        inertia[i] = torques[i] / hypot(p.gravity_sin, p.gravity_cos)
+    end
+    rotors = sort([max(inertia[i] - links_only[i], 1e-4) for i in loaded])
+    rotor = isempty(rotors) ? 0.01 : rotors[(length(rotors)+1)÷2]
+    return map(1:n) do i
+        p = fits[i].params
+        total = isnan(inertia[i]) ? links_only[i] + rotor : inertia[i]
+        JointServo(; kp = p.k * total, kv = p.kv * total, damping = p.b * total, friction = p.c * total,
+            limit = p.limit * total, delay = p.delay, armature = max(total - links_only[i], 1e-4))
+    end
+end
+
+"""
+    fit_arm(arm, t, commands, angles; start = first_guess(arm, t, commands, angles),
+            free = fieldnames(JointServo), max_delay = 0.2, iterations = 200)
+
+Fit the motors of all joints together, with the rigid body dynamics of the arm
+coupling them. `commands` and `angles` have one row per sample and one column per
+joint, in radians; `t` is in seconds. The arm should be at rest when the log starts.
+
+Because the link masses in `arm` are known, gravity gives the torque scale, so the
+results are in physical units and include the rotor inertia of every joint.
+"""
+function fit_arm(arm::Arm, t, commands, angles; start = first_guess(arm, t, commands, angles),
+        free = SERVO_FIELDS, max_delay = 0.2, iterations = 200)
+    n = length(arm)
+    size(commands) == size(angles) == (length(t), n) ||
+        throw(ArgumentError("commands and angles must have one row per sample and one column per joint"))
+    free = collect(Symbol, free)
+    all(in(SERVO_FIELDS), free) || throw(ArgumentError("free must name fields of JointServo, got $free"))
+
+    loss(x) = arm_error(servos_from(start, free, x, max_delay), arm, t, commands, angles)
+    x0 = [arm_encode(name, getfield(start[joint], name), max_delay) for joint in 1:n for name in free]
+    config = ForwardDiff.GradientConfig(loss, x0, ForwardDiff.Chunk(min(length(x0), 14)))
+    gradient!(g, x) = ForwardDiff.gradient!(g, loss, x, config)
+    result = optimize(loss, gradient!, x0, LBFGS(), Optim.Options(; iterations))
+
+    servos = servos_from(start, free, Optim.minimizer(result), max_delay)
+    model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :])
+    rmse = [sqrt(sum(abs2, model[:, i] .- angles[:, i]) / length(t)) for i in 1:n]
+    return ArmFitResult(servos, arm_standard_errors(servos, free, arm, t, commands, angles), free,
+        rmse, Optim.converged(result))
+end
+
+# Standard errors from the sensitivity of all joint angles to each fitted value.
+function arm_standard_errors(servos, free, arm, t, commands, angles)
+    n, per_joint = length(servos), length(free)
+    q = [getfield(servos[joint], name) for joint in 1:n for name in free]
+    function model(q)
+        changed = map(1:n) do joint
+            values = map(SERVO_FIELDS) do name
+                i = findfirst(==(name), free)
+                i === nothing ? getfield(servos[joint], name) : q[(joint-1)*per_joint+i]
+            end
+            JointServo(values...)
+        end
+        return vec(simulate_arm(arm, changed, t, commands; angles0 = angles[1, :], tol = 1e-6))
+    end
+    config = ForwardDiff.JacobianConfig(model, q, ForwardDiff.Chunk(min(length(q), 14)))
+    jacobian = ForwardDiff.jacobian(model, q, config)
+    variance = sum(abs2, model(q) .- vec(angles)) / max(1, length(angles) - length(q))
+    errors = errors_from(jacobian, q, variance)
+    return map(1:n) do joint
+        values = map(SERVO_FIELDS) do name
+            i = findfirst(==(name), free)
+            i === nothing ? NaN : errors[(joint-1)*per_joint+i]
+        end
+        JointServo(values...)
+    end
+end

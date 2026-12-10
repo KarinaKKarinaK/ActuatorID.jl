@@ -55,10 +55,27 @@ function mean_square_error(p, t, command, angle; tol = 1e-7)
     return isfinite(error) ? error : failed
 end
 
-# Slow to fast joints. The torque limit starts where a 0.2 rad error would saturate.
+# Slow to very stiff joints. The torque limit starts where a 0.2 rad error would saturate,
+# capped at what small servos can do.
 function default_starts()
-    return [ServoParams(; k, kv = 0.7 * sqrt(k), b = 0.7 * sqrt(k), c = 0.5, limit = 0.2 * k, delay = 0.01)
-            for k in (30.0, 150.0, 600.0, 1500.0)]
+    return [ServoParams(; k, kv = 0.7 * sqrt(k), b = 0.7 * sqrt(k), c = 0.5, limit = min(0.2 * k, 150.0), delay = 0.01)
+            for k in (30.0, 150.0, 600.0, 1500.0, 20000.0)]
+end
+
+# Standard errors from a sensitivity matrix (one column per value) and the noise variance.
+# Each value is scaled to its own size first. A value the output barely responds to
+# gets `Inf` and is left out, so it does not spoil the error bars of the others.
+function errors_from(jacobian, q, variance)
+    scale = [value == 0 ? 1.0 : abs(value) for value in q]
+    scaled = jacobian .* scale'
+    strength = [sqrt(sum(abs2, column)) for column in eachcol(scaled)]
+    known = findall(>(1e-4 * maximum(strength)), strength)
+    errors = fill(Inf, length(q))
+    information = scaled[:, known]' * scaled[:, known]
+    if all(isfinite, information) && cond(information) < 1e12
+        errors[known] .= sqrt.(abs.(diag(inv(information)))) .* scale[known] .* sqrt(variance)
+    end
+    return errors
 end
 
 # Standard errors from the sensitivity of the model to each fitted parameter.
@@ -72,15 +89,7 @@ function standard_errors(p, free, t, command, angle)
     end
     jacobian = ForwardDiff.jacobian(model, q)
     variance = sum(abs2, model(q) .- angle) / max(1, length(angle) - length(q))
-    information = jacobian' * jacobian
-    # scale each parameter to its own size before judging whether the log pins it down
-    scale = [value == 0 ? 1.0 : abs(value) for value in q]
-    scaled = information .* (scale * scale')
-    errors = if all(isfinite, scaled) && cond(scaled) < 1e10
-        sqrt.(abs.(diag(inv(scaled)))) .* scale .* sqrt(variance)
-    else
-        fill(Inf, length(q))
-    end
+    errors = errors_from(jacobian, q, variance)
     all_errors = fill(NaN, length(names))
     all_errors[index] .= errors
     return ServoParams(all_errors...)
