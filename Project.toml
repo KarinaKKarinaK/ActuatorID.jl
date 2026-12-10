@@ -25,8 +25,6 @@ Random = "1"
 StableRNGs = "1"
 StaticArrays = "1"
 TOML = "1"
-StaticArrays = "1.9.26"
-TOML = "1.0.3"
 julia = "1.10"
 
 [extras]
