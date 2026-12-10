@@ -1,6 +1,6 @@
-shoulder_pan   rms 1.12 mrad, largest 7.04 mrad
-shoulder_lift  rms 1.35 mrad, largest 7.20 mrad
-elbow_flex     rms 0.78 mrad, largest 4.18 mrad
-wrist_flex     rms 0.89 mrad, largest 3.60 mrad
-wrist_roll     rms 0.87 mrad, largest 3.81 mrad
-gripper        rms 0.62 mrad, largest 2.68 mrad
+shoulder_pan   rms 0.68 mrad, largest 2.70 mrad
+shoulder_lift  rms 0.54 mrad, largest 2.03 mrad
+elbow_flex     rms 0.58 mrad, largest 1.94 mrad
+wrist_flex     rms 0.80 mrad, largest 2.98 mrad
+wrist_roll     rms 0.76 mrad, largest 2.47 mrad
+gripper        rms 0.57 mrad, largest 1.84 mrad

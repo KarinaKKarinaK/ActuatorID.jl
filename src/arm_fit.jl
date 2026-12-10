@@ -66,23 +66,68 @@ function arm!(dx, x, (arm, servos, t, commands, ramp), τ)
 end
 
 """
-    simulate_arm(arm, servos, t, commands; angles0 = commands[1, :])
+    simulate_arm(arm, servos, t, commands; angles0 = commands[1, :], hold = false,
+                 solver = :adaptive, step = 0.001)
 
 Angles of all joints at the times `t`, one column per joint, when `commands` holds
 the commanded angle of every joint (one row per sample). Returns `nothing` if the
 solver fails.
+
+`solver = :adaptive` is an explicit Runge-Kutta method with error control. It is
+accurate but slow when the motors are stiff, as on industrial arms.
+`solver = :semi_implicit` takes fixed steps of at most `step` seconds and treats the
+velocity terms implicitly, as physics engines do (Todorov et al. 2012). It stays
+stable however stiff the damping is and is several times faster; its error shrinks
+in proportion to `step`.
 """
-function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], tol = 1e-7, hold = false)
+function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], tol = 1e-7, hold = false,
+        solver = :adaptive, step = 0.001)
     n = length(arm)
     size(commands) == (length(t), n) ||
         throw(ArgumentError("commands must have one row per sample and one column per joint"))
     length(servos) == n || throw(ArgumentError("need one JointServo per joint"))
     T = promote_type(typeof(servos[1].kp), eltype(commands), eltype(angles0), Float64)
+    ramp = hold ? HOLD_RAMP : 1.0
+    solver === :semi_implicit && return semi_implicit(arm, servos, t, commands, T.(angles0), ramp, step)
+    solver === :adaptive || throw(ArgumentError("solver must be :adaptive or :semi_implicit, got $solver"))
     x0 = vcat(T.(angles0), zeros(T, n))
-    problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands, hold ? HOLD_RAMP : 1.0))
+    problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands, ramp))
     solution = quiet_solve(problem, t, tol)
     solution === nothing && return nothing
     return permutedims(reduce(hcat, [x[1:n] for x in solution.u]))
+end
+
+# Fixed steps with the speed-dependent forces taken at the end of the step: joint
+# damping always, and the motor's velocity gain while the motor is below its limit.
+function semi_implicit(arm, servos, t, commands, q, ramp, step)
+    n = length(arm)
+    T = eltype(q)
+    v = zeros(T, n)
+    angles = Matrix{T}(undef, length(t), n)
+    angles[1, :] .= q
+    columns = [view(commands, :, i) for i in 1:n]
+    drive, resist = zeros(T, n), zeros(T, n)
+    for sample in 1:length(t)-1
+        substeps = max(1, ceil(Int, (t[sample+1] - t[sample]) / step - 1e-9))
+        h = (t[sample+1] - t[sample]) / substeps
+        for k in 0:substeps-1
+            time = t[sample] + k * h
+            for i in 1:n
+                s = servos[i]
+                wanted = s.kp * (command_at(t, columns[i], time - s.delay, ramp) - q[i]) - s.kv * v[i]
+                free = abs(wanted) < s.limit
+                drive[i] = clamp(wanted, -s.limit, s.limit) - s.damping * v[i] -
+                           s.friction * tanh(v[i] / COULOMB_SMOOTHING)
+                resist[i] = s.armature + h * (s.damping + (free ? s.kv : zero(s.kv)))
+            end
+            inertia = mass_matrix(arm, q) + Diagonal(resist)
+            v .+= h .* (inertia \ (drive .- bias_forces(arm, q, v)))
+            q .+= h .* v
+            all(isfinite, q) || return nothing
+        end
+        angles[sample+1, :] .= q
+    end
+    return angles
 end
 
 """
@@ -201,8 +246,10 @@ reference of its own. If all joints use the same motor, set `tie_armature = true
 one rotor inertia is then fitted for all of them, which gives those joints their scale.
 
 Set `hold = true` if every command was kept until the next sample, as servos do.
+`solver` and `step` are passed to [`simulate_arm`](@ref); `solver = :semi_implicit`
+is several times faster and the one to use for stiff motors.
 """
-function fit_arm(arm::Arm, t, commands, angles; hold = false,
+function fit_arm(arm::Arm, t, commands, angles; hold = false, solver = :adaptive, step = 0.001,
         start = first_guess(arm, t, commands, angles; hold),
         free = SERVO_FIELDS, tie_armature = false, max_delay = 0.2, iterations = 50)
     n = length(arm)
@@ -235,7 +282,7 @@ function fit_arm(arm::Arm, t, commands, angles; hold = false,
 
     function residual(x)
         servos = decoded(x)
-        model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], tol = 1e-6, hold)
+        model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], tol = 1e-6, hold, solver, step)
         model === nothing && return fill(oftype(servos[1].kp, 1e3), length(angles))
         return vec(model .- angles)
     end
@@ -247,13 +294,13 @@ function fit_arm(arm::Arm, t, commands, angles; hold = false,
     x, _, converged = levenberg_marquardt(residual, x0; iterations, chunk = min(length(x0), 14))
 
     servos = decoded(x)
-    model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], hold)
+    model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], hold, solver, step)
     rmse = [sqrt(sum(abs2, model[:, i] .- angles[:, i]) / length(t)) for i in 1:n]
 
     # standard errors from the sensitivity of all joint angles to each fitted value
     q = [getfield(servos[joint], name) for joint in 1:n for name in own]
     tied && push!(q, servos[1].armature)
-    predict(q) = vec(simulate_arm(arm, from_values(q), t, commands; angles0 = angles[1, :], tol = 1e-6, hold))
+    predict(q) = vec(simulate_arm(arm, from_values(q), t, commands; angles0 = angles[1, :], tol = 1e-6, hold, solver, step))
     jacobian = ForwardDiff.jacobian(predict, q, ForwardDiff.JacobianConfig(predict, q, ForwardDiff.Chunk(min(length(q), 14))))
     variance = sum(abs2, predict(q) .- vec(angles)) / max(1, length(angles) - length(q))
     errors = errors_from(jacobian, q, variance)

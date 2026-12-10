@@ -38,9 +38,9 @@ function whole_arm(path, folder, args)
     known = option(args, "--armature")
     armature = known === nothing ? nothing : parse(Float64, known)
     hold = !("--no-hold" in args)   # servos keep a command until the next one arrives
-    start = first_guess(arm, log.t, log.commands, log.angles; armature, hold)
-    result = armature === nothing ? fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true, hold) :
-             fit_arm(arm, log.t, log.commands, log.angles; start, hold, free = filter(!=(:armature), collect(fieldnames(JointServo))))
+    start = first_guess(arm, log.t, log.commands, log.angles; armature)
+    result = armature === nothing ? fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true, hold, solver = :semi_implicit) :
+             fit_arm(arm, log.t, log.commands, log.angles; start, hold, solver = :semi_implicit, free = filter(!=(:armature), collect(fieldnames(JointServo))))
     for (i, name) in enumerate(names)
         s = result.servos[i]
         @printf("%-16s kp %8.3f  kv %7.3f  damping %6.3f  friction %6.3f  limit %7.3f  armature %.4f  (%.2f mrad left)\n",

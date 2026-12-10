@@ -117,14 +117,47 @@ bias_forces(arm::Arm, q, qd) = inverse_dynamics(arm, q, qd, zero(q))
 """
     mass_matrix(arm, q)
 
-Inertia seen at the joints at angles `q`, without the rotors.
+Inertia seen at the joints at angles `q`, without the rotors (composite rigid body
+algorithm: every link's subtree is first merged into one body, then each joint is
+turned against the body it carries).
 """
 function mass_matrix(arm::Arm, q)
+    T = promote_type(eltype(q), Float64)
     n = length(arm)
-    still = zero(q)
-    columns = map(1:n) do i
-        unit = [j == i ? one(eltype(q)) : zero(eltype(q)) for j in 1:n]
-        inverse_dynamics(arm, q, still, unit; gravity = false)
+    links = arm.links
+    turn = [SMatrix{3,3,T,9}(links[i].rotation * hinge(links[i].axis, q[i])) for i in 1:n]   # parent from link
+    # what each link carries, in its own frame: mass, first moment and inertia about its origin
+    mass = T[link.mass for link in links]
+    moment = [SVector{3,T}(link.mass * link.com) for link in links]
+    inertia = [SMatrix{3,3,T,9}(link.inertia + link.mass * (dot(link.com, link.com) * I - link.com * link.com'))
+               for link in links]
+    for i in n:-1:1
+        parent = links[i].parent
+        parent == 0 && continue
+        r = links[i].position
+        h = turn[i] * moment[i]
+        about_child = turn[i] * inertia[i] * turn[i]'
+        # move the reference point from the child's origin to the parent's
+        inertia[parent] += about_child + (2 * dot(r, h) + mass[i] * dot(r, r)) * I -
+                           (r * h' + h * r' + mass[i] * r * r')
+        moment[parent] += h + mass[i] * r
+        mass[parent] += mass[i]
     end
-    return reduce(hcat, columns)
+
+    matrix = zeros(T, n, n)
+    for j in 1:n
+        # unit acceleration of joint j: torque and force on the body it carries
+        torque = inertia[j] * links[j].axis
+        force = cross(links[j].axis, moment[j])
+        matrix[j, j] = dot(links[j].axis, torque)
+        i = j
+        while links[i].parent != 0
+            carried = turn[i] * force
+            torque = turn[i] * torque + cross(links[i].position, carried)
+            force = carried
+            i = links[i].parent
+            matrix[i, j] = matrix[j, i] = dot(links[i].axis, torque)
+        end
+    end
+    return matrix
 end

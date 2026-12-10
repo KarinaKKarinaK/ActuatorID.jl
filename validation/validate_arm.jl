@@ -15,16 +15,18 @@ arm, joints = load_arm(joinpath(folder, "arm.toml"))
 names = [joint["name"] for joint in joints]
 log = load_log_matrix(joinpath(folder, "log.csv"), names)
 
+# fixed steps with implicit damping, as MuJoCo itself integrates; pass `adaptive` for the slower solver
+solver = "adaptive" in ARGS ? :adaptive : :semi_implicit
 known = findfirst(startswith("armature="), ARGS)
 armature = known === nothing ? nothing : parse(Float64, split(ARGS[known], '=')[2])
-seconds = @elapsed start = first_guess(arm, log.t, log.commands, log.angles; armature, hold = true)
+seconds = @elapsed start = first_guess(arm, log.t, log.commands, log.angles; armature)
 @printf("first guess from single-joint fits: %.0f s\n", seconds)
 if armature === nothing
     # the joints share one rotor inertia, which gives the joints without a gravity load their scale
-    seconds = @elapsed result = fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true, hold = true)
+    seconds = @elapsed result = fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true, hold = true, solver)
 else
     start = [JointServo(s.kp, s.kv + s.damping, 0.0, s.friction, s.limit, s.delay, s.armature) for s in start]
-    seconds = @elapsed result = fit_arm(arm, log.t, log.commands, log.angles; start, hold = true,
+    seconds = @elapsed result = fit_arm(arm, log.t, log.commands, log.angles; start, hold = true, solver,
         free = (:kp, :kv, :friction, :limit, :delay))
 end
 @printf("whole-arm fit: %.0f s, %s\n", seconds, result.converged ? "converged" : "not converged")

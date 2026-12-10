@@ -31,12 +31,12 @@ for name in arms
         continue
     end
     log = load_log_matrix(logfile, [joint["name"] for joint in joints])
-    # stiff industrial arms take long to simulate: ZOO_SECONDS fits only the start of each log
+    # ZOO_SECONDS fits only the start of each log, for a quicker pass
     keep = findall(<=(parse(Float64, get(ENV, "ZOO_SECONDS", "10"))), log.t)
     log = (; t = log.t[keep], commands = log.commands[keep, :], angles = log.angles[keep, :])
     seconds = @elapsed begin
         start = first_guess(arm, log.t, log.commands, log.angles)
-        result = fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true)
+        result = fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true, hold = true, solver = :semi_implicit)
     end
     # largest difference from the true value over the joints, where the true value is
     # not zero and the log pins the fitted one down
