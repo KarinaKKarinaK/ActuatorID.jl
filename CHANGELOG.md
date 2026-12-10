@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 (2026-12-11)
+
+- Python: `actuatorid.fit_arm` fits a whole arm and returns the MuJoCo lines; the Python interface is tested in CI.
+- The LeRobot converter is tested on a public dataset (`lerobot/svla_so101_pickplace`), takes a range per joint and handles the gripper's scale. `hardware/fit_lerobot.jl` fits its episodes: time constants of 42 to 60 ms on someone else's arm, in line with the arm measured here.
+- `validation/error_bars.jl` measures the error bars on thirty simulated joints: the truth is within two standard errors in 89% and within three in 98% of the values.
+- The fixed-step integrator takes the slope of friction implicitly.
+- Two explanations for the error on loaded joints were tested on the recorded data and ruled out: supply voltage and extra weight at the wrist. No voltage term was added to the model.
+- Preparation for a second arm: port selection in all hardware tools, telemetry in the whole-arm logger, `hardware/README.md`, `bin/identify.jl --stiff`.
+- Not solved: Kinova Gen3, one xArm7 joint and the Unitree Z1 in simulation.
+
 ## 0.7.0 (2026-12-11)
 
 - A calibrated actuator model of the SO-101 for MuJoCo, fitted on whole-arm logs of a real arm (`hardware/calibrate_so101.jl`, values in `hardware/results/so101_calibrated.xml`). Replayed in MuJoCo, moves kept out of the fit are off by 7 mrad instead of the 47 mrad of the official model (`hardware/replay_mujoco.py`, `hardware/sim_to_real.sh`).

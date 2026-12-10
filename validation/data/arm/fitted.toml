@@ -1,60 +1,60 @@
 [[joint]]
 name = "shoulder_pan"
-kp = 17.86962615
-kv = 4.292105176e-13
-damping = 0.5969235774
-friction = 0.05297215214
-limit = 3.329274717
-delay = 3.428159679e-20
-armature = 0.02792150993
+kp = 17.87143269
+kv = 3.020569418e-12
+damping = 0.5962737854
+friction = 0.05465754977
+limit = 3.329007076
+delay = 2.842272404e-18
+armature = 0.02790251318
 
 [[joint]]
 name = "shoulder_lift"
-kp = 17.81729435
-kv = 3.856022834e-14
-damping = 0.597846593
-friction = 0.0518865129
-limit = 3.340560373
-delay = 8.385485586e-19
-armature = 0.02792150993
+kp = 17.83021958
+kv = 2.610733695e-12
+damping = 0.5974463301
+friction = 0.05313436704
+limit = 3.33990831
+delay = 3.440259917e-18
+armature = 0.02790251318
 
 [[joint]]
 name = "elbow_flex"
-kp = 17.80290588
-kv = 4.752107841e-18
-damping = 0.5958692071
-friction = 0.05197933562
-limit = 3.338425433
-delay = 3.428159679e-20
-armature = 0.02792150993
+kp = 17.80602013
+kv = 4.914724528e-16
+damping = 0.5950774509
+friction = 0.05375006073
+limit = 3.337376589
+delay = 1.210031568e-18
+armature = 0.02790251318
 
 [[joint]]
 name = "wrist_flex"
-kp = 17.82282749
-kv = 3.549161074e-16
-damping = 0.5939202322
-friction = 0.05271759797
-limit = 3.312005816
-delay = 5.14082041e-20
-armature = 0.02792150993
+kp = 17.82492921
+kv = 1.435287077e-15
+damping = 0.5928138795
+friction = 0.05584510278
+limit = 3.31221166
+delay = 5.096784208e-18
+armature = 0.02790251318
 
 [[joint]]
 name = "wrist_roll"
-kp = 17.86010147
-kv = 1.248549828e-18
-damping = 0.5966372506
-friction = 0.05134654712
-limit = 3.32966902
-delay = 3.428159679e-20
-armature = 0.02792150993
+kp = 17.85593531
+kv = 1.314971744e-16
+damping = 0.597118995
+friction = 0.04961690124
+limit = 3.329963953
+delay = 2.093733958e-18
+armature = 0.02790251318
 
 [[joint]]
 name = "gripper"
-kp = 17.77807122
-kv = 1.341893189e-17
-damping = 0.5937792163
-friction = 0.05172369458
-limit = 3.32822793
-delay = 3.428159679e-20
-armature = 0.02792150993
+kp = 17.80051375
+kv = 1.216041894e-15
+damping = 0.5925965817
+friction = 0.05493374984
+limit = 3.328613229
+delay = 3.004918051e-18
+armature = 0.02790251318
 

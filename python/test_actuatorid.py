@@ -16,3 +16,22 @@ predicted = actuatorid.simulate(result, other["t"], other["command"], angle0=oth
 error = 1000 * np.sqrt(np.mean((predicted - other["angle"]) ** 2))
 assert error < 3, error
 print(f"time constant {1000 * result['time_constant']:.1f} ms, unseen log predicted to {error:.2f} mrad")
+
+# the whole arm: the calibration of hardware/calibrate_so101.jl, from Python
+root = Path(__file__).parent.parent
+names = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+offset = (np.array([2047, 1400, 2500, 2047, 2047, 2047]) - np.array([2048, 2048, 2048, 2048, 2048, 1426])) * 2 * np.pi / 4096
+arm_logs = []
+for move in ("small", "big"):
+    data = np.genfromtxt(logs / f"so101_arm_{move}.csv", delimiter=",", names=True)
+    arm_logs.append({
+        "t": data["t"],
+        "commands": np.column_stack([data[f"command_{n}"] for n in names]) + offset,
+        "angles": np.column_stack([data[f"angle_{n}"] for n in names]) + offset,
+    })
+start = [dict(kp=17.8 * p / 16, kv=1.0 * p / 16, damping=0.3, friction=0.05, limit=1.5, delay=0.008, armature=0.028) for p in (16, 32, 32, 16, 16, 16)]
+arm = actuatorid.fit_arm(root / "validation" / "data" / "arm" / "arm.toml", arm_logs, start)
+worst = 1000 * max(arm["rmse"])
+assert arm["converged"] and worst < 20, worst
+assert "<joint name=" in arm["mujoco_xml"] and 'name="shoulder_pan"' in arm["mujoco_xml"]
+print(f"whole arm: error left {1000 * min(arm['rmse']):.1f} to {worst:.1f} mrad")

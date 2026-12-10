@@ -1,60 +1,60 @@
 [[joint]]
 name = "shoulder_pan"
-kp = 74.48786171
-kv = 4.333302525
-damping = 0.1721476487
-friction = 0.1805099794
-limit = 1.158252779
-delay = 0.01877865837
-armature = 0.03988756738
+kp = 56.32497995
+kv = 3.329669967
+damping = 0.2115843829
+friction = 0.1608549761
+limit = 1.149652896
+delay = 0.01547317424
+armature = 0.03979932851
 
 [[joint]]
 name = "shoulder_lift"
-kp = 60.04956366
-kv = 1.02142302
-damping = 0.7043983895
-friction = 3.456958492e-10
-limit = 2.67623666
-delay = 0.03347752059
-armature = 0.03988756738
+kp = 63.33549082
+kv = 1.061757517
+damping = 0.6846493809
+friction = 5.438126522e-11
+limit = 2.659163211
+delay = 0.03541517845
+armature = 0.03979932851
 
 [[joint]]
 name = "elbow_flex"
-kp = 46.41938109
-kv = 0.9188289633
-damping = 0.6164686612
-friction = 0.1677004515
-limit = 2.655034845
-delay = 0.02563753379
-armature = 0.03988756738
+kp = 42.29770105
+kv = 0.978888364
+damping = 0.5543384753
+friction = 0.1923735726
+limit = 2.528155148
+delay = 0.02074926472
+armature = 0.03979932851
 
 [[joint]]
 name = "wrist_flex"
-kp = 42.26427881
-kv = 2.663666869
-damping = 0.1676682619
-friction = 0.2285040664
-limit = 1.165299882
-delay = 0.01124488632
-armature = 0.03988756738
+kp = 44.49518277
+kv = 2.816846643
+damping = 0.1249515187
+friction = 0.2547958328
+limit = 1.164324452
+delay = 0.01206990484
+armature = 0.03979932851
 
 [[joint]]
 name = "wrist_roll"
-kp = 87.07506214
-kv = 5.24355099
-damping = 1.268318574e-09
-friction = 0.3308358857
-limit = 1.021445202
-delay = 0.01406889765
-armature = 0.03988756738
+kp = 111.6322192
+kv = 6.564844406
+damping = 7.133541184e-11
+friction = 0.3520171055
+limit = 1.039290916
+delay = 0.01491255599
+armature = 0.03979932851
 
 [[joint]]
 name = "gripper"
-kp = 92.09447641
-kv = 5.655455042
-damping = 2.188117009e-09
-friction = 0.3440275397
-limit = 1.01677618
-delay = 0.01521615349
-armature = 0.03988756738
+kp = 94.83882406
+kv = 5.868874453
+damping = 1.33061797e-10
+friction = 0.3548377836
+limit = 1.013672283
+delay = 0.0133678251
+armature = 0.03979932851
 

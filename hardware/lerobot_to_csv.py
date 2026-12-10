@@ -13,9 +13,12 @@ otherwise a value between -100 and 100 of each joint's calibrated range. The
 dataset does not say which, so you have to: `--units degrees` (default) or
 `--units normalized --range-deg 180` with the calibrated range of the joints.
 
-STATUS: tested on a file written in the LeRobot layout, not on a downloaded
-dataset. Most datasets are recorded at 30 frames per second, which is slow for
-fitting motor gains: expect usable friction and torque limit, weak gains.
+The range only sets the size of the angles. The time constant and the delay of a
+joint do not depend on it, so a rough range is enough to measure those.
+
+STATUS: tested on `lerobot/svla_so101_pickplace` from the Hugging Face hub (format
+v3.0, 30 frames per second, normalized units). At 30 frames per second the lag and
+delay of a joint can be measured; acceleration and top speed only roughly.
 Needs `pandas` and `pyarrow`.
 """
 
@@ -36,7 +39,8 @@ def main() -> None:
     parser.add_argument("--episode", type=int, default=None, help="episode index, if the file holds several")
     parser.add_argument("--joints", nargs="+", default=SO101_JOINTS, help="joint names, in the order of the dataset")
     parser.add_argument("--units", choices=["degrees", "normalized"], default="degrees")
-    parser.add_argument("--range-deg", type=float, default=None, help="calibrated joint range for normalized data")
+    parser.add_argument("--range-deg", type=float, nargs="+", default=None,
+                        help="calibrated range of the joints for normalized data: one value, or one per joint")
     parser.add_argument("--per-joint", default=None, help="folder for one CSV per joint")
     args = parser.parse_args()
     if args.units == "normalized" and args.range_deg is None:
@@ -55,8 +59,15 @@ def main() -> None:
     angles = np.stack(frames["observation.state"].to_numpy()).astype(float)
     if commands.shape[1] != len(args.joints):
         parser.error(f"the dataset has {commands.shape[1]} joints, --joints names {len(args.joints)}")
-    # degrees to radians, or share of the calibrated range to radians
-    scale = math.pi / 180 if args.units == "degrees" else math.radians(args.range_deg) / 200
+    # degrees to radians, or share of the calibrated range to radians: -100 to 100 spans
+    # the range of a joint, except for the gripper, which LeRobot stores as 0 to 100
+    if args.units == "degrees":
+        scale = np.full(len(args.joints), math.pi / 180)
+    else:
+        ranges = args.range_deg * len(args.joints) if len(args.range_deg) == 1 else args.range_deg
+        if len(ranges) != len(args.joints):
+            parser.error("--range-deg needs one value or one per joint")
+        scale = np.array([math.radians(r) / (100 if joint == "gripper" else 200) for r, joint in zip(ranges, args.joints)])
     commands, angles = commands * scale, angles * scale
     time = frames["timestamp"].to_numpy(dtype=float)
     time = time - time[0]

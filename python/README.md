@@ -21,4 +21,13 @@ predicted = actuatorid.simulate(result, log["t"], log["command"], angle0=log["an
 ```
 
 `fit` also takes a list of logs of the same joint, and `gravity=True` for a joint that
-carries a load. Whole-arm fits, reports and MuJoCo export are in the Julia package.
+carries a load.
+
+A whole arm, in physical units, with the lines to paste into a MuJoCo model:
+
+```python
+result = actuatorid.fit_arm("arm.toml", [log], start)    # see help(actuatorid.fit_arm)
+print(result["mujoco_xml"])
+```
+
+Reports, the explorers and learned friction are in the Julia package.

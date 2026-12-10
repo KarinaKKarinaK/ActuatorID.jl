@@ -118,7 +118,10 @@ function semi_implicit(arm, servos, t, commands, q, ramp, step)
                 free = abs(wanted) < s.limit
                 drive[i] = clamp(wanted, -s.limit, s.limit) - s.damping * v[i] -
                            s.friction * tanh(v[i] / COULOMB_SMOOTHING)
-                resist[i] = s.armature + h * (s.damping + (free ? s.kv : zero(s.kv)))
+                # friction changes steeply around zero speed, so its slope is taken implicitly
+                # too; without that a light joint with strong friction is unstable
+                slope = s.friction * (1 - tanh(v[i] / COULOMB_SMOOTHING)^2) / COULOMB_SMOOTHING
+                resist[i] = s.armature + h * (s.damping + slope + (free ? s.kv : zero(s.kv)))
             end
             inertia = mass_matrix(arm, q) + Diagonal(resist)
             v .+= h .* (inertia \ (drive .- bias_forces(arm, q, v)))

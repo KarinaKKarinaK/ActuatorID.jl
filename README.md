@@ -57,6 +57,7 @@ import actuatorid
 log = actuatorid.load_log("wrist_roll.csv")            # columns t, command, angle
 result = actuatorid.fit(log, stiff=True)               # a Feetech or Dynamixel servo
 predicted = actuatorid.simulate(result, log["t"], log["command"], angle0=log["angle"][0])
+arm = actuatorid.fit_arm("arm.toml", [arm_log], start)  # whole arm; arm["mujoco_xml"] goes into the model
 ```
 
 Julia:
@@ -152,13 +153,13 @@ real arm on two whole-arm moves kept out of the fit, mrad RMS:
 
 | Joint | Official model | Calibrated |
 |---|---|---|
-| shoulder_pan | 46 to 47 | 4.7 to 4.9 |
-| shoulder_lift | 43 to 45 | 8.8 to 9.2 |
-| elbow_flex | 44 to 46 | 10.6 to 11.1 |
+| shoulder_pan | 46 to 47 | 5.0 to 5.3 |
+| shoulder_lift | 43 to 45 | 8.6 to 9.1 |
+| elbow_flex | 44 to 46 | 10.8 to 11.3 |
 | wrist_flex | 48 | 6.9 to 7.3 |
-| wrist_roll | 48 | 4.5 to 4.7 |
-| gripper | 49 to 50 | 4.0 to 4.1 |
-| all joints | 47 | 7.1 to 7.2 |
+| wrist_roll | 48 | 4.4 to 4.6 |
+| gripper | 49 to 50 | 3.8 to 4.0 |
+| all joints | 47 | 7.1 to 7.3 |
 
 **Head-to-head on real data.** `mujoco.sysid` fitted to the same two real logs from the
 same starting values (`hardware/sysid_so101.py`), both scored by the same replay on
@@ -166,8 +167,8 @@ the two moves kept out:
 
 | | ActuatorID.jl | `mujoco.sysid` |
 |---|---|---|
-| Error on the unseen moves, all joints | 7.1 to 7.2 mrad | 11.0 to 11.3 mrad |
-| Worst joint | 11.1 mrad (elbow) | 19.0 mrad (shoulder lift) |
+| Error on the unseen moves, all joints | 7.1 to 7.3 mrad | 11.0 to 11.3 mrad |
+| Worst joint | 11.3 mrad (elbow) | 19.0 mrad (shoulder lift) |
 | Fit time | 26 s | 70 s |
 
 Part of the difference is the command delay, which ActuatorID.jl fits and MuJoCo's
@@ -184,6 +185,14 @@ no actuator delay, so the replay delays each command itself
 `sh hardware/sim_to_real.sh so101_new_calib.xml` reproduces the table. The values are
 from one arm at 7.4 V with the pose range of these logs; another arm, supply or
 firmware setting will differ, which is what the tool is for.
+
+**Someone else's arm, from a public LeRobot dataset.** Six teleoperated episodes of
+`lerobot/svla_so101_pickplace`, fitted on four and scored on two
+([results](hardware/results/lerobot_dataset.md)). The time constants come out at 42 to
+60 ms, the same range as on the arm above, and the fit removes 87 to 97% of the
+tracking error on five joints (the gripper closes on objects, which no actuator model
+predicts). The dataset is at 30 frames per second and stores a share of each joint's
+range, so the angles are only nominal; lag and delay do not depend on that.
 
 **Moves the fit never saw, one joint at a time.** Fitted on three logs per joint, scored on a repeat and on
 two moves of random steps of up to 29 degrees. "No model" is a simulator that assumes
@@ -223,9 +232,12 @@ What the real servo taught us:
   cannot be told apart, so `stiff = true` fits what the log does hold.
 - **The textbook motor model is 2 to 3 times worse on this servo** (the "six motor
   values" column), and a simulator without an actuator model 20 to 50 times worse.
-- **Loaded joints are the open problem.** Elbow and shoulder lift sag under gravity,
-  overshoot, and pull the supply down to 5.2 V at 2.4 A
-  ([telemetry](hardware/results/so101_telemetry.md)). None of that is in the model yet.
+- **Loaded joints are the open problem.** Elbow and shoulder lift are predicted to 9 to
+  11 mrad. Two explanations were tested and ruled out. Supply voltage: it drops only
+  0.3 V per amp and the drive is at full power in under 2% of the samples
+  ([telemetry](hardware/results/so101_telemetry.md)), so the motors are not short of
+  torque. Extra weight at the wrist: adding up to 300 g to the model changes nothing,
+  because in one pose weight and gain cannot be told apart. Logs in several poses are next.
 - **The servo's own settings** are in [hardware/results/so101_registers.md](hardware/results/so101_registers.md):
   P 16 or 32, D 32, I 0, no acceleration profile set, although the response shows one.
 
@@ -332,15 +344,16 @@ seconds. What the fits recover differs:
 
 - **SO-100**, with a slow log added: position gain within 3.3%, velocity gain within
   0.6%, Coulomb friction within 7.1%, torque limit within 5.2%, rotor inertia within 4.9%.
-- **Franka Panda and FR3, UR5e, iiwa 14, Gen3, Lite6:** the time constant with which a
-  joint follows its command, (kv + damping) / kp, comes out within 1.4 to 4.8%, and
-  the fitted model replays the log to within 0.4 to 2.0 mrad. Gain and damping on
-  their own are not recovered, and the fit mostly says so by reporting them as not
-  determined. This is a property of stiff position control, not of these arms: the
-  joint follows its target like a first order lag, and a position log then holds the
-  ratio but not the two values. The real SO-101 servo behaves the same way.
-- **xArm7 and Unitree Z1** are not reproduced well (time constant 14% off on the
-  xArm7; on the Z1 even the true values do not replay its log in this model). Cause not found yet.
+- **Franka Panda and FR3, UR5e, iiwa 14, Lite6, xArm7:** the time constant with which a
+  joint follows its command, (kv + damping) / kp, comes out within 1.4 to 5.0%. Gain
+  and damping on their own are not recovered, and the fit mostly says so by reporting
+  them as not determined. This is a property of stiff position control, not of these
+  arms: the joint follows its target like a first order lag, and a position log then
+  holds the ratio but not the two values. The real SO-101 servo behaves the same way.
+- **Not solved:** the Kinova Gen3 (time constant 20% off), one joint of the xArm7 that
+  is replayed 19 mrad off, and the Unitree Z1, where even the true values do not
+  replay the log in this model. The Z1 has strong joint friction on very light links;
+  a finer step does not help, so the cause is in the friction model, not the solver.
 
 The full table is in [validation/results/zoo.md](validation/results/zoo.md).
 
@@ -452,7 +465,7 @@ reported as `Inf`.
 | `hardware/calibrate_so101.jl`, `hardware/replay_mujoco.py` | fit the official MuJoCo model's actuators to whole-arm logs and replay the logs in MuJoCo | logs of a real SO-101 |
 | `hardware/telemetry_summary.py` | top speed, load, current and voltage the servos reported | a real SO-101 |
 | `hardware/log_dynamixel.py` | the same for Dynamixel X-series servos (Koch, WidowX) | not yet run on hardware |
-| `hardware/lerobot_to_csv.py` | converts one episode of a LeRobot dataset | a file in the LeRobot layout |
+| `hardware/lerobot_to_csv.py`, `hardware/fit_lerobot.jl` | convert episodes of a LeRobot dataset and fit them | `lerobot/svla_so101_pickplace` from the Hugging Face hub |
 
 The loggers move a joint only with `--move`, by at most 0.15 rad either side of where
 it started, and switch the motor off when they end. Try one first on a single servo
@@ -477,10 +490,11 @@ datasets are usually 30 frames per second, which is slow for motor gains.
 - **Coulomb friction needs a slow log.** From fast moves alone it is often 5% off or
   more; its whole effect on the SO-101 is about two encoder counts. Adding a log of
   slow moves brings it within 2% on the whole arm.
-- **Error bars are still too narrow.** They account for residuals that stay correlated
-  from sample to sample (Newey and West 1987), which makes them 4 to 9 times wider than
-  the textbook ones on the SO-101 joints. Even so, only 7 of 20 true values lie within
-  three of them: what is left is a small systematic error of the model, not noise.
+- **Error bars cover rounding, not a wrong model.** On thirty simulated joints with the
+  encoder's rounding the truth lies within two standard errors in 89% of the values and
+  within three in 98% (`validation/error_bars.jl`; 95% and 99.7% would be ideal).
+  Against MuJoCo's SO-101 joints only 7 of 20 values are within three: there the
+  single-joint model is itself an approximation, which no error bar shows.
 - **The learned friction is only valid for speeds the log reached.**
 
 ## Related work

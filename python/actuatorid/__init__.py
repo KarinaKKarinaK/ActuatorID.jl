@@ -9,11 +9,21 @@ first use if it is missing.
     result = actuatorid.fit(log, stiff=True, hold=True)          # a hobby servo
     print(result["time_constant"], result["params"]["delay"])
     predicted = actuatorid.simulate(result, log["t"], log["command"], angle0=log["angle"][0])
+
+A whole arm, in physical units, with the MuJoCo lines to paste into a model:
+
+    result = actuatorid.fit_arm("arm.toml", [log], start)        # see fit_arm
+    print(result["mujoco_xml"])
 """
 
 import numpy as np
 from juliacall import Main as jl
 
+import os
+
+if os.environ.get("ACTUATORID_JL_PATH"):  # use a local checkout of the Julia package, for development
+    jl.seval("import Pkg")
+    jl.Pkg.develop(path=os.environ["ACTUATORID_JL_PATH"])
 jl.seval("using ActuatorID")
 
 _FIELDS = [str(name) for name in jl.seval("fieldnames(ServoParams)")]
@@ -65,3 +75,50 @@ def simulate(result, t, command, angle0=None, hold=True):
     start = float(command[0] if angle0 is None else angle0)
     angles = jl.simulate(p, jl.collect(np.asarray(t, float)), jl.collect(command), angle0=start, hold=hold)
     return np.asarray(angles, dtype=float)
+
+
+_SERVO = [str(name) for name in jl.seval("fieldnames(JointServo)")]
+_fit_arm = jl.seval("""
+function (path, ts, commands, angles, start, free, tie_armature, hold)
+    arm, joints = load_arm(path)
+    names = [joint["name"] for joint in joints]
+    logs = [(; t = collect(Float64, t), commands = Matrix{Float64}(u), angles = Matrix{Float64}(q)) for (t, u, q) in zip(ts, commands, angles)]
+    servos = [JointServo(; (Symbol(k) => Float64(v) for (k, v) in joint)...) for joint in start]
+    result = fit_arm(arm, logs; start = servos, hold, solver = :semi_implicit, tie_armature, free = Tuple(Symbol.(free)), iterations = 100)
+    return names, result, mujoco_xml(names, result.servos)
+end
+""")
+
+
+def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True):
+    """Fit the actuators of a whole arm, all joints moving at once.
+
+    `arm_toml` describes the links (as `validation/mujoco_arm.py` writes it from a
+    MuJoCo model). Each log is a dict with `t` and the arrays `commands` and `angles`,
+    one row per sample and one column per joint, in radians as the model measures
+    them. `start` is one dict per joint with the starting values of `kp`, `kv`,
+    `damping`, `friction`, `limit`, `delay` and `armature`; `free` names the values
+    to fit (default: all).
+
+    Returns a dict with `joints` (name, fitted values and standard errors of every
+    joint), `rmse` per joint in radians, `converged`, and `mujoco_xml`, the joint and
+    actuator lines to paste into a MuJoCo model.
+    """
+    if isinstance(logs, dict):
+        logs = [logs]
+    as_list = jl.seval("(items...) -> collect(Any, items)")
+    names, result, xml = _fit_arm(
+        str(arm_toml),
+        as_list(*[np.asarray(log["t"], float) for log in logs]),
+        as_list(*[np.asarray(log["commands"], float) for log in logs]),
+        as_list(*[np.asarray(log["angles"], float) for log in logs]),
+        as_list(*[jl.Dict(joint) for joint in start]),
+        as_list(*(free or _SERVO)),
+        tie_armature,
+        hold,
+    )
+    joints = [
+        {"name": str(name), "values": {f: float(getattr(servo, f)) for f in _SERVO}, "stderr": {f: float(getattr(error, f)) for f in _SERVO}}
+        for name, servo, error in zip(names, result.servos, result.stderr)
+    ]
+    return {"joints": joints, "rmse": [float(v) for v in result.rmse], "converged": bool(result.converged), "mujoco_xml": str(xml)}
