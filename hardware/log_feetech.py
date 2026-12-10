@@ -169,6 +169,13 @@ def main() -> None:
             if position is not None and abs(position - goal) > 250:
                 raise RuntimeError(f"servo {servo} is held back at count {position}, stopping")
 
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    import signal as signals
+
+    signals.signal(signals.SIGTERM, stop)
+    signals.signal(signals.SIGHUP, stop)
     try:
         if args.move:
             for servo, now, target in others + [(args.id, start, centre)]:
@@ -194,7 +201,10 @@ def main() -> None:
                 rows.append((now, command, (position - start) * to_rad, *extra))
             time.sleep(max(0.0, 1 / args.rate - (time.perf_counter() - began - now)))
     finally:
-        # back to where every servo was, in reverse order, then power off
+        # back to where every servo was, in reverse order, then power off; a second
+        # interrupt must not cut this short and leave the arm powered in mid air
+        for number in (signals.SIGINT, signals.SIGTERM, signals.SIGHUP):
+            signals.signal(number, signals.SIG_IGN)
         for servo, origin, target in reversed(powered):
             try:
                 position = read_position(port, servo)

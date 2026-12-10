@@ -13,6 +13,20 @@
         @test_throws ArgumentError fit([])
     end
 
+    @testset "a stiff servo gives its time constant" begin
+        # gain far too high to see in a position log: only kv / k shows
+        truth = ServoParams(; k = 1e5, kv = 5500.0, limit = 40.0, delay = 0.01, profile_acceleration = 42.0, profile_speed = 4.6)
+        t, command = test_signal(; rate = 170.0)
+        rng = StableRNG(7)
+        angle = simulate(truth, t, command; hold = true) .+ 0.0005 .* randn(rng, length(t))
+        result = fit([(; t, command, angle)]; stiff = true, hold = true)
+        lag, lag_error = time_constant(result)
+        @test isapprox(lag, 0.055; rtol = 0.05)
+        @test 0 < lag_error < 0.01
+        @test isapprox(result.params.profile_acceleration, 42.0; rtol = 0.05)
+        @test result.rmse < 0.001
+    end
+
     @testset "correlated residuals widen the error bars" begin
         rng = StableRNG(3)
         jacobian = randn(rng, 400, 2)

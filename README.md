@@ -17,17 +17,18 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 
 | | |
 |---|---|
-| **Within 1.1%** | gain, damping, torque limit and rotor inertia of all six SO-101 joints, in physical units, and Coulomb friction within 2%, from two short logs |
+| **3 to 6 mrad** | error on moves of a real SO-101 that the fit never saw, on five of six joints; 110 to 215 mrad without an actuator model |
+| **Within 1.1%** | in simulation: gain, damping, torque limit and rotor inertia of all six SO-101 joints, in physical units, and Coulomb friction within 2%, from two short logs |
 | **0.5 to 0.8 mrad** | how closely MuJoCo replays the log with the fitted values put back in |
 | **15 s** | whole-arm fit of one log, against 45 s for `mujoco.sysid` from the same start on the same log |
 | **34 ms** | to fit one joint: faster than the same fit in JAX (51 ms) and 500 times faster than SciPy (18 s) |
 | **3.6 to 1.0 mrad** | error on a joint with sticky friction, once a small neural network learns what the physics misses |
 
-> **Status.** Tested on a real SO-101 on 2026-12-10: 51 logs from all six joints are in
-> `hardware/logs`. On small moves the fitted model predicts an unseen log to within
-> about one encoder count; on large fast moves it is 3 to 21 mrad off, and closing
-> that gap is the current work. The other numbers on this page come from robot models
-> running in MuJoCo and are marked as simulated.
+> **Status.** Tested on a real SO-101 on 2026-12-10, all six joints, 91 logs in the
+> repository. The fitted model predicts moves it never saw to 3 to 6 mrad on five of
+> six joints, where a simulator without an actuator model is off by 110 to 215 mrad.
+> The other numbers on this page come from robot models running in MuJoCo and are
+> marked as simulated.
 
 <p align="center"><img src="docs/explore.png" width="760" alt="Interactive page: commanded, measured and modelled joint angle over eight seconds, with one slider per parameter and the RMS error"></p>
 
@@ -81,6 +82,14 @@ FitResult: rmse 0.00201 rad, converged
   delay            0.029884 ± 0.000135   s
 ```
 
+**A real hobby servo** (Feetech, Dynamixel) has a stiff controller of its own. Fit what
+its position log holds, the time constant, acceleration limit, top speed, delay and deadband:
+
+```julia
+result = fit(log.t, log.command, log.angle; stiff = true, hold = true)
+time_constant(result)                           # seconds, with its error bar
+```
+
 **A whole arm**, in physical units:
 
 ```julia
@@ -113,48 +122,56 @@ No log yet? `julia --project examples/quickstart.jl` makes one with known values
 
 ## Results on a real arm
 
-A real SO-101 follower (Feetech STS3215 servos at 7.4 V), each joint moved in turn with
-the others held, logged at 170 Hz by `hardware/log_feetech.py`. Every model is fitted
-on some logs and scored on logs it never saw (`hardware/fit_so101.jl`, full output in
-[hardware/results/so101.md](hardware/results/so101.md)). One encoder count is 1.53 mrad.
+A real SO-101 follower (Feetech STS3215 servos at 7.4 V), logged at 170 Hz. 91 logs are
+in the repository: every joint moved in turn with the others held (`hardware/logs`), the
+same again with the servo's own speed, load and current (`hardware/logs_telemetry`),
+and the whole arm moving at once. Every model is fitted on some logs and scored on
+logs it never saw. `hardware/fit_so101.jl` reproduces all of it; the full output is in
+[hardware/results/so101.md](hardware/results/so101.md). One encoder count is 1.53 mrad.
 
-**Small moves** (steps of up to 9 degrees, fitted on one log, scored on a repeat):
+**Moves the fit never saw.** Fitted on three logs per joint, scored on a repeat and on
+two moves of random steps of up to 29 degrees. "No model" is a simulator that assumes
+the joint is where it was told to be, mrad RMS:
 
-| Joint | Prediction error, mrad RMS |
-|---|---|
-| shoulder_pan | 1.76 |
-| wrist_roll | 1.53 |
-| gripper | 1.34 |
-| shoulder_lift | 3.43 |
-| elbow_flex | 4.48 |
-| wrist_flex | 7.93 |
-
-**Large moves** (steps of up to 29 degrees, fitted on three logs, scored on a repeat and
-on two moves of random steps). "No model" is a simulator that assumes the joint is
-where it was told to be:
-
-| Joint | No model | Stiff model with deadband | The same with a motion profile |
+| Joint | No model | Six motor values | `stiff = true` |
 |---|---|---|---|
-| shoulder_pan | 213 | 10.7 | 20.2 |
-| shoulder_lift | 111 | 11.5 | 7.0 |
-| elbow_flex | 162 | 11.6 | 10.7 |
-| wrist_flex | 165 | 7.9 | 5.1 |
-| wrist_roll | 215 | 11.3 | 21.2 |
-| gripper | 167 | 6.8 | 3.3 |
+| shoulder_pan | 213 | 11.1 | 4.2 |
+| shoulder_lift | 111 | 9.4 | 5.7 |
+| elbow_flex | 162 | 10.5 | 10.7 |
+| wrist_flex | 165 | 8.2 | 5.1 |
+| wrist_roll | 215 | 11.7 | 4.8 |
+| gripper | 167 | 7.0 | 3.3 |
+
+On small moves (steps of up to 9 degrees) shoulder pan, wrist roll and gripper are
+predicted to 1.3 to 1.8 mrad, about one encoder count; the three joints that carry a
+gravity load to 3.5 to 7.6 mrad.
+
+**The whole arm moving at once**, each joint predicted by the model fitted on its
+single-joint logs: 4 to 18 mrad, against 28 to 96 mrad with no model. Shoulder lift and
+elbow are the worst, as the load on them changes with the pose of the other joints,
+which a single-joint model does not see.
+
+**Six servos of one type give the same numbers**, fitted independently:
+
+| | Fitted from positions | The servo's own reading |
+|---|---|---|
+| Acceleration | 41.9 to 43.3 rad/s² on all six joints | speed rises by 42 to 45 rad/s² on the unloaded joints |
+| Top speed | 4.6 to 4.7 rad/s where the moves reached it | 4.4 rad/s |
+| Time constant | 57 to 61 ms on the four joints with little load | |
+| The same move recorded three times | 54.1, 51.5 and 51.2 ms, error bars 0.6 to 1.0 ms | |
 
 What the real servo taught us:
 
-- **Its controller is stiff.** A joint follows a new target like a first order lag of
-  about 50 ms after a delay of about 17 ms. From a position log, gain and damping
-  cannot be told apart; the fit reports them as not determined and the time constant
-  is what gets measured. Fits of the same move recorded three times agree: 55.5, 51.4
-  and 51.6 ms, each with an error bar of 1.2 to 1.7 ms.
-- **Large moves are not yet predicted to encoder level**, and neither model wins on
-  every joint. The servo's own load reading shows why: after a step its drive takes
-  about 130 ms to build up, where the model switches torque on at once after a delay.
-  A drive that builds up gradually is the next addition to the model.
+- **Its controller is stiff.** A joint follows a new target with a fixed acceleration and
+  top speed and then like a first order lag. From a position log, gain and damping
+  cannot be told apart, so `stiff = true` fits what the log does hold.
+- **The textbook motor model is 2 to 3 times worse on this servo** (the "six motor
+  values" column), and a simulator without an actuator model 20 to 50 times worse.
+- **Loaded joints are the open problem.** Elbow and shoulder lift sag under gravity,
+  overshoot, and pull the supply down to 5.2 V at 2.4 A
+  ([telemetry](hardware/results/so101_telemetry.md)). None of that is in the model yet.
 - **The servo's own settings** are in [hardware/results/so101_registers.md](hardware/results/so101_registers.md):
-  P 16 or 32, D 32, I 0, no acceleration profile.
+  P 16 or 32, D 32, I 0, no acceleration profile set, although the response shows one.
 
 ## Results in simulation
 
@@ -374,7 +391,9 @@ reported as `Inf`.
 |---|---|---|
 | `hardware/log_feetech.py` | records a test move of one Feetech STS servo (SO-100, SO-101), with the other joints held; steps, slow or random moves; optionally speed, load, voltage, temperature and current | a real SO-101, all six joints |
 | `hardware/read_registers.py` | reads the servos' controller settings | a real SO-101 |
+| `hardware/log_feetech_arm.py` | records all joints moving at once | a real SO-101 |
 | `hardware/campaign.sh` | records the full set of moves on every joint | a real SO-101 |
+| `hardware/telemetry_summary.py` | top speed, load, current and voltage the servos reported | a real SO-101 |
 | `hardware/log_dynamixel.py` | the same for Dynamixel X-series servos (Koch, WidowX) | not yet run on hardware |
 | `hardware/lerobot_to_csv.py` | converts one episode of a LeRobot dataset | a file in the LeRobot layout |
 

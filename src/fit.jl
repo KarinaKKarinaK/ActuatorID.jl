@@ -126,6 +126,27 @@ function errors_from(jacobian, q, residual; robust = true)
     return errors
 end
 
+# A servo with a stiff controller of its own follows a new target like a first order
+# lag with the time constant kv / k. Its position log does not hold k and kv
+# separately, so k is fixed at a large value and kv carries the time constant.
+const STIFF_GAIN = 1e5
+const STIFF = (:kv, :b, :c, :limit, :delay, :deadband, :profile_acceleration, :profile_speed)
+
+# Starting points for a stiff servo: time constant, acceleration limit, delay and top speed.
+function stiff_starts()
+    return vec([ServoParams(; k = STIFF_GAIN, kv = STIFF_GAIN * lag, c = 3.0, limit, delay, deadband = 0.002,
+                    profile_acceleration = 40.0, profile_speed)
+                for lag in (0.02, 0.055), limit in (20.0, 100.0), delay in (0.01, 0.03), profile_speed in (3.5, 8.0)])
+end
+
+"""
+    time_constant(result)
+
+Time constant in seconds with which the fitted joint follows a new target, `kv / k`,
+and its standard error. This is what a fit with `stiff = true` measures.
+"""
+time_constant(result::FitResult) = (result.params.kv / result.params.k, result.stderr.kv / result.params.k)
+
 # Standard errors from the sensitivity of the model to each fitted parameter.
 function standard_errors(p, free, logs::AbstractVector; hold = false, robust = true)
     names = fieldnames(ServoParams)
@@ -146,7 +167,7 @@ function standard_errors(p, free, t, command, angle; hold = false, robust = true
 end
 
 """
-    fit(t, command, angle; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
+    fit(t, command, angle; gravity = false, stiff = false, free = nothing, fixed = ServoParams(; k = 1.0),
         max_delay = 0.2, starts = default_starts(), iterations = 100, hold = false)
     fit(logs; ...)
 
@@ -165,6 +186,11 @@ yourself, for example to add `:deadband`, `:backlash`, `:load_friction` or the m
 profile; the others keep their value from `fixed`. The search runs from each of
 `starts` and keeps the best result.
 
+Set `stiff = true` for a servo with its own stiff position controller, such as the
+Feetech and Dynamixel servos of hobby arms. The fit then measures what a position log
+of such a servo holds: the time constant of its response ([`time_constant`](@ref)),
+acceleration limit, top speed, delay and deadband.
+
 Set `hold = true` if every command was kept until the next sample, as a servo keeps
 its last target. It is closer to what the motor saw and gives more accurate gains,
 at about three times the computing time.
@@ -173,9 +199,11 @@ function fit(t, command, angle; kwargs...)
     return fit([(; t, command, angle)]; kwargs...)
 end
 
-function fit(logs::AbstractVector; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
-        max_delay = 0.2, starts = default_starts(), iterations = 100, hold = false)
+function fit(logs::AbstractVector; gravity = false, stiff = false, free = nothing,
+        fixed = ServoParams(; k = stiff ? STIFF_GAIN : 1.0), max_delay = 0.2,
+        starts = stiff ? stiff_starts() : default_starts(), iterations = 100, hold = false)
     isempty(logs) && throw(ArgumentError("need at least one log"))
+    stiff && free === nothing && (free = gravity ? (STIFF..., GRAVITY...) : STIFF)
     for log in logs
         length(log.t) == length(log.command) == length(log.angle) ||
             throw(ArgumentError("t, command and angle must have the same length"))

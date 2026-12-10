@@ -10,7 +10,7 @@ using StaticArrays
 using TOML
 
 export ServoParams, simulate
-export FitResult, fit
+export FitResult, fit, time_constant
 export test_signal, synthetic_log
 export information, design_signal
 export load_log, save_log, report, explore, explore_live

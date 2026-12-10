@@ -1,13 +1,15 @@
 # Changelog
 
-## 0.6.0 (2026-12-10)
+## 0.6.0 (2026-12-11)
 
-- First results on hardware: a real SO-101, all six joints, 51 logs in `hardware/logs`, fitted and scored on unseen logs by `hardware/fit_so101.jl`. Small moves are predicted to about one encoder count; large fast moves to 3 to 21 mrad.
-- `hardware/log_feetech.py` has run on the arm. It can hold the other joints, move slowly to a pose first, return to rest afterwards, command slow and random moves, and record speed, load, voltage, temperature and current.
-- `hardware/read_registers.py` reads the servos' controller settings.
+- First results on hardware: a real SO-101, all six joints, 91 logs in the repository, fitted and scored on unseen logs by `hardware/fit_so101.jl`. Unseen moves are predicted to 3 to 6 mrad on five of six joints, against 110 to 215 mrad without an actuator model.
+- `fit(...; stiff = true)` and `time_constant`: for servos with a stiff controller of their own, where a position log holds the time constant, acceleration, top speed, delay and deadband but not gain and damping. On the real servo this model is 2 to 3 times more accurate than the six motor values.
+- `hardware/log_feetech.py` has run on the arm. It can hold the other joints, move slowly to a pose first, return to rest afterwards (also when interrupted), command slow and random moves, and record speed, load, voltage, temperature and current.
+- `hardware/log_feetech_arm.py` records all joints moving at once; `hardware/read_registers.py` reads the servos' controller settings.
 - Head-to-head with BAM on a simulated pendulum rig (`benchmark/bam_logs.py`, `benchmark/bam_compare.jl`): BAM predicts unseen logs slightly better, ActuatorID.jl fits 8 times faster.
 - The table of other arms reports the time constant of a stiff joint, which stays measurable when gain and damping do not. SO-100 friction is recovered with a slow log.
 - `validation/mujoco_arm.py` takes `--rate` and `--bits` for the log rate and encoder resolution.
+- Known gaps: joints under a gravity load on the real arm (elbow 11 mrad), and the whole arm moving at once (4 to 18 mrad from single-joint models).
 
 ## 0.5.0 (2026-12-10)
 
