@@ -1,0 +1,130 @@
+"""
+One rigid link of an arm and the hinge that carries it.
+
+- `parent`: index of the link this one is attached to, 0 for the base
+- `position`, `rotation`: where the link frame sits in the parent frame at zero angle
+- `axis`: hinge axis in the link frame
+- `mass`, `com`, `inertia`: mass, centre of mass and inertia about it, in the link frame
+"""
+struct Link
+    name::String
+    parent::Int
+    position::SVector{3,Float64}
+    rotation::SMatrix{3,3,Float64,9}
+    axis::SVector{3,Float64}
+    mass::Float64
+    com::SVector{3,Float64}
+    inertia::SMatrix{3,3,Float64,9}
+end
+
+"""
+A chain or tree of links with hinge joints, listed parents first, and the gravity vector.
+"""
+struct Arm
+    links::Vector{Link}
+    gravity::SVector{3,Float64}
+end
+
+Base.length(arm::Arm) = length(arm.links)
+
+# a TOML list of nine numbers, row by row, as a matrix
+matrix(values) = SMatrix{3,3,Float64,9}(reshape(Float64.(values), 3, 3)')
+
+"""
+    load_arm(path)
+
+Read an arm description written by `validation/mujoco_arm.py`. Returns the [`Arm`](@ref)
+and the table of each joint, which also holds any reference motor values stored there.
+"""
+function load_arm(path)
+    data = TOML.parsefile(path)
+    joints = data["joint"]
+    links = map(joints) do joint
+        Link(joint["name"], joint["parent"], SVector{3}(Float64.(joint["position"])),
+            matrix(joint["rotation"]), SVector{3}(Float64.(joint["axis"])), joint["mass"],
+            SVector{3}(Float64.(joint["com"])), matrix(joint["inertia"]))
+    end
+    for (i, link) in enumerate(links)
+        link.parent < i || throw(ArgumentError("links must be listed parents first"))
+    end
+    return Arm(links, SVector{3}(Float64.(data["gravity"]))), joints
+end
+
+# rotation by `angle` about the unit vector `axis`
+function hinge(axis, angle)
+    s, c = sincos(angle)
+    x, y, z = axis
+    cross_matrix = @SMatrix [0 -z y; z 0 -x; -y x 0]
+    return I + s * cross_matrix + (1 - c) * cross_matrix * cross_matrix
+end
+
+"""
+    inverse_dynamics(arm, q, qd, qdd; gravity = true)
+
+Joint torques needed to produce the accelerations `qdd` at angles `q` and speeds `qd`
+(recursive Newton-Euler). Rotor inertia and friction are not included.
+"""
+function inverse_dynamics(arm::Arm, q, qd, qdd; gravity = true)
+    T = promote_type(eltype(q), eltype(qd), eltype(qdd), Float64)
+    n = length(arm)
+    zero3 = zero(SVector{3,T})
+    turn = Vector{SMatrix{3,3,T,9}}(undef, n)   # parent from link
+    spin, spin_rate = fill(zero3, n), fill(zero3, n)
+    push, twist = fill(zero3, n), fill(zero3, n)
+    lift = gravity ? -SVector{3,T}(arm.gravity) : zero3  # gravity as an upward pull on the base
+
+    origin_rate = fill(zero3, n)
+    for i in 1:n
+        link = arm.links[i]
+        turn[i] = link.rotation * hinge(link.axis, q[i])
+        from_parent = turn[i]'
+        if link.parent == 0
+            parent_spin, parent_spin_rate, parent_rate = zero3, zero3, lift
+        else
+            parent_spin, parent_spin_rate, parent_rate = spin[link.parent], spin_rate[link.parent], origin_rate[link.parent]
+        end
+        own = link.axis * qd[i]
+        spin[i] = from_parent * parent_spin + own
+        spin_rate[i] = from_parent * parent_spin_rate + link.axis * qdd[i] + cross(spin[i], own)
+        origin_rate[i] = from_parent * (parent_rate + cross(parent_spin_rate, link.position) +
+                                         cross(parent_spin, cross(parent_spin, link.position)))
+        com_rate = origin_rate[i] + cross(spin_rate[i], link.com) + cross(spin[i], cross(spin[i], link.com))
+        force = link.mass * com_rate
+        push[i] = force
+        twist[i] = link.inertia * spin_rate[i] + cross(spin[i], link.inertia * spin[i]) + cross(link.com, force)
+    end
+
+    torque = Vector{T}(undef, n)
+    for i in n:-1:1
+        link = arm.links[i]
+        torque[i] = dot(link.axis, twist[i])
+        if link.parent != 0
+            carried = turn[i] * push[i]
+            push[link.parent] += carried
+            twist[link.parent] += turn[i] * twist[i] + cross(link.position, carried)
+        end
+    end
+    return torque
+end
+
+"""
+    bias_forces(arm, q, qd)
+
+Torques from gravity and from the motion of the other links (Coriolis and centrifugal).
+"""
+bias_forces(arm::Arm, q, qd) = inverse_dynamics(arm, q, qd, zero(q))
+
+"""
+    mass_matrix(arm, q)
+
+Inertia seen at the joints at angles `q`, without the rotors.
+"""
+function mass_matrix(arm::Arm, q)
+    n = length(arm)
+    still = zero(q)
+    columns = map(1:n) do i
+        unit = [j == i ? one(eltype(q)) : zero(eltype(q)) for j in 1:n]
+        inverse_dynamics(arm, q, still, unit; gravity = false)
+    end
+    return reduce(hcat, columns)
+end

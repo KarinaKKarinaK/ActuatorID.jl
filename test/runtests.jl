@@ -7,4 +7,5 @@ using Test
     include("io.jl")
     include("drift.jl")
     include("so101.jl")
+    include("arm.jl")
 end

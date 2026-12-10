@@ -1,0 +1,35 @@
+using LinearAlgebra
+
+@testset "rigid body dynamics against MuJoCo" begin
+    folder = joinpath(@__DIR__, "..", "validation", "data", "arm")
+    arm, joints = load_arm(joinpath(folder, "arm.toml"))
+    n = length(arm)
+    @test n == 6 && joints[1]["name"] == "shoulder_pan"
+
+    # random states with MuJoCo's own mass matrix and bias forces
+    rows = [parse.(Float64, split(line, ',')) for line in readlines(joinpath(folder, "dynamics.csv"))[2:end]]
+    @test length(rows) == 40
+    for row in rows
+        q, qd = row[1:n], row[n+1:2n]
+        expected_mass = reshape(row[2n+1:2n+n^2], n, n)'
+        expected_bias = row[2n+n^2+1:end]
+        mass = mass_matrix(arm, q)
+        @test maximum(abs.(mass .- expected_mass)) < 1e-9
+        @test maximum(abs.(bias_forces(arm, q, qd) .- expected_bias)) < 1e-8
+        @test mass ≈ mass'
+        @test isposdef(Symmetric(mass))
+    end
+
+    @testset "torque is mass times acceleration plus bias" begin
+        q, qd, qdd = collect(0.1:0.1:0.6), collect(-0.3:0.2:0.7), collect(1.0:-0.4:-1.0)
+        @test inverse_dynamics(arm, q, qd, qdd) ≈ mass_matrix(arm, q) * qdd .+ bias_forces(arm, q, qd)
+    end
+
+    @testset "gravity does no net work around a closed path" begin
+        # at rest the bias is the gradient of the potential energy, so its curl is zero:
+        # the derivative of torque i with angle j equals that of torque j with angle i
+        q = collect(0.2:0.15:0.95)
+        jacobian = ActuatorID.ForwardDiff.jacobian(x -> bias_forces(arm, x, zero(x)), q)
+        @test maximum(abs.(jacobian .- jacobian')) < 1e-10
+    end
+end
