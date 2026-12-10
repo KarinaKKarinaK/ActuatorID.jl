@@ -8,6 +8,8 @@ const PARAMETER_INFO = (
     (:delay, "s", "time from command to motor action"),
     (:gravity_sin, "rad/s²", "gravity load, sine part"),
     (:gravity_cos, "rad/s²", "gravity load, cosine part"),
+    (:deadband, "rad", "position error the controller ignores"),
+    (:backlash, "rad", "play in the gears"),
 )
 
 function Base.show(io::IO, ::MIME"text/plain", result::FitResult)

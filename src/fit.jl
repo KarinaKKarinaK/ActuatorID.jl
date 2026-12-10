@@ -18,6 +18,8 @@ end
 
 const MOTOR = (:k, :kv, :b, :c, :limit, :delay)
 const GRAVITY = (:gravity_sin, :gravity_cos)
+# starting values for the two gear parameters when they are fitted, rad
+const GEAR_START = (deadband = 0.002, backlash = 0.01)
 
 # The optimizer works on unbounded numbers. Logs keep gains, friction and the torque
 # limit positive, a logistic keeps the delay between 0 and max_delay, gravity is free.
@@ -48,7 +50,7 @@ end
 # A failed simulation gets a large finite error so the line search can back off.
 function mean_square_error(p, t, command, angle; tol = 1e-7)
     failed = oftype(p.k, 1e6)
-    all(isfinite, (p.k, p.kv, p.b, p.c, p.delay, p.gravity_sin, p.gravity_cos)) || return failed
+    all(isfinite, (p.k, p.kv, p.b, p.c, p.delay, p.gravity_sin, p.gravity_cos, p.deadband, p.backlash)) || return failed
     model = simulate(p, t, command; angle0 = angle[1], tol)
     model === nothing && return failed
     error = sum(abs2, model .- angle) / length(angle)
@@ -105,7 +107,8 @@ the log starts.
 
 By default the six motor and friction parameters are fitted. Set `gravity = true`
 for a joint that carries a gravity load. Pass `free` to choose the fitted parameters
-yourself; the others keep their value from `fixed`. The search runs from each of
+yourself, for example to add `:deadband` or `:backlash`; the others keep their value
+from `fixed`. The search runs from each of
 `starts` and keeps the best result.
 """
 function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
@@ -122,7 +125,11 @@ function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoPa
     gradient!(g, x) = ForwardDiff.gradient!(g, loss, x)
     options = Optim.Options(; iterations)
     results = map(starts) do start
-        x0 = [encode(name, getfield(start, name), max_delay) for name in free]
+        x0 = map(free) do name
+            value = getfield(start, name)
+            haskey(GEAR_START, name) && value == 0 && (value = GEAR_START[name])
+            encode(name, value, max_delay)
+        end
         optimize(loss, gradient!, x0, LBFGS(), options)
     end
     best = argmin(Optim.minimum, results)
