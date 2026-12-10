@@ -3,6 +3,7 @@
 # validation/mujoco_arm.py (see validation/README.md).
 #
 #   julia --project -t auto validation/validate_zoo.jl [arm names...]
+#   ZOO_SECONDS=4 julia --project validation/validate_zoo.jl panda ur5e      # a quicker pass
 
 using ActuatorID
 using Printf
@@ -30,6 +31,9 @@ for name in arms
         continue
     end
     log = load_log_matrix(logfile, [joint["name"] for joint in joints])
+    # stiff industrial arms take long to simulate: ZOO_SECONDS fits only the start of each log
+    keep = findall(<=(parse(Float64, get(ENV, "ZOO_SECONDS", "10"))), log.t)
+    log = (; t = log.t[keep], commands = log.commands[keep, :], angles = log.angles[keep, :])
     seconds = @elapsed begin
         start = first_guess(arm, log.t, log.commands, log.angles)
         result = fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true)

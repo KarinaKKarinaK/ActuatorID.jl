@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (2026-12-10)
+
+- `hold = true` on `simulate`, `fit`, `fit_arm` and `first_guess`: commands are kept until the next sample, as a servo keeps them. The SO-101 whole-arm fit comes within 0.4% on gain, 1.1% on torque limit and 1.5% on damping, and the round trip through MuJoCo drops to 0.6 to 1.4 mrad. It costs about three times the computing time.
+- The arm dynamics are checked against MuJoCo on nine more arms from MuJoCo Menagerie, among them the Franka Panda and FR3, UR5e and KUKA iiwa 14.
+- The native explorer describes every parameter, shows the fitted value with its error bar, and plots the difference between model and measurement.
+- `validation/README.md` explains the validation data and how to regenerate it.
+- Tried and not adopted: a sharper Coulomb friction model, an encoder-aware error measure and a smooth command ramp. None improved the friction estimate; the last one was slower.
+
 ## 0.3.0 (2026-12-10)
 
 - Interactive explorers: `explore` writes a page with one slider per parameter; `explore_live` opens the same view as a native window through an optional Makie extension.

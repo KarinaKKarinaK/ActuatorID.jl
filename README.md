@@ -17,13 +17,13 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 
 | | |
 |---|---|
-| **Within 1.7%** | gain, damping, torque limit and rotor inertia of all six SO-101 joints, in physical units, from one 10 second log |
-| **0.9 to 1.6 mrad** | how closely MuJoCo replays that log with the fitted values put back in |
+| **Within 1.5%** | gain, damping, torque limit and rotor inertia of all six SO-101 joints, in physical units, from one 10 second log |
+| **0.6 to 1.4 mrad** | how closely MuJoCo replays that log with the fitted values put back in |
 | **34 ms** | to fit one joint: faster than the same fit in JAX (51 ms) and 500 times faster than SciPy (18 s) |
 | **3.6 to 1.0 mrad** | error on a joint with sticky friction, once a small neural network learns what the physics misses |
 
-> **Status.** Every number here comes from simulated data: the official SO-101 and Koch
-> arm models running in MuJoCo, and synthetic logs. No log from a physical arm has been
+> **Status.** Every number here comes from simulated data: robot models running in
+> MuJoCo (the official SO-101, the Koch arm and nine more), and synthetic logs. No log from a physical arm has been
 > fitted yet, and the hardware loggers have not been run on hardware.
 
 <p align="center"><img src="docs/explore.png" width="760" alt="Interactive page: commanded, measured and modelled joint angle over eight seconds, with one slider per parameter and the RMS error"></p>
@@ -63,7 +63,7 @@ julia --project bin/identify.jl log.csv --arm arm.toml --out results            
 using ActuatorID
 
 log = load_log("wrist_roll.csv")
-result = fit(log.t, log.command, log.angle)     # gravity = true for a loaded joint
+result = fit(log.t, log.command, log.angle; hold = true)   # gravity = true for a loaded joint
 report("report.html", log, result)              # numbers and plots
 explore("explore.html", log, result)            # sliders, in any browser
 ```
@@ -83,7 +83,7 @@ FitResult: rmse 0.00201 rad, converged
 ```julia
 arm, joints = load_arm("arm.toml")                      # links, masses, inertias
 log = load_log_matrix("log.csv", names)                 # all joints in one file
-result = fit_arm(arm, log.t, log.commands, log.angles; tie_armature = true)
+result = fit_arm(arm, log.t, log.commands, log.angles; tie_armature = true, hold = true)
 print(mujoco_xml(names, result.servos))                 # paste into your model
 ```
 
@@ -94,7 +94,7 @@ print(mujoco_xml(names, result.servos))                 # paste into your model
 | `fit_friction` | adds a learned friction term to a fit |
 | `design_signal` | finds the test move that tells the most about a joint |
 | `drift` | lists what changed between two fits of the same joint |
-| `explore_live` | the slider view as a native window (`using GLMakie` first) |
+| `explore_live` | the slider view as a native window, running the full model (`using GLMakie` first) |
 | `mujoco_xml`, `urdf_xml`, `save_servos` | export |
 
 No log yet? `julia --project examples/quickstart.jl` makes one with known values and fits it.
@@ -114,16 +114,20 @@ and the results are in newton metres. Difference from the true value:
 
 | Joint | Position gain | Damping | Torque limit | Coulomb friction |
 |---|---|---|---|---|
-| shoulder_pan | +1.2% | -0.1% | -0.2% | +6.5% |
-| shoulder_lift | +0.3% | +0.1% | -0.1% | -1.2% |
-| elbow_flex | -0.0% | -0.0% | -0.1% | +1.3% |
-| wrist_flex | +0.6% | -1.7% | -1.5% | +8.1% |
-| wrist_roll | +0.9% | +0.0% | -0.1% | +4.3% |
-| gripper | -0.6% | -0.9% | -1.1% | +9.0% |
+| shoulder_pan | -0.1% | -0.9% | -0.7% | +1.8% |
+| shoulder_lift | -0.1% | -0.9% | -0.4% | +7.4% |
+| elbow_flex | -0.3% | -1.2% | -0.4% | +5.6% |
+| wrist_flex | -0.3% | -1.4% | -1.1% | +5.6% |
+| wrist_roll | -0.2% | -0.7% | -0.7% | -9.8% |
+| gripper | -0.4% | -1.5% | -0.4% | +4.4% |
 
-Rotor inertia, one value for all joints: 0.0284 kg m² against a true 0.0280 (+1.6%).
-The fit takes 72 seconds. **Round trip:** with the fitted values written back into
-MuJoCo, replaying the commands lands within 0.9 to 1.6 mrad RMS of the original log.
+Rotor inertia, one value for all joints: 0.0281 kg m² against a true 0.0280 (+0.4%).
+The fit takes four minutes. **Round trip:** with the fitted values written back into
+MuJoCo, replaying the commands lands within 0.6 to 1.4 mrad RMS of the original log.
+
+These fits use `hold = true`: a servo keeps a command until the next one arrives, and
+modelling that is what brings the gains within half a percent. Without it the fit
+takes 72 seconds and the gains are within 1.2%.
 
 ### Whole arm: Koch
 
@@ -134,11 +138,23 @@ rotor inertia is given as known instead.
 
 | | All six joints |
 |---|---|
-| Position gain | within 1.3% |
-| Velocity gain | within 1.6% |
-| Torque limit, on the three joints that reach it | within 0.2% |
-| Coulomb friction | 16 to 48% high |
-| Error left | 0.5 to 0.8 mrad |
+| Position gain | within 0.9% |
+| Velocity gain | within 1.3% |
+| Torque limit, on the three joints that reach it | within 0.1% |
+| Coulomb friction | 3 to 22% high |
+| Error left | 0.6 to 0.9 mrad |
+
+### More arms
+
+The rigid body dynamics are checked against MuJoCo on eleven arms: besides the two
+above, the SO-100, Franka Panda and FR3, UR5e, KUKA iiwa 14, xArm7, Lite6, Kinova Gen3
+and Unitree Z1, all from MuJoCo Menagerie. Mass matrix and bias forces agree to a
+relative 1e-8 on 40 random states of each.
+
+A whole-arm fit of the SO-100 from the first 4 seconds of its log gives position gain
+within 4.4%, velocity gain within 3.1%, torque limit within 3.3% and rotor inertia
+within 1.5%, in 26 seconds. Fits of the industrial arms are not reported: their motor
+models are very stiff, and the explicit solver used here needs many minutes per arm.
 
 ### One joint at a time
 
@@ -147,17 +163,18 @@ the joint moves. SO-101 at 500 Hz, difference from the true value:
 
 | Joint | Gain | Damping | Torque limit | Coulomb friction | Error left |
 |---|---|---|---|---|---|
-| shoulder_pan | -0.9% | -1.7% | -1.8% | +4.9% | 0.74 mrad |
-| shoulder_lift | -2.7% | -2.1% | -2.6% | +12.8% | 1.87 mrad |
-| elbow_flex | -3.8% | -0.8% | -2.7% | +8.4% | 1.98 mrad |
-| wrist_flex | -1.4% | -2.7% | -2.6% | +1.1% | 0.53 mrad |
-| wrist_roll | -0.6% | -1.8% | -1.8% | +1.5% | 0.49 mrad |
+| shoulder_pan | -1.4% | -1.9% | -1.8% | +1.1% | 0.67 mrad |
+| shoulder_lift | -2.2% | -0.4% | -1.5% | +2.0% | 2.56 mrad |
+| elbow_flex | -3.1% | -0.4% | -2.2% | -9.0% | 2.67 mrad |
+| wrist_flex | -1.2% | -1.1% | -1.3% | -7.6% | 0.69 mrad |
+| wrist_roll | -1.1% | -1.5% | -1.4% | -4.3% | 0.48 mrad |
 
-At 100 Hz gain, damping and torque limit stay within 5%. The encoder step of 1.5 mrad
+At 100 Hz gain, damping and torque limit stay within 4%. The encoder step of 1.5 mrad
 alone leaves 0.44 mrad of rounding noise. These use the 17.8 N m/rad gain of the
 model's `joints_properties.xml`. With its stock gain of 998 N m/rad the motor is at its
-limit almost all the time: torque limit (within 1.3%) and damping (within 5.3%) are
-still recovered, but the gain cannot be seen through the encoder (11 to 46% off).
+limit almost all the time: torque limit and damping are still recovered within 1.2%,
+but the gain itself is hard to see through the encoder (12 to 15% high on four joints,
+not determined on the fifth).
 
 ### Learned friction
 
@@ -220,7 +237,9 @@ acceleration = motor - b * speed - (c + load_friction * |motor|) * sign(speed) -
 
 For a whole arm the same motor drives every joint and recursive Newton-Euler rigid
 body dynamics couple them. Those dynamics match MuJoCo's mass matrix to 1e-9 and its
-bias forces to 1e-8 on 40 random states of each arm.
+bias forces to 1e-8 on 40 random states of the SO-101, and to the same relative
+precision on ten other arms, among them the Franka Panda and FR3, UR5e, KUKA iiwa 14,
+xArm7 and Kinova Gen3.
 
 **How it is fitted.** The equation is solved with a Runge-Kutta method and
 [ForwardDiff.jl](https://github.com/JuliaDiff/ForwardDiff.jl) carries derivatives through
@@ -257,7 +276,9 @@ datasets are usually 30 frames per second, which is slow for motor gains.
 - **Whole-arm fits take link masses as known.** Where gravity is too weak to give the
   torque scale, the rotor inertia has to be given, as on the Koch arm.
 - **Joint limits are not modelled.** Keep test moves away from them.
-- **Coulomb friction is the weakest estimate**, often 5 to 15% off and worse when small.
+- **Coulomb friction is the weakest estimate**, often 5 to 10% off and worse when small.
+  Its whole effect on the SO-101 is about two encoder counts. A sharper friction model
+  and an encoder-aware error measure were tried and did not change this.
 - **Error bars assume independent sensor noise.** With a rounded encoder signal they
   are too narrow; treat them as a lower bound.
 - **The learned friction is only valid for speeds the log reached.**
@@ -282,7 +303,7 @@ cd ActuatorID.jl
 julia --project -e 'using Pkg; Pkg.test()'
 ```
 
-606 tests in about a minute and a half, with fixed random seeds, run on Linux and
+1343 tests in under two minutes, with fixed random seeds, run on Linux and
 macOS with the long-term-support and the current Julia release on every push.
 
 | Path | What is in it |
