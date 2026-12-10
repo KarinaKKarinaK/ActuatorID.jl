@@ -1,10 +1,11 @@
 using LinearAlgebra
 
-@testset "rigid body dynamics against MuJoCo" begin
-    folder = joinpath(@__DIR__, "..", "validation", "data", "arm")
+# two arms with different shapes and motors: the SO-101 and the Koch low-cost arm
+@testset "rigid body dynamics against MuJoCo: $name" for (name, first_joint) in (("arm", "shoulder_pan"), ("koch", "base_rotation"))
+    folder = joinpath(@__DIR__, "..", "validation", "data", name)
     arm, joints = load_arm(joinpath(folder, "arm.toml"))
     n = length(arm)
-    @test n == 6 && joints[1]["name"] == "shoulder_pan"
+    @test n == 6 && joints[1]["name"] == first_joint
 
     # random states with MuJoCo's own mass matrix and bias forces
     rows = [parse.(Float64, split(line, ',')) for line in readlines(joinpath(folder, "dynamics.csv"))[2:end]]

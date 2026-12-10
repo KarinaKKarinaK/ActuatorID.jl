@@ -143,7 +143,7 @@ function gravity_amplitude(arm::Arm, joint, pose)
 end
 
 """
-    first_guess(arm, t, commands, angles)
+    first_guess(arm, t, commands, angles; armature = nothing)
 
 Starting values for [`fit_arm`](@ref), from one single-joint fit per joint.
 
@@ -151,14 +151,26 @@ A single-joint fit only gives values relative to the inertia. Gravity turns them
 physical units: the link masses are known, so the gravity torque on a joint is known
 in newton metres, and its fitted size relative to the inertia gives the inertia.
 Joints with almost no gravity load borrow the rotor inertia of the others.
+
+If the rotor inertia is known, for example from a datasheet, pass it as `armature`
+(kg m²). It then sets the scale directly. This is the way to go when gravity is too
+weak to be seen, as on an arm with light links and heavy rotors.
 """
-function first_guess(arm::Arm, t, commands, angles)
+function first_guess(arm::Arm, t, commands, angles; armature = nothing)
     n = length(arm)
     pose = vec(sum(angles; dims = 1)) ./ size(angles, 1)
     links_only = diag(mass_matrix(arm, pose))
     fits = [fit(t, commands[:, i], angles[:, i]; gravity = true) for i in 1:n]
     torques = [gravity_amplitude(arm, i, pose) for i in 1:n]
     loaded = [i for i in 1:n if torques[i] > 0.05 * maximum(torques)]
+    if armature !== nothing
+        return map(1:n) do i
+            p = fits[i].params
+            total = links_only[i] + armature
+            JointServo(; kp = p.k * total, kv = p.kv * total, damping = p.b * total, friction = p.c * total,
+                limit = p.limit * total, delay = p.delay, armature)
+        end
+    end
     inertia = fill(NaN, n)
     for i in loaded
         p = fits[i].params

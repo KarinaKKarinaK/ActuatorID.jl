@@ -16,7 +16,8 @@ The optional last two arguments are a position and a velocity gain that replace 
 ones in the model. The model is the official SO-101 description from TheRobotStudio
 (github.com/TheRobotStudio/SO-ARM100, Simulation/SO101, Apache-2.0); the link data
 written to `arm.toml` is derived from it. Needs `mujoco` and `numpy`. Bodies without
-a joint are merged into the link they ride on. Contacts are switched off for the log.
+a joint are merged into the link they ride on. Contacts are switched off for the log,
+and every joint's test move is centred so that it stays clear of the joint limits.
 """
 
 import sys
@@ -93,7 +94,7 @@ def write_arm(model, path):
     with open(path, "w") as file:
         file.write(f"gravity = {numbers(model.opt.gravity)}\n")
         for joint, link in enumerate(links(model)):
-            actuator = model.actuator(link["name"]).id
+            actuator = actuator_of(model, joint)
             dof = model.jnt_dofadr[joint]
             file.write(f"""
 [[joint]]
@@ -133,9 +134,26 @@ def write_dynamics(model, path):
     np.savetxt(path, np.array(rows), delimiter=",", header=",".join(header), comments="", fmt="%.12g")
 
 
-def command(joint, time):
+def actuator_of(model, joint):
+    """Index of the actuator that drives a joint."""
+    return next(a for a in range(model.nu) if model.actuator_trnid[a, 0] == joint)
+
+
+def travel(model, joint):
+    """Centre and size of the test move of a joint, kept clear of its limits."""
+    low, high = model.jnt_range[joint]
+    amplitude = min((0.5, 0.4, 0.4, 0.5, 0.6, 0.3)[joint % 6], (high - low) / 2 - 0.05)
+    centre = float(np.clip(0.0, low + amplitude + 0.05, high - amplitude - 0.05))
+    return centre, amplitude
+
+
+def command(model, joint, time):
     """Steps then a sine sweep, shifted and scaled per joint so the joints move differently."""
-    amplitude = (0.5, 0.4, 0.4, 0.5, 0.6, 0.3)[joint]
+    centre, amplitude = travel(model, joint)
+    return centre + shape(joint, time, amplitude)
+
+
+def shape(joint, time, amplitude):
     shift = 0.37 * joint
     half = DURATION / 2
     local = (time + shift) % DURATION
@@ -149,7 +167,8 @@ def command(joint, time):
 def write_log(model, path):
     model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
     data = mujoco.MjData(model)
-    data.ctrl[:] = [command(j, 0.0) for j in range(model.nu)]
+    order = [actuator_of(model, j) for j in range(model.njnt)]
+    data.ctrl[order] = [command(model, j, 0.0) for j in range(model.njnt)]
     for _ in range(int(3.0 / model.opt.timestep)):  # settle under gravity first
         mujoco.mj_step(model, data)
     steps = round(1 / (RATE * model.opt.timestep))
@@ -158,11 +177,11 @@ def write_log(model, path):
         file.write("t," + ",".join(f"command_{n}" for n in names) + "," + ",".join(f"angle_{n}" for n in names) + "\n")
         for sample in range(int(DURATION * RATE) + 1):
             time = sample / RATE
-            commands = [command(j, time) for j in range(model.nu)]
+            commands = [command(model, j, time) for j in range(model.njnt)]
             angles = np.round(data.qpos / ENCODER_STEP) * ENCODER_STEP
             file.write(f"{time:.4f}," + ",".join(f"{v:.6f}" for v in commands) + "," +
                        ",".join(f"{v:.6f}" for v in angles) + "\n")
-            data.ctrl[:] = commands
+            data.ctrl[order] = commands
             for _ in range(steps):
                 mujoco.mj_step(model, data)
 

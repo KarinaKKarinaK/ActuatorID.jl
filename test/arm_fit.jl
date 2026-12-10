@@ -16,12 +16,8 @@
 
     @testset "with the true values the simulation follows MuJoCo" begin
         model = simulate_arm(arm, truth, log.t, log.commands; angles0 = log.angles[1, :])
-        # all joints moving at once for ten seconds: the five arm joints stay within
-        # two encoder steps on average. The gripper runs into its joint limit, which
-        # the model does not have, so it is a little worse.
-        errors = rmse(model, log.angles)
-        @test all(errors[1:5] .< 2 * 2pi / 4096)
-        @test errors[6] < 0.005
+        # all six joints moving at once for ten seconds, within two encoder steps on average
+        @test all(rmse(model, log.angles) .< 2 * 2pi / 4096)
     end
 
     @testset "wrong values are visibly worse" begin
@@ -53,6 +49,14 @@
         @test all(result.servos[i].armature == start[i].armature for i in 1:n)
         @test all(isnan(result.stderr[i].armature) for i in 1:n)
         @test result.free == [:kp, :limit]
+    end
+
+    @testset "a known rotor inertia sets the scale of the first guess" begin
+        window = 1:1500
+        guess = first_guess(arm, log.t[window], log.commands[window, :], log.angles[window, :]; armature = 0.028)
+        @test all(s.armature == 0.028 for s in guess)
+        # the position gain of the lifting joints comes out near the true 17.8 N m/rad
+        @test all(isapprox(guess[i].kp, 17.8; rtol = 0.15) for i in 2:4)
     end
 
     @testset "bad input is rejected" begin

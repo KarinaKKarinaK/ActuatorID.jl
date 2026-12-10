@@ -1,6 +1,11 @@
 # Fit all joints of the arm together from the MuJoCo log and compare with the true values.
 #
-#   julia --project validation/validate_arm.jl
+#   julia --project validation/validate_arm.jl                               # the SO-101
+#   julia --project validation/validate_arm.jl validation/data/koch armature=0.5   # the Koch arm
+#
+# `armature=...` gives the rotor inertia as known, for an arm where gravity is too weak
+# to give the torque scale. The joint damping is then left out of the fit: where a motor
+# never reaches its torque limit, it cannot be told apart from the velocity gain.
 
 using ActuatorID
 using Printf
@@ -10,10 +15,18 @@ arm, joints = load_arm(joinpath(folder, "arm.toml"))
 names = [joint["name"] for joint in joints]
 log = load_log_matrix(joinpath(folder, "log.csv"), names)
 
-seconds = @elapsed start = first_guess(arm, log.t, log.commands, log.angles)
+known = findfirst(startswith("armature="), ARGS)
+armature = known === nothing ? nothing : parse(Float64, split(ARGS[known], '=')[2])
+seconds = @elapsed start = first_guess(arm, log.t, log.commands, log.angles; armature)
 @printf("first guess from single-joint fits: %.0f s\n", seconds)
-# every joint of the SO-101 has the same motor, so one rotor inertia is fitted for all
-seconds = @elapsed result = fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true)
+if armature === nothing
+    # the joints share one rotor inertia, which gives the joints without a gravity load their scale
+    seconds = @elapsed result = fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true)
+else
+    start = [JointServo(s.kp, s.kv + s.damping, 0.0, s.friction, s.limit, s.delay, s.armature) for s in start]
+    seconds = @elapsed result = fit_arm(arm, log.t, log.commands, log.angles; start,
+        free = (:kp, :kv, :friction, :limit, :delay))
+end
 @printf("whole-arm fit: %.0f s, %s\n", seconds, result.converged ? "converged" : "not converged")
 
 for (i, joint) in enumerate(joints)

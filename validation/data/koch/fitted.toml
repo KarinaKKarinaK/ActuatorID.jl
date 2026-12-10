@@ -1,0 +1,60 @@
+[[joint]]
+name = "base_rotation"
+kp = 98.9236258
+kv = 9.869439788
+damping = 0
+friction = 0.2314328123
+limit = 74.46882781
+delay = 0.0005810014481
+armature = 0.5
+
+[[joint]]
+name = "pitch"
+kp = 98.70537725
+kv = 9.844932476
+damping = 0
+friction = 0.2339771023
+limit = 53.0406493
+delay = 0.0004533394077
+armature = 0.5
+
+[[joint]]
+name = "elbow"
+kp = 98.74430828
+kv = 9.846390876
+damping = 0
+friction = 0.2329829249
+limit = 53.50521049
+delay = 0.0005150501312
+armature = 0.5
+
+[[joint]]
+name = "wrist_pitch"
+kp = 99.57975701
+kv = 9.874736292
+damping = 0
+friction = 0.2965206408
+limit = 11.97979931
+delay = 0.0008709376085
+armature = 0.5
+
+[[joint]]
+name = "wrist_roll"
+kp = 99.47991949
+kv = 9.90449747
+damping = 0
+friction = 0.2405001586
+limit = 9.981393098
+delay = 0.000802158808
+armature = 0.5
+
+[[joint]]
+name = "gripper"
+kp = 99.4948524
+kv = 9.890822259
+damping = 0
+friction = 0.1262732518
+limit = 4.994176958
+delay = 0.0009036554354
+armature = 0.5
+
