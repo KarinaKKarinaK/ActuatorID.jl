@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 (2026-12-10)
+
+- `fit` and `fit_arm` take several logs at once. A log of slow moves next to the fast one brings Coulomb friction within 2% on the SO-101 arm (from up to 7%) and within 5% on the Koch arm (from up to 36%).
+- `solver = :semi_implicit` on `simulate_arm` and `fit_arm`: fixed steps with velocity terms taken implicitly. One simulation of the SO-101 takes 12 ms instead of 234 ms, and the whole-arm fit with held commands 15 s instead of 245 s. Stiff industrial arms now fit in 30 to 90 seconds.
+- The mass matrix uses the composite rigid body algorithm: 0.25 us instead of 1.33 us on the SO-101.
+- Error bars account for residuals that stay correlated between samples. They are 4 to 9 times wider on the SO-101 joints, and still too narrow where the model has a small systematic error.
+- `benchmark/mujoco_sysid.py`: a head-to-head with MuJoCo's own identification tool on the same log.
+- An error bar as large as its value is now reported as not determined.
+- Known gap: on the industrial arms the fit reproduces the motion but does not recover the individual motor values.
+
 ## 0.4.0 (2026-12-10)
 
 - `hold = true` on `simulate`, `fit`, `fit_arm` and `first_guess`: commands are kept until the next sample, as a servo keeps them. The SO-101 whole-arm fit comes within 0.4% on gain, 1.1% on torque limit and 1.5% on damping, and the round trip through MuJoCo drops to 0.6 to 1.4 mrad. It costs about three times the computing time.

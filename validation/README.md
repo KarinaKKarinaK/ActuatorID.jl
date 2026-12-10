@@ -35,14 +35,19 @@ Then, with `mujoco` and `numpy` installed:
 ```sh
 SO101=SO-ARM100/Simulation/SO101/so101_new_calib.xml
 python validation/mujoco_log.py $SO101 validation/data/soft_500hz 500 17.8 0
-python validation/mujoco_arm.py $SO101 validation/data/arm 17.8 0
-python validation/mujoco_arm.py mujoco_menagerie/low_cost_robot_arm/low_cost_robot_arm.xml validation/data/koch
+python validation/mujoco_arm.py $SO101 validation/data/arm 17.8 0 --slow
+python validation/mujoco_arm.py mujoco_menagerie/low_cost_robot_arm/low_cost_robot_arm.xml validation/data/koch --slow
 python validation/mujoco_arm.py mujoco_menagerie/franka_emika_panda/panda_nohand.xml validation/data/zoo/panda
 ```
 
 and likewise for the other arms: `franka_fr3/fr3.xml`, `universal_robots_ur5e/ur5e.xml`,
 `trs_so_arm100/so_arm100.xml`, `ufactory_xarm7/xarm7_nohand.xml`, `kuka_iiwa_14/iiwa14.xml`,
 `unitree_z1/z1.xml`, `kinova_gen3/gen3.xml`, `ufactory_lite6/lite6.xml`.
+
+`--slow` also writes `log_slow.csv`, 16 seconds of slow moves that are fitted together
+with the fast log; `mujoco_log.py` writes a `*_slow.csv` next to every joint's log.
+`validate_arm.jl` saves its starting guess as `start.toml`, which
+`benchmark/mujoco_sysid.py` reads so that both tools start from the same values.
 
 The numbers `17.8 0` replace the SO-101 model's stock motor gains with those of its
 `joints_properties.xml`. Model versions used: SO-ARM100 at commit `141aea7`, MuJoCo

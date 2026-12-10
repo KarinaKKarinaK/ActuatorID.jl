@@ -1,46 +1,46 @@
-first guess from single-joint fits: 44 s
-whole-arm fit: 11 s, converged
+first guess from single-joint fits: 50 s
+whole-arm fit of 2 logs: 21 s, converged
 
-base_rotation: rmse 0.69 mrad
-  kp        fit  100.7536 ± 0.021    first guess  100.1824  true  100.0000  +0.8%
-  kv        fit   10.0348 ± 0.0029   first guess    9.9960  true   10.0000  +0.3%
-  friction  fit    0.2267 ± 0.003    first guess    0.1942  true    0.2000  +13.4%
+base_rotation: rmse 0.56 mrad
+  kp        fit  100.7577 ± 0.044    first guess  100.1824  true  100.0000  +0.8%
+  kv        fit   10.0474 ± 0.0059   first guess    9.9960  true   10.0000  +0.5%
+  friction  fit    0.2046 ± 0.0016   first guess    0.1942  true    0.2000  +2.3%
   limit     fit  244.5134 ± Inf      first guess  244.5134  true   87.0000  +181.0%
   delay     fit    0.0000 ± Inf      first guess    0.0000  true    0.0000  
 
-pitch: rmse 0.66 mrad
-  kp        fit  100.6971 ± 0.025    first guess  100.2207  true  100.0000  +0.7%
-  kv        fit   10.0274 ± 0.0036   first guess    9.9885  true   10.0000  +0.3%
-  friction  fit    0.2256 ± 0.003    first guess    0.2060  true    0.2000  +12.8%
+pitch: rmse 0.54 mrad
+  kp        fit  100.6932 ± 0.065    first guess  100.2207  true  100.0000  +0.7%
+  kv        fit   10.0431 ± 0.0079   first guess    9.9885  true   10.0000  +0.4%
+  friction  fit    0.2020 ± 0.0016   first guess    0.2060  true    0.2000  +1.0%
   limit     fit  207.3541 ± Inf      first guess  207.3541  true   87.0000  +138.3%
   delay     fit    0.0000 ± Inf      first guess    0.0000  true    0.0000  
 
-elbow: rmse 0.66 mrad
-  kp        fit  100.6357 ± 0.026    first guess  100.1693  true  100.0000  +0.6%
-  kv        fit   10.0212 ± 0.0036   first guess    9.9948  true   10.0000  +0.2%
-  friction  fit    0.2250 ± 0.003    first guess    0.2008  true    0.2000  +12.5%
+elbow: rmse 0.54 mrad
+  kp        fit  100.6353 ± 0.05     first guess  100.1693  true  100.0000  +0.6%
+  kv        fit   10.0377 ± 0.0073   first guess    9.9948  true   10.0000  +0.4%
+  friction  fit    0.2007 ± 0.0014   first guess    0.2008  true    0.2000  +0.4%
   limit     fit   61.0143 ± Inf      first guess   61.0143  true   87.0000  -29.9%
   delay     fit    0.0000 ± Inf      first guess    0.0000  true    0.0000  
 
-wrist_pitch: rmse 0.83 mrad
-  kp        fit  100.5850 ± 0.031    first guess   99.9155  true  100.0000  +0.6%
-  kv        fit    9.9850 ± 0.0037   first guess    9.9716  true   10.0000  -0.2%
-  friction  fit    0.2715 ± 0.0025   first guess    0.1969  true    0.2000  +35.8%
-  limit     fit   11.9980 ± 0.0016   first guess   12.0483  true   12.0000  -0.0%
+wrist_pitch: rmse 0.65 mrad
+  kp        fit  100.6901 ± 0.098    first guess   99.9155  true  100.0000  +0.7%
+  kv        fit   10.0508 ± 0.008    first guess    9.9716  true   10.0000  +0.5%
+  friction  fit    0.2053 ± 0.0031   first guess    0.1969  true    0.2000  +2.6%
+  limit     fit   11.9810 ± 0.0061   first guess   12.0483  true   12.0000  -0.2%
   delay     fit    0.0000 ± Inf      first guess    0.0000  true    0.0000  
 
-wrist_roll: rmse 0.85 mrad
-  kp        fit  100.3017 ± 0.031    first guess   99.4719  true  100.0000  +0.3%
-  kv        fit    9.9896 ± 0.0035   first guess    9.9404  true   10.0000  -0.1%
-  friction  fit    0.2260 ± 0.0015   first guess    0.1713  true    0.2000  +13.0%
-  limit     fit    9.9970 ± 0.00097  first guess   10.0271  true   10.0000  -0.0%
+wrist_roll: rmse 0.64 mrad
+  kp        fit  100.3599 ± 0.19     first guess   99.4719  true  100.0000  +0.4%
+  kv        fit   10.0195 ± 0.015    first guess    9.9404  true   10.0000  +0.2%
+  friction  fit    0.2036 ± 0.0042   first guess    0.1713  true    0.2000  +1.8%
+  limit     fit    9.9900 ± 0.0044   first guess   10.0271  true   10.0000  -0.1%
   delay     fit    0.0000 ± Inf      first guess    0.0000  true    0.0000  
 
-gripper: rmse 0.54 mrad
-  kp        fit  100.2663 ± 0.059    first guess   99.0944  true  100.0000  +0.3%
-  kv        fit    9.9769 ± 0.0066   first guess    9.8756  true   10.0000  -0.2%
-  friction  fit    0.1180 ± 0.0015   first guess    0.1069  true    0.1000  +18.0%
-  limit     fit    4.9990 ± 0.0009   first guess    5.0034  true    5.0000  -0.0%
+gripper: rmse 0.49 mrad
+  kp        fit  100.3781 ± 0.14     first guess   99.0944  true  100.0000  +0.4%
+  kv        fit   10.0108 ± 0.015    first guess    9.8756  true   10.0000  +0.1%
+  friction  fit    0.1050 ± 0.0033   first guess    0.1069  true    0.1000  +5.0%
+  limit     fit    4.9966 ± 0.0015   first guess    5.0034  true    5.0000  -0.1%
   delay     fit    0.0000 ± Inf      first guess    0.0000  true    0.0000  
 
 fitted values written to validation/data/koch/fitted.toml

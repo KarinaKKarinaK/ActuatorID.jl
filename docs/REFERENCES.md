@@ -62,6 +62,12 @@ and says what the package takes from it.
 
 - R. Featherstone. *Rigid Body Dynamics Algorithms.* Springer, 2008.
   The recursive Newton-Euler algorithm in `src/arm.jl`.
+- R. Featherstone's book above also gives the composite rigid body algorithm used for
+  the mass matrix.
+- W. K. Newey, K. D. West. *A Simple, Positive Semi-Definite, Heteroskedasticity and
+  Autocorrelation Consistent Covariance Matrix.* Econometrica 55(3), 1987.
+  [doi:10.2307/1913610](https://doi.org/10.2307/1913610).
+  Error bars that stay valid when neighbouring residuals are correlated.
 - K. Levenberg. *A Method for the Solution of Certain Non-Linear Problems in Least Squares.*
   Quarterly of Applied Mathematics 2(2), 1944.
   D. W. Marquardt. *An Algorithm for Least-Squares Estimation of Nonlinear Parameters.*
@@ -79,10 +85,12 @@ and says what the package takes from it.
 
 - E. Todorov, T. Erez, Y. Tassa. *MuJoCo: A Physics Engine for Model-Based Control.*
   IEEE/RSJ International Conference on Intelligent Robots and Systems, 2012.
-  Used as the independent reference in all validation.
+  Used as the independent reference in all validation. Its way of stepping, with
+  velocity terms taken implicitly, is the model for `solver = :semi_implicit`.
 - [`mujoco.sysid`](https://github.com/google-deepmind/mujoco/tree/main/python/mujoco/sysid),
   the system identification module of MuJoCo. Gauss-Newton with finite-difference
-  Jacobians; the reason this package moved to a Gauss-Newton type optimizer.
+  Jacobians; the reason this package moved to a Gauss-Newton type optimizer, and the
+  tool it is compared with in `benchmark/mujoco_sysid.py`.
 - [SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100) by TheRobotStudio, Apache-2.0.
   The official SO-101 model, `Simulation/SO101`, commit `141aea7`.
 - [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie), Apache-2.0 for
