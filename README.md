@@ -2,42 +2,44 @@
 
 # ActuatorID.jl
 
-**Measure what your robot arm's motors really do, from a few seconds of logged motion.**
+**Differentiable system identification for robot arm actuators.**
 
-Fits controller gains, torque limit, friction, delay, backlash and rotor inertia of
-position-controlled servos, with error bars, and writes them out for MuJoCo or URDF.
+Give it a few seconds of logged motion. It returns the gains, torque limit, friction,
+delay, backlash and rotor inertia of every joint, with error bars, ready for MuJoCo or URDF.
 
 [![CI](https://github.com/KarinaKKarinaK/ActuatorID.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/KarinaKKarinaK/ActuatorID.jl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558b2.svg)](https://julialang.org)
 
-[Quick start](#quick-start) · [Results](#results) · [The model](#the-model) · [Real arms](#using-it-on-a-real-arm) · [Limits](#limits)
+[Install](#install) · [Usage](#usage) · [Results](#results) · [The model](#the-model) · [Real arms](#real-arms) · [References](docs/REFERENCES.md)
 
 </div>
 
 | | |
 |---|---|
-| **Within 2%** | gain, damping, torque limit and rotor inertia of five SO-101 arm joints, in physical units, fitted from one 10 second log of the whole arm |
-| **1.1 to 1.6 mrad** | how closely MuJoCo replays that log once the fitted values are put back into it |
-| **62 ms** | to fit one joint from one starting point: about 300 times faster than the same fit in SciPy, level with JAX |
-| **3.6 to 1.0 mrad** | error on a joint with sticky friction, after a small neural network learns the part the physical terms miss |
+| **Within 1.7%** | gain, damping, torque limit and rotor inertia of all six SO-101 joints, in physical units, from one 10 second log |
+| **0.9 to 1.6 mrad** | how closely MuJoCo replays that log with the fitted values put back in |
+| **34 ms** | to fit one joint: faster than the same fit in JAX (51 ms) and 500 times faster than SciPy (18 s) |
+| **3.6 to 1.0 mrad** | error on a joint with sticky friction, once a small neural network learns what the physics misses |
 
-All four are measured on simulated data: the official SO-101 model running in MuJoCo,
-and synthetic logs. **No log from a physical arm has been fitted yet.**
+> **Status.** Every number here comes from simulated data: the official SO-101 and Koch
+> arm models running in MuJoCo, and synthetic logs. No log from a physical arm has been
+> fitted yet, and the hardware loggers have not been run on hardware.
+
+<p align="center"><img src="docs/explore.png" width="760" alt="Interactive page: commanded, measured and modelled joint angle over eight seconds, with one slider per parameter and the RMS error"></p>
 
 ## Why
 
 A simulator moves like the textbook motor. A real joint has friction, a torque limit,
-a delay and play in its gears that the textbook does not know about, so a controller
-or policy that works in simulation misbehaves on the arm. ActuatorID.jl measures those
-values from the arm itself, so that you can:
+a delay and play in its gears, so a controller or policy that works in simulation
+misbehaves on the arm. ActuatorID.jl measures those values from the arm itself:
 
-- **make the simulation match the arm**, by exporting the fitted values to MuJoCo or URDF
-- **find a joint that has changed**, by comparing today's fit with last month's
-- **check a build**: six servos of the same type should give the same numbers
-- **choose controller gains** on a model that behaves like your hardware
+- **Sim-to-real.** Export the fitted values to MuJoCo or URDF so the simulated arm moves like yours.
+- **Fault finding.** Compare today's fit with last month's and see which joint changed.
+- **Build checks.** Six servos of one type should give the same numbers.
+- **Controller tuning.** Choose gains on a model that behaves like your hardware.
 
-## Quick start
+## Install
 
 Needs Julia 1.10 or newer.
 
@@ -46,14 +48,24 @@ using Pkg
 Pkg.add(url = "https://github.com/KarinaKKarinaK/ActuatorID.jl")
 ```
 
-One joint, from a CSV with the columns `t`, `command` and `angle`:
+## Usage
+
+**One command**, from a log to values, reports and simulator files:
+
+```sh
+julia --project bin/identify.jl wrist_roll.csv --out results                    # one joint
+julia --project bin/identify.jl log.csv --arm arm.toml --out results            # a whole arm
+```
+
+**One joint** from Julia. The log is a CSV with the columns `t`, `command` and `angle`:
 
 ```julia
 using ActuatorID
 
 log = load_log("wrist_roll.csv")
 result = fit(log.t, log.command, log.angle)     # gravity = true for a loaded joint
-report("wrist_roll.html", log, result)          # a page with the numbers and the plots
+report("report.html", log, result)              # numbers and plots
+explore("explore.html", log, result)            # sliders, in any browser
 ```
 
 ```
@@ -66,77 +78,92 @@ FitResult: rmse 0.00201 rad, converged
   delay            0.029884 ± 0.000135   s
 ```
 
-The whole arm at once, in physical units:
+**A whole arm**, in physical units:
 
 ```julia
-arm, _ = load_arm("arm.toml")                              # links, masses, inertias
-log = load_log_matrix("log.csv", names)                    # all joints in one file
+arm, joints = load_arm("arm.toml")                      # links, masses, inertias
+log = load_log_matrix("log.csv", names)                 # all joints in one file
 result = fit_arm(arm, log.t, log.commands, log.angles; tie_armature = true)
-print(mujoco_xml(names, result.servos))                    # paste into your model
+print(mujoco_xml(names, result.servos))                 # paste into your model
 ```
 
-No log yet? `julia --project examples/quickstart.jl` makes one with known values and
-fits it. From a shell: `julia --project bin/fit_log.jl log.csv --report report.html`.
+**More**
 
-<p align="center"><img src="docs/report.png" width="620" alt="Report of a fit: a table of fitted parameters with standard errors, the commanded, measured and modelled joint angle over eight seconds, and the residual"></p>
+| Function | What it does |
+|---|---|
+| `fit_friction` | adds a learned friction term to a fit |
+| `design_signal` | finds the test move that tells the most about a joint |
+| `drift` | lists what changed between two fits of the same joint |
+| `explore_live` | the slider view as a native window (`using GLMakie` first) |
+| `mujoco_xml`, `urdf_xml`, `save_servos` | export |
+
+No log yet? `julia --project examples/quickstart.jl` makes one with known values and fits it.
 
 ## Results
 
-Ground truth is the official SO-101 model by
-[TheRobotStudio](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`, commit
-`141aea7`) running in MuJoCo. A script moves the joints and records what a logger on
-the real arm would see: time, commanded angle, and measured angle rounded to the 4096
-counts per turn of the real encoder. The fit never sees MuJoCo's values.
+Ground truth is a robot model running in MuJoCo. A script moves the joints and records
+what a logger on the real arm would see: time, commanded angle, and measured angle
+rounded to the 4096 counts per turn of the real encoder. The fit never sees MuJoCo's values.
 
-### The whole arm, in physical units
+### Whole arm: SO-101
 
-All six joints moving at once for 10 seconds at 500 Hz, fitted together with the
-arm's rigid body dynamics. Link masses are taken as known, so gravity gives the torque
-scale and the results come out in newton metres. Difference from the true value:
+The official model by [TheRobotStudio](https://github.com/TheRobotStudio/SO-ARM100). All
+six joints move at once for 10 seconds at 500 Hz and are fitted together with the arm's
+rigid body dynamics. Link masses are taken as known, so gravity gives the torque scale
+and the results are in newton metres. Difference from the true value:
 
 | Joint | Position gain | Damping | Torque limit | Coulomb friction |
 |---|---|---|---|---|
-| shoulder_pan | +1.1% | -0.1% | -0.2% | +6.5% |
-| shoulder_lift | +0.3% | +0.1% | -0.1% | -1.4% |
-| elbow_flex | +0.0% | -0.1% | -0.1% | +1.3% |
-| wrist_flex | +0.6% | -1.5% | -1.3% | +8.2% |
-| wrist_roll | +0.9% | +0.0% | -0.1% | +4.2% |
-| gripper | +5.1% | +6.6% | +3.4% | -19.1% |
+| shoulder_pan | +1.2% | -0.1% | -0.2% | +6.5% |
+| shoulder_lift | +0.3% | +0.1% | -0.1% | -1.2% |
+| elbow_flex | -0.0% | -0.0% | -0.1% | +1.3% |
+| wrist_flex | +0.6% | -1.7% | -1.5% | +8.1% |
+| wrist_roll | +0.9% | +0.0% | -0.1% | +4.3% |
+| gripper | -0.6% | -0.9% | -1.1% | +9.0% |
 
-Rotor inertia, fitted as one value for all joints: 0.0284 kg m² against a true 0.0280
-(+1.6%). The gripper is worse because it runs into its joint limit, which the model
-does not have. The fit takes 80 seconds.
+Rotor inertia, one value for all joints: 0.0284 kg m² against a true 0.0280 (+1.6%).
+The fit takes 72 seconds. **Round trip:** with the fitted values written back into
+MuJoCo, replaying the commands lands within 0.9 to 1.6 mrad RMS of the original log.
 
-**Round trip.** With the fitted values written back into the MuJoCo model, replaying
-the same commands lands within 1.1 to 1.6 mrad RMS of the original log on every joint.
+### Whole arm: Koch
+
+A second arm with different links and motors, the Koch low-cost arm from
+[MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie). Its model has
+heavy rotors and light links, so gravity is too weak to give the torque scale; the
+rotor inertia is given as known instead.
+
+| | All six joints |
+|---|---|
+| Position gain | within 1.3% |
+| Velocity gain | within 1.6% |
+| Torque limit, on the three joints that reach it | within 0.2% |
+| Coulomb friction | 16 to 48% high |
+| Error left | 0.5 to 0.8 mrad |
 
 ### One joint at a time
 
-A single-joint fit needs no arm description. It gives every value relative to the
-inertia the joint moves. Difference from the true value at 500 Hz:
+A single-joint fit needs no arm description and gives values relative to the inertia
+the joint moves. SO-101 at 500 Hz, difference from the true value:
 
-| Joint | Gain `k` | Damping `b` | Torque limit | Coulomb friction `c` | Error left |
+| Joint | Gain | Damping | Torque limit | Coulomb friction | Error left |
 |---|---|---|---|---|---|
 | shoulder_pan | -0.9% | -1.7% | -1.8% | +4.9% | 0.74 mrad |
-| shoulder_lift | -2.7% | -2.1% | -2.6% | +12.7% | 1.89 mrad |
+| shoulder_lift | -2.7% | -2.1% | -2.6% | +12.8% | 1.87 mrad |
 | elbow_flex | -3.8% | -0.8% | -2.7% | +8.4% | 1.98 mrad |
 | wrist_flex | -1.4% | -2.7% | -2.6% | +1.1% | 0.53 mrad |
 | wrist_roll | -0.6% | -1.8% | -1.8% | +1.5% | 0.49 mrad |
 
-- At 100 Hz the gain, damping and torque limit stay within 5%; Coulomb friction
-  degrades to within 32%.
-- The encoder step is 1.5 mrad, which alone leaves 0.44 mrad of rounding noise.
-- These use the motor gains of the model's `joints_properties.xml` (17.8 N m/rad).
-  With the model's stock gain of 998 N m/rad the motor is at its torque limit almost
-  all the time: the torque limit (within 1.3%) and damping (within 5.3%) are still
-  recovered, but the gains themselves cannot be seen through the encoder and come
-  out 11 to 46% off.
+At 100 Hz gain, damping and torque limit stay within 5%. The encoder step of 1.5 mrad
+alone leaves 0.44 mrad of rounding noise. These use the 17.8 N m/rad gain of the
+model's `joints_properties.xml`. With its stock gain of 998 N m/rad the motor is at its
+limit almost all the time: torque limit (within 1.3%) and damping (within 5.3%) are
+still recovered, but the gain cannot be seen through the encoder (11 to 46% off).
 
-### Friction the physical terms miss
+### Learned friction
 
-Real gearboxes resist most just as they start to move. A viscous and a Coulomb term
-cannot describe that. `fit_friction` adds a small neural network of joint speed
-inside the equation of motion and fits it together with the physical values:
+Real gearboxes resist most just as they start to move, which a viscous and a Coulomb
+term cannot describe. `fit_friction` puts a small neural network of joint speed inside
+the equation of motion and fits it together with the physical values:
 
 | | Physical model | With learned friction |
 |---|---|---|
@@ -144,9 +171,11 @@ inside the equation of motion and fits it together with the physical values:
 | Friction curve against the true one | off by up to 30% | within 8% at every speed tested |
 | A second log it was not fitted on | more than twice the error | at the noise level |
 
-The network is odd in speed by construction, starts at zero so the fit begins from
-the physical model, and is penalised so it only grows where the data demands it.
-On a joint with ordinary friction it stays close to zero.
+### A designed test move
+
+How well a log pins down the parameters depends on the motion in it. `design_signal`
+searches for the most informative move of the same size and length. On a soft joint
+the worst-known parameter goes from ±3.7% to ±0.7%.
 
 ### Speed
 
@@ -154,26 +183,25 @@ The same model and fit written three times, on one 8 second log at 100 Hz:
 
 | | ActuatorID.jl | JAX and Diffrax | NumPy and SciPy |
 |---|---|---|---|
-| One simulation | 0.48 ms | 0.47 ms | 41.2 ms |
-| One gradient (6 values) | 2.35 ms, exact | 0.76 ms, exact | 300.6 ms, finite differences |
-| Fit from one starting point | 62 ms | 49 ms | 18.2 s |
+| One simulation | 0.42 ms | 0.47 ms | 41.2 ms |
+| One gradient (6 values) | 1.90 ms, exact | 0.75 ms, exact | 300.6 ms, finite differences |
+| Fit from one starting point | 34 ms | 51 ms | 18.2 s |
 | Error left (noise added: 2.0 mrad) | 2.01 mrad | 2.02 mrad | 5.48 mrad |
 
 Apple M5, Julia 1.13.4, Python 3.14.2, JAX 0.12.1, Diffrax 0.7.2, SciPy 1.18.1; compile
-time excluded (JAX: about 1 s, Julia: about 5 s on first use). Scripts are in `benchmark/`.
-
-Read this honestly: JAX is as fast, and faster on the gradient. Both differentiate
-through the solver exactly, and that is what matters. SciPy cannot, so it estimates
-the gradient by nudging each value: about 300 times slower here, and the fit stopped
-early with the Coulomb friction badly wrong (0.58 against a true 3.0).
+time excluded. Scripts are in `benchmark/`. JAX is faster on a single gradient. The fit
+is faster here because it is solved as a least squares problem: Levenberg-Marquardt
+needs 27 simulations where the JAX version, driven by SciPy's L-BFGS, needs 33
+gradients. A least squares solver in JAX would narrow that gap. SciPy alone has no
+derivative of a solved differential equation, so it is slow and stops early.
 
 ## The model
 
 One joint, position controlled, as in a bus servo:
 
 ```
-acceleration = clamp(k * dead(command(t - delay) - measured) - kv * speed, -limit, limit)
-               - b * speed - c * sign(speed) - learned(speed)
+motor        = clamp(k * dead(target - measured) - kv * speed, -limit, limit)
+acceleration = motor - b * speed - (c + load_friction * |motor|) * sign(speed) - learned(speed)
                + gravity_sin * sin(angle) + gravity_cos * cos(angle)
 ```
 
@@ -182,69 +210,69 @@ acceleration = clamp(k * dead(command(t - delay) - measured) - kv * speed, -limi
 | `k`, `kv` | position and velocity gain of the motor controller |
 | `limit` | the motor's torque limit |
 | `b`, `c` | viscous and Coulomb friction |
+| `load_friction` | extra friction per unit of motor torque, as in a loaded gearbox |
 | `delay` | time from a command to the motor acting on it |
 | `gravity_sin`, `gravity_cos` | gravity load on the joint |
 | `deadband` | position error the controller ignores |
 | `backlash` | play in the gears: the output shaft follows only once it is taken up |
-| `learned` | optional neural network for friction beyond `b` and `c` |
+| `profile_acceleration`, `profile_speed` | the motion profile some servos apply to a new target |
+| `learned` | optional neural network for friction beyond the terms above |
 
-For a whole arm the same motor model drives every joint, and recursive Newton-Euler
-rigid body dynamics couple them. Those dynamics match MuJoCo's mass matrix to 1e-9
-and its bias forces to 1e-8 on 40 random states of the SO-101.
+For a whole arm the same motor drives every joint and recursive Newton-Euler rigid
+body dynamics couple them. Those dynamics match MuJoCo's mass matrix to 1e-9 and its
+bias forces to 1e-8 on 40 random states of each arm.
 
-**How it is fitted.** The equation is solved with a Runge-Kutta method
-([OrdinaryDiffEq.jl](https://github.com/SciML/OrdinaryDiffEq.jl)), and
-[ForwardDiff.jl](https://github.com/JuliaDiff/ForwardDiff.jl) carries derivatives
-through the solver, so the sensitivity of every sample to every value is exact. A
-Levenberg-Marquardt optimizer uses those sensitivities from five starting points.
-Error bars come from the same sensitivities; a value the log cannot pin down, such
-as a torque limit the motor never reached, is reported as `Inf`.
+**How it is fitted.** The equation is solved with a Runge-Kutta method and
+[ForwardDiff.jl](https://github.com/JuliaDiff/ForwardDiff.jl) carries derivatives through
+the solver, so the sensitivity of every sample to every value is exact. A
+Levenberg-Marquardt optimizer uses those sensitivities from five starting points, in
+parallel when Julia has several threads. Error bars come from the same sensitivities;
+a value the log cannot pin down, such as a torque limit the motor never reached, is
+reported as `Inf`.
 
-## Using it on a real arm
+<p align="center"><img src="docs/report.png" width="560" alt="Report of a fit: table of fitted parameters with standard errors, measured and modelled joint angle, and the residual"></p>
 
-A log is a CSV with a header: `t` in seconds, `command` and `angle` in radians.
-Samples do not have to be evenly spaced.
+## Real arms
 
 | Tool | What it does | Tested on |
 |---|---|---|
-| `hardware/log_feetech.py` | records a test move of one Feetech STS servo (SO-100, SO-101) over the serial bus | not yet run on hardware |
-| `hardware/lerobot_to_csv.py` | converts one episode of a LeRobot dataset | a file in the LeRobot layout, not a downloaded dataset |
+| `hardware/log_feetech.py` | records a test move of one Feetech STS servo (SO-100, SO-101) | not yet run on hardware |
+| `hardware/log_dynamixel.py` | the same for Dynamixel X-series servos (Koch, WidowX) | not yet run on hardware |
+| `hardware/lerobot_to_csv.py` | converts one episode of a LeRobot dataset | a file in the LeRobot layout |
 
-The logger moves a joint only with `--move`, by at most 0.15 rad either side of where
-it started, and switches the motor off when it ends. Try it first on a single servo
+The loggers move a joint only with `--move`, by at most 0.15 rad either side of where
+it started, and switch the motor off when they end. Try one first on a single servo
 with nothing attached.
 
-For a good fit: start at rest, log at 100 Hz or more, and make the steps large enough
-that the motor reaches its torque limit. LeRobot datasets are usually 30 frames per
-second, which is slow for motor gains.
+For a good fit: start at rest, log at 100 Hz or more, keep clear of the joint limits,
+and make the steps large enough that the motor reaches its torque limit. LeRobot
+datasets are usually 30 frames per second, which is slow for motor gains.
 
 ## Limits
 
 - **Simulated data only so far.** A real servo also has a voltage-dependent torque
-  limit, friction that grows with load and, if configured, its own speed and
-  acceleration profile. None of these is in the model.
-- **Backlash and deadband are checked on synthetic logs only**, not against an
-  independent simulator or hardware. Backlash is modelled as play between the motor
-  and a light output shaft, and is hard to observe with one encoder.
-- **Whole-arm fits take link masses as known.** A joint that gravity does not load
-  gets its torque scale only by sharing one rotor inertia with the others
-  (`tie_armature = true`), which assumes identical motors.
+  limit and temperature effects that are not in the model.
+- **Backlash, deadband, load-dependent friction and the motion profile are checked on
+  synthetic logs only.** MuJoCo has none of them to compare with.
+- **Whole-arm fits take link masses as known.** Where gravity is too weak to give the
+  torque scale, the rotor inertia has to be given, as on the Koch arm.
 - **Joint limits are not modelled.** Keep test moves away from them.
+- **Coulomb friction is the weakest estimate**, often 5 to 15% off and worse when small.
 - **Error bars assume independent sensor noise.** With a rounded encoder signal they
   are too narrow; treat them as a lower bound.
 - **The learned friction is only valid for speeds the log reached.**
 
 ## Related work
 
-- [Rhoban BAM](https://github.com/Rhoban/bam) fits richer friction models (load
-  dependent, Stribeck) for servos including the STS3215 on a pendulum test rig, with
-  a gradient-free optimizer.
+- [Rhoban BAM](https://github.com/Rhoban/bam) fits rich friction models for servos,
+  including the STS3215, on a pendulum test rig with a gradient-free optimizer.
 - [`mujoco.sysid`](https://github.com/google-deepmind/mujoco/tree/main/python/mujoco/sysid)
   fits MuJoCo model parameters with Gauss-Newton and finite-difference Jacobians.
 
-ActuatorID.jl differs in using exact derivatives through the solver, in needing no
-simulator or test rig, and in the learned friction term. It does not yet have BAM's
-load-dependent friction or any validation on hardware.
+ActuatorID.jl differs in four ways: exact derivatives through the solver, no simulator
+or test rig needed to fit, error bars that say when a value cannot be measured, and a
+learned friction term. It does not yet have any validation on hardware. The papers
+behind each method are listed in [docs/REFERENCES.md](docs/REFERENCES.md).
 
 ## Development
 
@@ -254,26 +282,28 @@ cd ActuatorID.jl
 julia --project -e 'using Pkg; Pkg.test()'
 ```
 
-414 tests in about a minute and a half, with fixed random seeds, run on Linux and
+606 tests in about a minute and a half, with fixed random seeds, run on Linux and
 macOS with the long-term-support and the current Julia release on every push.
 
 | Path | What is in it |
 |---|---|
-| `src/` | joint model, optimizer, fits, learned friction, arm dynamics, export, report |
+| `src/` | joint model, optimizer, fits, learned friction, arm dynamics, export, reports |
+| `ext/` | the native explorer, loaded with Makie |
 | `test/` | unit tests, parameter recovery, checks against MuJoCo |
 | `validation/` | MuJoCo scripts, their logs with true values, and the results quoted above |
 | `benchmark/` | the same fit in Julia, JAX and SciPy |
-| `hardware/` | serial logger and LeRobot converter |
+| `hardware/` | serial loggers and the LeRobot converter |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Logs from real arms are especially welcome.
 To cite, see [CITATION.cff](CITATION.cff).
 
 ## Acknowledgements and license
 
-The SO-101 model used for validation is the official one by
-[TheRobotStudio](https://github.com/TheRobotStudio/SO-ARM100) (Apache-2.0); the link
-data in `validation/data/arm/arm.toml` is derived from it. The solver and automatic
-differentiation are from the [SciML](https://sciml.ai) and
+Validation uses the official SO-101 model by
+[TheRobotStudio](https://github.com/TheRobotStudio/SO-ARM100) and the Koch arm from
+[MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie), both Apache-2.0;
+the link data in `validation/data/*/arm.toml` is derived from them. The solver and
+automatic differentiation are from the [SciML](https://sciml.ai) and
 [JuliaDiff](https://juliadiff.org) communities.
 
 [MIT](LICENSE)

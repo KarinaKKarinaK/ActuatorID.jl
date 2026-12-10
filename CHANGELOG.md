@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (2026-12-10)
+
+- Interactive explorers: `explore` writes a page with one slider per parameter; `explore_live` opens the same view as a native window through an optional Makie extension.
+- `bin/identify.jl`: from a log to fitted values, reports and MuJoCo and URDF files in one command, with an optional replay in MuJoCo.
+- `design_signal` and `information`: search for the most informative test move.
+- Load-dependent friction and the servo's motion profile in the joint model.
+- A second arm in validation (the Koch low-cost arm) and `first_guess(...; armature)` for arms where gravity is too weak to give the torque scale.
+- Faster fits: one joint from one start in 34 ms. Starting points run in parallel.
+- The SO-101 test move now stays clear of the joint limits, which brings the gripper in line with the other joints.
+- A logger for Dynamixel X-series servos, not yet run on hardware.
+- `docs/REFERENCES.md` lists the papers behind each method.
+
 ## 0.2.0 (2026-12-10)
 
 - Whole-arm identification: rigid body dynamics (`Arm`, `mass_matrix`, `bias_forces`), `simulate_arm` and `fit_arm`, with results in physical units and an optional shared rotor inertia.
