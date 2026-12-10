@@ -127,14 +127,6 @@ function servos_from(fixed, free, x, max_delay)
     end
 end
 
-function arm_error(servos, arm, t, commands, angles; tol = 1e-6)
-    failed = oftype(servos[1].kp, 1e6)
-    model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], tol)
-    model === nothing && return failed
-    error = sum(abs2, model .- angles) / length(angles)
-    return isfinite(error) ? error : failed
-end
-
 """
     gravity_amplitude(arm, joint, pose)
 
@@ -184,7 +176,7 @@ end
 
 """
     fit_arm(arm, t, commands, angles; start = first_guess(arm, t, commands, angles),
-            free = fieldnames(JointServo), tie_armature = false, max_delay = 0.2, iterations = 200)
+            free = fieldnames(JointServo), tie_armature = false, max_delay = 0.2, iterations = 50)
 
 Fit the motors of all joints together, with the rigid body dynamics of the arm
 coupling them. `commands` and `angles` have one row per sample and one column per
@@ -197,7 +189,7 @@ reference of its own. If all joints use the same motor, set `tie_armature = true
 one rotor inertia is then fitted for all of them, which gives those joints their scale.
 """
 function fit_arm(arm::Arm, t, commands, angles; start = first_guess(arm, t, commands, angles),
-        free = SERVO_FIELDS, tie_armature = false, max_delay = 0.2, iterations = 200)
+        free = SERVO_FIELDS, tie_armature = false, max_delay = 0.2, iterations = 50)
     n = length(arm)
     size(commands) == size(angles) == (length(t), n) ||
         throw(ArgumentError("commands and angles must have one row per sample and one column per joint"))
@@ -226,17 +218,20 @@ function fit_arm(arm::Arm, t, commands, angles; start = first_guess(arm, t, comm
         end
     end
 
-    loss(x) = arm_error(decoded(x), arm, t, commands, angles)
+    function residual(x)
+        servos = decoded(x)
+        model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], tol = 1e-6)
+        model === nothing && return fill(oftype(servos[1].kp, 1e3), length(angles))
+        return vec(model .- angles)
+    end
     x0 = [arm_encode(name, getfield(start[joint], name), max_delay) for joint in 1:n for name in own]
     if tied
         rotors = sort([s.armature for s in start])
         push!(x0, log(rotors[(n+1)÷2]))
     end
-    config = ForwardDiff.GradientConfig(loss, x0, ForwardDiff.Chunk(min(length(x0), 14)))
-    gradient!(g, x) = ForwardDiff.gradient!(g, loss, x, config)
-    result = optimize(loss, gradient!, x0, LBFGS(), Optim.Options(; iterations))
+    x, _, converged = levenberg_marquardt(residual, x0; iterations, chunk = min(length(x0), 14))
 
-    servos = decoded(Optim.minimizer(result))
+    servos = decoded(x)
     model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :])
     rmse = [sqrt(sum(abs2, model[:, i] .- angles[:, i]) / length(t)) for i in 1:n]
 
@@ -255,5 +250,5 @@ function fit_arm(arm::Arm, t, commands, angles; start = first_guess(arm, t, comm
         end
         JointServo(values...)
     end
-    return ArmFitResult(servos, stderr, free, rmse, Optim.converged(result))
+    return ArmFitResult(servos, stderr, free, rmse, converged)
 end

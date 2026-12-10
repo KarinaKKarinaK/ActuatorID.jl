@@ -75,19 +75,17 @@ end
 # State is [angle, speed] of the motor side, plus the output shaft angle when there
 # is backlash. The motor pulls toward the delayed command with a torque that cannot
 # exceed its limit; friction and gravity act on top. `extra` is any further friction
-# as a function of speed, subtracted like the others.
-function servo!(dx, x, (p, t, u, extra), τ)
+# as a function of speed, subtracted like the others. The state is a small fixed-size
+# vector, so a solver step allocates nothing.
+function servo(x, (p, t, u, extra), τ)
     angle, speed = x[1], x[2]
     measured = length(x) == 3 ? x[3] : angle
     error = dead(command_at(t, u, τ - p.delay) - measured, p.deadband)
     motor = clamp(p.k * error - p.kv * speed, -p.limit, p.limit)
-    dx[1] = speed
-    dx[2] = motor - p.b * speed - p.c * tanh(speed / COULOMB_SMOOTHING) - extra(speed) +
-            p.gravity_sin * sin(angle) + p.gravity_cos * cos(angle)
-    if length(x) == 3
-        dx[3] = speed * engaged(angle - x[3], speed, p.backlash)
-    end
-    return nothing
+    push = motor - p.b * speed - p.c * tanh(speed / COULOMB_SMOOTHING) - extra(speed) +
+           p.gravity_sin * sin(angle) + p.gravity_cos * cos(angle)
+    length(x) == 3 || return SVector(speed, push)
+    return SVector(speed, push, speed * engaged(angle - x[3], speed, p.backlash))
 end
 
 # Solve and return the states at the times `t`, or `nothing` if the solver gave up or
@@ -118,8 +116,8 @@ function simulate(p::ServoParams, t, command; angle0 = command[1], speed0 = 0.0,
         throw(ArgumentError("t and command must have the same length"))
     T = promote_type(typeof(p.k), eltype(command), typeof(angle0), typeof(speed0), T)
     # with backlash the output shaft is a third state, and it is what the encoder reads
-    x0 = p.backlash > 0 ? T[angle0, speed0, angle0] : T[angle0, speed0]
-    problem = ODEProblem(servo!, x0, (t[1], t[end]), (p, t, command, extra_friction))
+    x0 = p.backlash > 0 ? SVector{3,T}(angle0, speed0, angle0) : SVector{2,T}(angle0, speed0)
+    problem = ODEProblem(servo, x0, (t[1], t[end]), (p, t, command, extra_friction))
     solution = quiet_solve(problem, t, tol)
     solution === nothing && return nothing
     return [x[end == 3 ? 3 : 1] for x in solution.u]

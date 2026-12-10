@@ -47,15 +47,18 @@ function with_free(fixed::ServoParams, free, x, max_delay)
     return ServoParams(values...)
 end
 
-# A failed simulation gets a large finite error so the line search can back off.
-function mean_square_error(p, t, command, angle; tol = 1e-7)
-    failed = oftype(p.k, 1e6)
-    all(isfinite, (p.k, p.kv, p.b, p.c, p.delay, p.gravity_sin, p.gravity_cos, p.deadband, p.backlash)) || return failed
+# Model minus measurement at every sample. A failed simulation gets large finite
+# residuals so the optimizer can back off.
+function residuals(p, t, command, angle; tol = 1e-7)
+    failed() = fill(oftype(p.k, 1e3), length(angle))
+    all(isfinite, (p.k, p.kv, p.b, p.c, p.delay, p.gravity_sin, p.gravity_cos, p.deadband, p.backlash)) || return failed()
     model = simulate(p, t, command; angle0 = angle[1], tol)
-    model === nothing && return failed
-    error = sum(abs2, model .- angle) / length(angle)
-    return isfinite(error) ? error : failed
+    model === nothing && return failed()
+    return model .- angle
 end
+
+# Mean of the squared residuals, used in tests of the gradient.
+mean_square_error(p, t, command, angle; tol = 1e-7) = sum(abs2, residuals(p, t, command, angle; tol)) / length(angle)
 
 # Slow to very stiff joints. The torque limit starts where a 0.2 rad error would saturate,
 # capped at what small servos can do.
@@ -99,7 +102,7 @@ end
 
 """
     fit(t, command, angle; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
-        max_delay = 0.2, starts = default_starts(), iterations = 500)
+        max_delay = 0.2, starts = default_starts(), iterations = 100)
 
 Fit a [`ServoParams`](@ref) model to a log of one joint: times `t` in seconds,
 commanded angle and measured angle in radians. The joint should be at rest when
@@ -112,7 +115,7 @@ from `fixed`. The search runs from each of
 `starts` and keeps the best result.
 """
 function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
-        max_delay = 0.2, starts = default_starts(), iterations = 500)
+        max_delay = 0.2, starts = default_starts(), iterations = 100)
     length(t) == length(command) == length(angle) ||
         throw(ArgumentError("t, command and angle must have the same length"))
     length(t) >= 10 || throw(ArgumentError("need at least 10 samples"))
@@ -121,20 +124,18 @@ function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoPa
     all(in(fieldnames(ServoParams)), free) ||
         throw(ArgumentError("free must name fields of ServoParams, got $free"))
 
-    loss(x) = mean_square_error(with_free(fixed, free, x, max_delay), t, command, angle)
-    gradient!(g, x) = ForwardDiff.gradient!(g, loss, x)
-    options = Optim.Options(; iterations)
+    residual(x) = residuals(with_free(fixed, free, x, max_delay), t, command, angle)
     results = map(starts) do start
         x0 = map(free) do name
             value = getfield(start, name)
             haskey(GEAR_START, name) && value == 0 && (value = GEAR_START[name])
             encode(name, value, max_delay)
         end
-        optimize(loss, gradient!, x0, LBFGS(), options)
+        levenberg_marquardt(residual, x0; iterations)
     end
-    best = argmin(Optim.minimum, results)
+    x, cost, converged = results[argmin([cost for (_, cost, _) in results])]
 
-    p = with_free(fixed, free, Optim.minimizer(best), max_delay)
+    p = with_free(fixed, free, x, max_delay)
     return FitResult(p, standard_errors(p, free, t, command, angle), free,
-        sqrt(Optim.minimum(best)), Optim.converged(best))
+        sqrt(cost / length(angle)), converged)
 end

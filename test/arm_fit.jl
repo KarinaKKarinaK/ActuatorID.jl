@@ -1,0 +1,97 @@
+@testset "whole arm" begin
+    folder = joinpath(@__DIR__, "..", "validation", "data", "arm")
+    arm, joints = load_arm(joinpath(folder, "arm.toml"))
+    names = [joint["name"] for joint in joints]
+    log = load_log_matrix(joinpath(folder, "log.csv"), names)
+    n = length(arm)
+    # MuJoCo's own values; a command held between samples acts like half a sample of delay
+    truth = [JointServo(; kp = j["kp"], kv = j["kv"], damping = j["damping"], friction = j["friction"],
+        limit = j["limit"], armature = j["armature"], delay = 0.001) for j in joints]
+    rmse(model, angles) = [sqrt(sum(abs2, model[:, i] .- angles[:, i]) / size(angles, 1)) for i in 1:size(angles, 2)]
+
+    @testset "log has the expected shape" begin
+        @test size(log.commands) == size(log.angles) == (length(log.t), n)
+        @test log.t[2] - log.t[1] ≈ 0.002
+    end
+
+    @testset "with the true values the simulation follows MuJoCo" begin
+        model = simulate_arm(arm, truth, log.t, log.commands; angles0 = log.angles[1, :])
+        # all joints moving at once for ten seconds: the five arm joints stay within
+        # two encoder steps on average. The gripper runs into its joint limit, which
+        # the model does not have, so it is a little worse.
+        errors = rmse(model, log.angles)
+        @test all(errors[1:5] .< 2 * 2pi / 4096)
+        @test errors[6] < 0.005
+    end
+
+    @testset "wrong values are visibly worse" begin
+        wrong = [JointServo(s.kp, s.kv, s.damping, s.friction, s.limit, s.delay, 2 * s.armature) for s in truth]
+        good = simulate_arm(arm, truth, log.t, log.commands; angles0 = log.angles[1, :])
+        bad = simulate_arm(arm, wrong, log.t, log.commands; angles0 = log.angles[1, :])
+        @test sum(rmse(bad, log.angles)) > 3 * sum(rmse(good, log.angles))
+    end
+
+    @testset "gravity loads the lifting joints and not the base" begin
+        pose = zeros(n)
+        torques = [gravity_amplitude(arm, i, pose) for i in 1:n]
+        @test torques[1] < 1e-6                 # shoulder_pan turns about a vertical axis
+        @test torques[2] > 0.3 && torques[3] > 0.1
+        @test torques[2] > torques[4] > torques[6]
+    end
+
+    @testset "a short fit moves wrong values toward the true ones" begin
+        window = 1:1000                         # the first two seconds
+        t, commands, angles = log.t[window], log.commands[window, :], log.angles[window, :]
+        start = [JointServo(1.3 * s.kp, s.kv, s.damping, s.friction, 0.8 * s.limit, s.delay, s.armature) for s in truth]
+        result = fit_arm(arm, t, commands, angles; start, free = (:kp, :limit), iterations = 25)
+        before = simulate_arm(arm, start, t, commands; angles0 = angles[1, :])
+        @test sum(result.rmse) < 0.5 * sum(rmse(before, angles))
+        closer(field) = count(abs(getfield(result.servos[i], field) - getfield(truth[i], field)) <
+                              abs(getfield(start[i], field) - getfield(truth[i], field)) for i in 1:n)
+        @test closer(:kp) >= 5
+        # values that were not fitted stay as given, and get no error bar
+        @test all(result.servos[i].armature == start[i].armature for i in 1:n)
+        @test all(isnan(result.stderr[i].armature) for i in 1:n)
+        @test result.free == [:kp, :limit]
+    end
+
+    @testset "bad input is rejected" begin
+        @test_throws ArgumentError simulate_arm(arm, truth[1:3], log.t, log.commands)
+        @test_throws ArgumentError simulate_arm(arm, truth, log.t, log.commands[:, 1:3])
+        @test_throws ArgumentError fit_arm(arm, log.t, log.commands, log.angles; start = truth, free = (:kp, :mass))
+    end
+end
+
+@testset "export" begin
+    servos = [JointServo(; kp = 17.8, kv = 0.1, damping = 0.6, friction = 0.052, limit = 3.35, delay = 0.004, armature = 0.028),
+        JointServo(; kp = 20.0)]
+    names = ["shoulder_pan", "wrist_roll"]
+
+    @testset "physical values from a single-joint fit" begin
+        p = ServoParams(; k = 400.0, kv = 2.0, b = 14.0, c = 1.2, limit = 76.0, delay = 0.004)
+        s = JointServo(p, 0.044; link_inertia = 0.016)
+        @test s.kp ≈ 17.6 && s.kv ≈ 0.088 && s.damping ≈ 0.616 && s.friction ≈ 0.0528
+        @test s.limit ≈ 3.344 && s.delay == 0.004 && s.armature ≈ 0.028
+    end
+
+    @testset "MuJoCo and URDF text" begin
+        xml = mujoco_xml(names, servos)
+        @test occursin("""<joint name="shoulder_pan" armature="0.028" damping="0.6" frictionloss="0.052"/>""", xml)
+        @test occursin("""<position name="shoulder_pan" joint="shoulder_pan" kp="17.8" kv="0.1" forcerange="-3.35 3.35"/>""", xml)
+        # a joint without a torque limit gets no force range
+        @test occursin("""<position name="wrist_roll" joint="wrist_roll" kp="20" kv="0"/>""", xml)
+        urdf = urdf_xml(names, servos)
+        @test occursin("""<dynamics damping="0.6" friction="0.052"/>""", urdf)
+        @test occursin("""<limit effort="3.35"/>""", urdf)
+        @test count("<limit", urdf) == 1
+    end
+
+    @testset "values survive a round trip through a file" begin
+        mktempdir() do folder
+            back_names, back = load_servos(save_servos(joinpath(folder, "fitted.toml"), names, servos))
+            @test back_names == names
+            @test back[1] == servos[1]
+            @test back[2].kp == 20.0 && back[2].limit == Inf
+        end
+    end
+end

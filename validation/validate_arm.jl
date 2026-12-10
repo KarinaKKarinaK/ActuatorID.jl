@@ -26,3 +26,7 @@ for (i, joint) in enumerate(joints)
             getfield(result.stderr[i], name), guess, expected, off)
     end
 end
+
+fitted = joinpath(folder, "fitted.toml")
+save_servos(fitted, names, result.servos)
+println("\nfitted values written to ", fitted)

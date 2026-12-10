@@ -1,0 +1,86 @@
+# Turning fitted values into something a simulator can read.
+
+"""
+    JointServo(p::ServoParams, inertia; link_inertia = 0)
+
+Physical values from a single-joint fit. `inertia` is everything the joint moves,
+in kg m², rotor included; a single-joint fit only knows values relative to it.
+`link_inertia` is the part that belongs to the links, so the rest is the rotor.
+"""
+function JointServo(p::ServoParams, inertia::Real; link_inertia = 0.0)
+    return JointServo(; kp = p.k * inertia, kv = p.kv * inertia, damping = p.b * inertia,
+        friction = p.c * inertia, limit = p.limit * inertia, delay = p.delay,
+        armature = inertia - link_inertia)
+end
+
+number(value) = @sprintf("%.6g", value)
+
+"""
+    mujoco_xml(names, servos)
+
+MuJoCo XML for fitted joints: the `armature`, `damping` and `frictionloss` attributes
+of each joint, and a position actuator with the fitted gains and force range. Copy
+the attributes onto the joints of your model and the actuators into its `<actuator>`
+block. The command delay has no MuJoCo attribute; it is listed in a comment.
+"""
+function mujoco_xml(names, servos)
+    io = IOBuffer()
+    println(io, "<!-- joint attributes -->")
+    for (name, s) in zip(names, servos)
+        println(io, """<joint name="$name" armature="$(number(s.armature))" damping="$(number(s.damping))" frictionloss="$(number(s.friction))"/>""")
+    end
+    println(io, "<actuator>")
+    for (name, s) in zip(names, servos)
+        range = isfinite(s.limit) ? """ forcerange="-$(number(s.limit)) $(number(s.limit))\"""" : ""
+        println(io, """  <position name="$name" joint="$name" kp="$(number(s.kp))" kv="$(number(s.kv))"$range/>  <!-- command delay $(number(s.delay)) s -->""")
+    end
+    println(io, "</actuator>")
+    return String(take!(io))
+end
+
+"""
+    urdf_xml(names, servos)
+
+URDF fragments for fitted joints: `<dynamics>` with damping and friction and the
+effort limit. URDF has no fields for motor gains, rotor inertia or delay.
+"""
+function urdf_xml(names, servos)
+    io = IOBuffer()
+    for (name, s) in zip(names, servos)
+        println(io, """<!-- joint $name -->""")
+        println(io, """<dynamics damping="$(number(s.damping))" friction="$(number(s.friction))"/>""")
+        isfinite(s.limit) && println(io, """<limit effort="$(number(s.limit))"/>  <!-- keep your lower, upper and velocity -->""")
+    end
+    return String(take!(io))
+end
+
+"""
+    save_servos(path, names, servos)
+
+Write fitted joint values to a TOML file, one `[[joint]]` table each, with the same
+field names as [`JointServo`](@ref). `load_servos` reads it back.
+"""
+function save_servos(path, names, servos)
+    open(path, "w") do io
+        for (name, s) in zip(names, servos)
+            println(io, "[[joint]]\nname = \"$name\"")
+            for field in fieldnames(JointServo)
+                value = getfield(s, field)
+                println(io, field, " = ", isfinite(value) ? @sprintf("%.10g", value) : "inf")
+            end
+            println(io)
+        end
+    end
+    return path
+end
+
+"""
+    load_servos(path)
+
+Read joint names and values written by [`save_servos`](@ref).
+"""
+function load_servos(path)
+    joints = TOML.parsefile(path)["joint"]
+    servos = [JointServo((Float64(joint[String(field)]) for field in fieldnames(JointServo))...) for joint in joints]
+    return [joint["name"] for joint in joints], servos
+end

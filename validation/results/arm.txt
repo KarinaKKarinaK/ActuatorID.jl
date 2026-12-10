@@ -1,0 +1,58 @@
+first guess from single-joint fits: 15 s
+whole-arm fit: 80 s, converged
+
+shoulder_pan: rmse 0.94 mrad
+  kp        fit   18.0037 ± 0.012    first guess   18.5190  true   17.8000  +1.1%
+  kv        fit    0.0000 ± Inf      first guess    0.0941  true    0.0000  
+  damping   fit    0.5995 ± 0.00045  first guess    0.5462  true    0.6000  -0.1%
+  friction  fit    0.0554 ± 0.00075  first guess    0.0397  true    0.0520  +6.5%
+  limit     fit    3.3448 ± 0.0019   first guess    3.2620  true    3.3500  -0.2%
+  delay     fit    0.0011 ± 2.6e-05  first guess    0.0000  true    0.0000  
+  armature  fit    0.0284 ± 2.3e-05  first guess    0.0292  true    0.0280  +1.6%
+
+shoulder_lift: rmse 0.70 mrad
+  kp        fit   17.8471 ± 0.0081   first guess   18.9934  true   17.8000  +0.3%
+  kv        fit    0.0000 ± Inf      first guess    0.1141  true    0.0000  
+  damping   fit    0.6007 ± 0.00036  first guess    0.6544  true    0.6000  +0.1%
+  friction  fit    0.0513 ± 0.00048  first guess    0.0000  true    0.0520  -1.4%
+  limit     fit    3.3479 ± 0.0013   first guess    3.5081  true    3.3500  -0.1%
+  delay     fit    0.0008 ± 2.4e-05  first guess    0.0000  true    0.0000  
+  armature  fit    0.0284 ± 2.3e-05  first guess    0.0455  true    0.0280  +1.6%
+
+elbow_flex: rmse 0.61 mrad
+  kp        fit   17.8005 ± 0.0093   first guess   13.9448  true   17.8000  +0.0%
+  kv        fit    0.0000 ± Inf      first guess    0.0000  true    0.0000  
+  damping   fit    0.5996 ± 0.00049  first guess    0.4848  true    0.6000  -0.1%
+  friction  fit    0.0527 ± 0.00057  first guess    0.0584  true    0.0520  +1.3%
+  limit     fit    3.3455 ± 0.002    first guess    2.8146  true    3.3500  -0.1%
+  delay     fit    0.0005 ± 2.8e-05  first guess    0.0000  true    0.0000  
+  armature  fit    0.0284 ± 2.3e-05  first guess    0.0277  true    0.0280  +1.6%
+
+wrist_flex: rmse 0.71 mrad
+  kp        fit   17.9130 ± 0.017    first guess   17.0867  true   17.8000  +0.6%
+  kv        fit    0.0066 ± 0.0026   first guess    0.0000  true    0.0000  
+  damping   fit    0.5907 ± 0.0024   first guess    0.5668  true    0.6000  -1.5%
+  friction  fit    0.0562 ± 0.00061  first guess    0.0813  true    0.0520  +8.2%
+  limit     fit    3.3059 ± 0.0087   first guess    3.2680  true    3.3500  -1.3%
+  delay     fit    0.0008 ± 3.7e-05  first guess    0.0000  true    0.0000  
+  armature  fit    0.0284 ± 2.3e-05  first guess    0.0292  true    0.0280  +1.6%
+
+wrist_roll: rmse 0.68 mrad
+  kp        fit   17.9584 ± 0.018    first guess   18.4318  true   17.8000  +0.9%
+  kv        fit    0.0000 ± Inf      first guess    0.0000  true    0.0000  
+  damping   fit    0.6001 ± 0.00062  first guess    0.6161  true    0.6000  +0.0%
+  friction  fit    0.0542 ± 0.00084  first guess    0.0556  true    0.0520  +4.2%
+  limit     fit    3.3453 ± 0.0029   first guess    3.4346  true    3.3500  -0.1%
+  delay     fit    0.0008 ± 2e-05    first guess    0.0008  true    0.0000  
+  armature  fit    0.0284 ± 2.3e-05  first guess    0.0292  true    0.0280  +1.6%
+
+gripper: rmse 2.96 mrad
+  kp        fit   18.7140 ± 0.031    first guess   19.0704  true   17.8000  +5.1%
+  kv        fit    0.0000 ± Inf      first guess    0.0000  true    0.0000  
+  damping   fit    0.6395 ± 0.00093  first guess    0.6527  true    0.6000  +6.6%
+  friction  fit    0.0420 ± 0.00088  first guess    0.0406  true    0.0520  -19.1%
+  limit     fit    3.4653 ± 0.005    first guess    3.5381  true    3.3500  +3.4%
+  delay     fit    0.0011 ± 5.1e-05  first guess    0.0012  true    0.0000  
+  armature  fit    0.0284 ± 2.3e-05  first guess    0.0292  true    0.0280  +1.6%
+
+fitted values written to /Users/karina/code/ActuatorID.jl/validation/data/arm/fitted.toml

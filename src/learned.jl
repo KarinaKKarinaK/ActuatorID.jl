@@ -86,7 +86,7 @@ end
 
 """
     fit_friction(t, command, angle; physical = fit(t, command, angle), hidden = 6,
-                 penalty = 1e-4, iterations = 400, rng = Random.Xoshiro(0))
+                 penalty = 1e-4, iterations = 300, rng = Random.Xoshiro(0))
 
 Refine a physical fit with a learned friction term. Starting from `physical`, the
 physical parameters and a small neural network of joint speed are fitted together.
@@ -98,35 +98,30 @@ than it costs, so a joint the physical model already describes gets a network cl
 to zero. Trust the learned curve only over the speeds present in the log.
 """
 function fit_friction(t, command, angle; physical::FitResult = fit(t, command, angle), hidden = 6,
-        penalty = 1e-4, iterations = 400, max_delay = 0.2, rng = Random.Xoshiro(0))
+        penalty = 1e-4, iterations = 300, max_delay = 0.2, rng = Random.Xoshiro(0))
     free = physical.free
     count = length(free)
     rates = diff(angle) ./ diff(t)
     speed_scale = max(sort(abs.(rates))[round(Int, 0.99 * length(rates))], 1e-3)
 
-    function loss(x)
+    weights = weight_count(hidden)
+    function residual(x)
         p = with_free(physical.params, free, view(x, 1:count), max_delay)
         net = FrictionNet(x[count+1:end], hidden, speed_scale)
-        failed = oftype(p.k, 1e6)
-        # a tight tolerance: the gain from the network is small next to the solver's own error
-        model = simulate(p, t, command; angle0 = angle[1], tol = 1e-10, extra_friction = net, T = eltype(x))
-        model === nothing && return failed
-        # error relative to what the physical fit left over, so the loss starts at 1
-        error = sum(abs2, model .- angle) / length(angle) / physical.rmse^2
-        isfinite(error) || return failed
-        return error + penalty * sum(abs2, net.weights) / length(net.weights)
+        model = simulate(p, t, command; angle0 = angle[1], tol = 1e-8, extra_friction = net, T = eltype(x))
+        model === nothing && return fill(oftype(p.k, 1e3), length(angle) + weights)
+        # error relative to what the physical fit left over, so the cost starts at 1,
+        # followed by the penalty that keeps the network small
+        scale = physical.rmse * sqrt(length(angle))
+        return vcat((model .- angle) ./ scale, sqrt(penalty / weights) .* net.weights)
     end
 
     x0 = vcat([encode(name, getfield(physical.params, name), max_delay) for name in free],
         initial_weights(hidden, rng))
-    config = ForwardDiff.GradientConfig(loss, x0, ForwardDiff.Chunk(min(length(x0), 12)))
-    gradient!(g, x) = ForwardDiff.gradient!(g, loss, x, config)
-    result = optimize(loss, gradient!, x0, LBFGS(), Optim.Options(; iterations))
-
-    x = Optim.minimizer(result)
+    x, _, converged = levenberg_marquardt(residual, x0; iterations)
     p = with_free(physical.params, free, x[1:count], max_delay)
     net = FrictionNet(x[count+1:end], hidden, speed_scale)
     model = simulate(p, t, command; angle0 = angle[1], extra_friction = net)
     rmse = sqrt(sum(abs2, model .- angle) / length(angle))
-    return LearnedFit(p, net, free, rmse, physical.rmse, Optim.converged(result))
+    return LearnedFit(p, net, free, rmse, physical.rmse, converged)
 end

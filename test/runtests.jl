@@ -10,4 +10,5 @@ using Test
     include("learned.jl")
     include("so101.jl")
     include("arm.jl")
+    include("arm_fit.jl")
 end

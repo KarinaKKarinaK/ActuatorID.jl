@@ -3,7 +3,6 @@ module ActuatorID
 using ForwardDiff
 using LinearAlgebra: Diagonal, I, cond, cross, diag, dot
 using Logging: NullLogger, with_logger
-using Optim
 using OrdinaryDiffEqTsit5
 using Printf
 using Random
@@ -19,7 +18,9 @@ export FrictionNet, LearnedFit, fit_friction, friction
 export Arm, Link, load_arm, inverse_dynamics, bias_forces, mass_matrix
 export JointServo, simulate_arm, load_log_matrix
 export ArmFitResult, fit_arm, first_guess, gravity_amplitude
+export mujoco_xml, urdf_xml, save_servos, load_servos
 
+include("optimize.jl")
 include("model.jl")
 include("signals.jl")
 include("fit.jl")
@@ -29,5 +30,6 @@ include("drift.jl")
 include("learned.jl")
 include("arm.jl")
 include("arm_fit.jl")
+include("export.jl")
 
 end

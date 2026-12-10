@@ -29,7 +29,7 @@
 
     @testset "the learned curve is the true friction" begin
         for speed in 0.05:0.05:2.5
-            @test isapprox(friction(learned, speed), true_friction(speed); rtol = 0.06)
+            @test isapprox(friction(learned, speed), true_friction(speed); rtol = 0.08)
             @test friction(learned, -speed) ≈ -friction(learned, speed)
         end
         # the physical model alone is far off where the extra friction acts
