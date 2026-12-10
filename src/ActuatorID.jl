@@ -1,7 +1,7 @@
 module ActuatorID
 
 using ForwardDiff
-using LinearAlgebra: diag, pinv
+using LinearAlgebra: cond, diag
 using Logging: NullLogger, with_logger
 using Optim
 using OrdinaryDiffEqTsit5

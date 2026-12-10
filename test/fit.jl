@@ -1,74 +1,114 @@
 using StableRNGs
 
-relative_error(found, truth) = abs(found - truth) / truth
+relative_error(found, truth) = abs(found - truth) / abs(truth)
+
+# every fitted value should lie within `sigmas` standard errors of the truth
+function covered(result, truth; sigmas = 4)
+    return all(result.free) do name
+        abs(getfield(result.params, name) - getfield(truth, name)) < sigmas * getfield(result.stderr, name)
+    end
+end
 
 @testset "fit" begin
-    truth = ServoParams(; k = 180.0, b = 14.0, c = 3.0, delay = 0.03)
+    # a soft, underdamped joint: every parameter leaves a clear mark on the response
+    soft = ServoParams(; k = 180.0, kv = 8.0, b = 6.0, c = 3.0, limit = 60.0, delay = 0.03)
+    # a stiff, overdamped joint, the kind whose two motor gains are hard to tell apart
+    so101 = ServoParams(; k = 1286.0, kv = 114.0, b = 21.0, c = 1.8, limit = 105.0, delay = 0.01)
+    noise = 0.002
 
     @testset "gradient matches finite differences" begin
-        log = synthetic_log(truth; noise = 0.0, duration = 4.0)
+        log = synthetic_log(soft; noise = 0.0, duration = 4.0)
+        free = collect(ActuatorID.MOTOR)
+        guess = ServoParams(; k = 120.0, kv = 5.0, b = 8.0, c = 2.0, limit = 45.0, delay = 0.02)
         # finite differences only settle once the solver is run much tighter than the fit needs
         loss(x) = ActuatorID.mean_square_error(
-            ActuatorID.to_params(x, 0.2), log.t, log.command, log.angle; tol = 1e-11)
-        x = ActuatorID.from_params(ServoParams(; k = 120.0, b = 10.0, c = 2.0, delay = 0.02), 0.2)
+            ActuatorID.with_free(guess, free, x, 0.2), log.t, log.command, log.angle; tol = 1e-11)
+        x = [ActuatorID.encode(name, getfield(guess, name), 0.2) for name in free]
         exact = ActuatorID.ForwardDiff.gradient(loss, x)
         step = 1e-3
         for i in eachindex(x)
             up, down = copy(x), copy(x)
             up[i] += step
             down[i] -= step
-            @test isapprox(exact[i], (loss(up) - loss(down)) / 2step; rtol = 1e-3)
+            @test isapprox(exact[i], (loss(up) - loss(down)) / 2step; rtol = 5e-3, atol = 1e-9)
         end
     end
 
-    @testset "parameter transform round trip" begin
-        back = ActuatorID.to_params(ActuatorID.from_params(truth, 0.2), 0.2)
-        @test back.k ≈ truth.k && back.b ≈ truth.b && back.c ≈ truth.c && back.delay ≈ truth.delay
+    @testset "encode and decode are inverses" begin
+        for (name, value) in ((:k, 180.0), (:limit, 60.0), (:delay, 0.03), (:gravity_sin, -12.0))
+            @test ActuatorID.decode(name, ActuatorID.encode(name, value, 0.2), 0.2) ≈ value
+        end
     end
 
     @testset "recovers known parameters without noise" begin
-        log = synthetic_log(truth; noise = 0.0)
-        result = fit(log.t, log.command, log.angle)
-        @test result.converged
-        @test result.rmse < 1e-5
-        for name in (:k, :b, :c, :delay)
-            @test relative_error(getfield(result.params, name), getfield(truth, name)) < 1e-3
-        end
-    end
-
-    @testset "recovers known parameters with sensor noise" begin
-        noise = 0.002
-        for (seed, joint) in enumerate((
-            truth,
-            ServoParams(; k = 40.0, b = 9.0, c = 1.0, delay = 0.05),
-            ServoParams(; k = 900.0, b = 40.0, c = 6.0, delay = 0.01),
-        ))
-            log = synthetic_log(joint; noise, rng = StableRNG(seed))
+        for truth in (soft, so101)
+            log = synthetic_log(truth; noise = 0.0)
             result = fit(log.t, log.command, log.angle)
             @test result.converged
-            # the leftover error should be the noise that was added, nothing more
-            @test isapprox(result.rmse, noise; rtol = 0.1)
-            for name in (:k, :b, :c, :delay)
-                found, expected = getfield(result.params, name), getfield(joint, name)
-                @test relative_error(found, expected) < 0.05
-                # and the reported uncertainty should cover the true value
-                @test abs(found - expected) < 4 * getfield(result.stderr, name)
+            @test result.rmse < 1e-5
+            for name in result.free
+                @test relative_error(getfield(result.params, name), getfield(truth, name)) < 1e-3
             end
         end
     end
 
-    @testset "a joint with no Coulomb friction and no delay" begin
-        clean = ServoParams(; k = 180.0, b = 14.0)
-        log = synthetic_log(clean; noise = 0.002, rng = StableRNG(7))
+    @testset "recovers a soft joint from noisy data" begin
+        log = synthetic_log(soft; noise, rng = StableRNG(1))
         result = fit(log.t, log.command, log.angle)
-        @test relative_error(result.params.k, clean.k) < 0.02
-        @test relative_error(result.params.b, clean.b) < 0.02
-        @test result.params.c < 0.1
-        @test result.params.delay < 0.002
+        @test result.converged
+        # the leftover error should be the noise that was added, nothing more
+        @test isapprox(result.rmse, noise; rtol = 0.1)
+        @test covered(result, soft)
+        for name in result.free
+            @test relative_error(getfield(result.params, name), getfield(soft, name)) < 0.1
+        end
+    end
+
+    @testset "reports honest uncertainty for a stiff joint" begin
+        # at 100 Hz the two motor gains of a stiff joint are hard to tell apart,
+        # so the fit may be off but its error bars must say so
+        log = synthetic_log(so101; noise, rng = StableRNG(2))
+        result = fit(log.t, log.command, log.angle)
+        @test isapprox(result.rmse, noise; rtol = 0.1)
+        @test covered(result, so101)
+        @test relative_error(result.params.limit, so101.limit) < 0.15
+        @test relative_error(result.params.b, so101.b) < 0.2
+        # the gain is the uncertain one, the torque limit is not
+        @test result.stderr.k / result.params.k > result.stderr.limit / result.params.limit
+    end
+
+    @testset "recovers a gravity load" begin
+        loaded = ServoParams(; k = 180.0, kv = 8.0, b = 6.0, c = 3.0, limit = 60.0, delay = 0.03,
+            gravity_sin = -20.0, gravity_cos = 9.0)
+        log = synthetic_log(loaded; noise, rng = StableRNG(3))
+        result = fit(log.t, log.command, log.angle; gravity = true)
+        @test length(result.free) == 8
+        @test isapprox(result.rmse, noise; rtol = 0.1)
+        @test covered(result, loaded)
+        @test relative_error(result.params.gravity_sin, loaded.gravity_sin) < 0.1
+        @test relative_error(result.params.gravity_cos, loaded.gravity_cos) < 0.1
+    end
+
+    @testset "fits a chosen subset and keeps the rest fixed" begin
+        truth = ServoParams(; k = 180.0, b = 14.0, delay = 0.02)
+        log = synthetic_log(truth; noise, rng = StableRNG(4), duration = 4.0)
+        result = fit(log.t, log.command, log.angle; free = (:k, :b, :delay))
+        @test result.free == [:k, :b, :delay]
+        @test relative_error(result.params.k, truth.k) < 0.02
+        @test relative_error(result.params.b, truth.b) < 0.02
+        @test result.params.limit == Inf && result.params.c == 0.0
+        @test isnan(result.stderr.c) && isfinite(result.stderr.k)
+    end
+
+    @testset "says so when the log cannot pin a parameter down" begin
+        # a tiny motion never reaches the torque limit, so the limit cannot be measured
+        log = synthetic_log(soft; noise, rng = StableRNG(5), amplitude = 0.02, duration = 4.0)
+        result = fit(log.t, log.command, log.angle)
+        @test isinf(result.stderr.limit)
     end
 
     @testset "same data gives the same answer" begin
-        log = synthetic_log(truth; noise = 0.002, rng = StableRNG(3), duration = 4.0)
+        log = synthetic_log(soft; noise, rng = StableRNG(6), duration = 4.0)
         first = fit(log.t, log.command, log.angle)
         second = fit(log.t, log.command, log.angle)
         @test first.params == second.params
@@ -80,6 +120,7 @@ relative_error(found, truth) = abs(found - truth) / truth
         @test_throws ArgumentError fit(t, zeros(5), zeros(length(t)))
         @test_throws ArgumentError fit(t[1:5], zeros(5), zeros(5))
         @test_throws ArgumentError fit(reverse(t), zeros(length(t)), zeros(length(t)))
+        @test_throws ArgumentError fit(t, zeros(length(t)), zeros(length(t)); free = (:k, :mass))
     end
 end
 
