@@ -80,10 +80,8 @@ function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], t
     T = promote_type(typeof(servos[1].kp), eltype(commands), eltype(angles0), Float64)
     x0 = vcat(T.(angles0), zeros(T, n))
     problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands))
-    solution = with_logger(NullLogger()) do
-        solve(problem, Tsit5(); saveat = t, abstol = tol, reltol = tol)
-    end
-    length(solution.u) == length(t) || return nothing
+    solution = quiet_solve(problem, t, tol)
+    solution === nothing && return nothing
     return permutedims(reduce(hcat, [x[1:n] for x in solution.u]))
 end
 
@@ -186,59 +184,76 @@ end
 
 """
     fit_arm(arm, t, commands, angles; start = first_guess(arm, t, commands, angles),
-            free = fieldnames(JointServo), max_delay = 0.2, iterations = 200)
+            free = fieldnames(JointServo), tie_armature = false, max_delay = 0.2, iterations = 200)
 
 Fit the motors of all joints together, with the rigid body dynamics of the arm
 coupling them. `commands` and `angles` have one row per sample and one column per
 joint, in radians; `t` is in seconds. The arm should be at rest when the log starts.
 
 Because the link masses in `arm` are known, gravity gives the torque scale, so the
-results are in physical units and include the rotor inertia of every joint.
+results are in physical units and include the rotor inertia of every joint. A joint
+that gravity does not load, such as a base joint with a vertical axis, has no such
+reference of its own. If all joints use the same motor, set `tie_armature = true`:
+one rotor inertia is then fitted for all of them, which gives those joints their scale.
 """
 function fit_arm(arm::Arm, t, commands, angles; start = first_guess(arm, t, commands, angles),
-        free = SERVO_FIELDS, max_delay = 0.2, iterations = 200)
+        free = SERVO_FIELDS, tie_armature = false, max_delay = 0.2, iterations = 200)
     n = length(arm)
     size(commands) == size(angles) == (length(t), n) ||
         throw(ArgumentError("commands and angles must have one row per sample and one column per joint"))
     free = collect(Symbol, free)
     all(in(SERVO_FIELDS), free) || throw(ArgumentError("free must name fields of JointServo, got $free"))
+    tied = tie_armature && :armature in free
+    own = tied ? filter(!=(:armature), free) : free   # values every joint has for itself
+    count = n * length(own)
 
-    loss(x) = arm_error(servos_from(start, free, x, max_delay), arm, t, commands, angles)
-    x0 = [arm_encode(name, getfield(start[joint], name), max_delay) for joint in 1:n for name in free]
+    # servos from the optimizer's unbounded numbers
+    function decoded(x)
+        servos = servos_from(start, own, x, max_delay)
+        tied || return servos
+        shared = exp(x[end])
+        return [JointServo(s.kp, s.kv, s.damping, s.friction, s.limit, s.delay, shared) for s in servos]
+    end
+    # servos from the values themselves, for the error bars
+    function from_values(q)
+        return map(1:n) do joint
+            values = map(SERVO_FIELDS) do name
+                i = findfirst(==(name), own)
+                i !== nothing ? q[(joint-1)*length(own)+i] :
+                tied && name === :armature ? q[end] : getfield(start[joint], name)
+            end
+            JointServo(values...)
+        end
+    end
+
+    loss(x) = arm_error(decoded(x), arm, t, commands, angles)
+    x0 = [arm_encode(name, getfield(start[joint], name), max_delay) for joint in 1:n for name in own]
+    if tied
+        rotors = sort([s.armature for s in start])
+        push!(x0, log(rotors[(n+1)÷2]))
+    end
     config = ForwardDiff.GradientConfig(loss, x0, ForwardDiff.Chunk(min(length(x0), 14)))
     gradient!(g, x) = ForwardDiff.gradient!(g, loss, x, config)
     result = optimize(loss, gradient!, x0, LBFGS(), Optim.Options(; iterations))
 
-    servos = servos_from(start, free, Optim.minimizer(result), max_delay)
+    servos = decoded(Optim.minimizer(result))
     model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :])
     rmse = [sqrt(sum(abs2, model[:, i] .- angles[:, i]) / length(t)) for i in 1:n]
-    return ArmFitResult(servos, arm_standard_errors(servos, free, arm, t, commands, angles), free,
-        rmse, Optim.converged(result))
-end
 
-# Standard errors from the sensitivity of all joint angles to each fitted value.
-function arm_standard_errors(servos, free, arm, t, commands, angles)
-    n, per_joint = length(servos), length(free)
-    q = [getfield(servos[joint], name) for joint in 1:n for name in free]
-    function model(q)
-        changed = map(1:n) do joint
-            values = map(SERVO_FIELDS) do name
-                i = findfirst(==(name), free)
-                i === nothing ? getfield(servos[joint], name) : q[(joint-1)*per_joint+i]
-            end
-            JointServo(values...)
-        end
-        return vec(simulate_arm(arm, changed, t, commands; angles0 = angles[1, :], tol = 1e-6))
-    end
-    config = ForwardDiff.JacobianConfig(model, q, ForwardDiff.Chunk(min(length(q), 14)))
-    jacobian = ForwardDiff.jacobian(model, q, config)
-    variance = sum(abs2, model(q) .- vec(angles)) / max(1, length(angles) - length(q))
+    # standard errors from the sensitivity of all joint angles to each fitted value
+    q = [getfield(servos[joint], name) for joint in 1:n for name in own]
+    tied && push!(q, servos[1].armature)
+    predict(q) = vec(simulate_arm(arm, from_values(q), t, commands; angles0 = angles[1, :], tol = 1e-6))
+    jacobian = ForwardDiff.jacobian(predict, q, ForwardDiff.JacobianConfig(predict, q, ForwardDiff.Chunk(min(length(q), 14))))
+    variance = sum(abs2, predict(q) .- vec(angles)) / max(1, length(angles) - length(q))
     errors = errors_from(jacobian, q, variance)
-    return map(1:n) do joint
+    stderr = map(1:n) do joint
         values = map(SERVO_FIELDS) do name
-            i = findfirst(==(name), free)
-            i === nothing ? NaN : errors[(joint-1)*per_joint+i]
+            i = findfirst(==(name), own)
+            i !== nothing ? errors[(joint-1)*length(own)+i] :
+            tied && name === :armature ? errors[end] : NaN
         end
         JointServo(values...)
     end
+    return ArmFitResult(servos, stderr, free, rmse, Optim.converged(result))
 end

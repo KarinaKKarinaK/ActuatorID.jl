@@ -15,6 +15,7 @@ export FitResult, fit
 export test_signal, synthetic_log
 export load_log, save_log, report
 export drift
+export FrictionNet, LearnedFit, fit_friction, friction
 export Arm, Link, load_arm, inverse_dynamics, bias_forces, mass_matrix
 export JointServo, simulate_arm, load_log_matrix
 export ArmFitResult, fit_arm, first_guess, gravity_amplitude
@@ -25,6 +26,7 @@ include("fit.jl")
 include("io.jl")
 include("report.jl")
 include("drift.jl")
+include("learned.jl")
 include("arm.jl")
 include("arm_fit.jl")
 
