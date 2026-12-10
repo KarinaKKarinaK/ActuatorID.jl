@@ -1,0 +1,50 @@
+
+shoulder_pan: rmse 0.00074 rad, converged, 5.6 s
+  k            fit   407.4996 ± 0.107     true   411.2220  -0.9%
+  kv           fit     0.0000 ± Inf       true     0.0000  
+  b            fit    13.6229 ± 0.00415   true    13.8614  -1.7%
+  c            fit     1.2597 ± 0.01      true     1.2013  +4.9%
+  limit        fit    75.9928 ± 0.0118    true    77.3929  -1.8%
+  delay        fit     0.0009 ± 1.2e-05   true     0.0000  
+  gravity_sin  fit     0.8307 ± 0.0202    true    -0.0000  
+  gravity_cos  fit    -0.0216 ± 0.00358   true     0.0000  
+
+shoulder_lift: rmse 0.00189 rad, converged, 0.7 s
+  k            fit   390.9591 ± 0.206     true   401.7170  -2.7%
+  kv           fit     0.2300 ± 0.03      true     0.0000  
+  b            fit    13.2583 ± 0.0212    true    13.5410  -2.1%
+  c            fit     1.3230 ± 0.0254    true     1.1736  +12.7%
+  limit        fit    73.6321 ± 0.0558    true    75.6040  -2.6%
+  delay        fit     0.0000 ± Inf       true     0.0000  
+  gravity_sin  fit     9.1420 ± 0.0502    true     9.4121  -2.9%
+  gravity_cos  fit    11.8099 ± 0.00908   true    12.1552  -2.8%
+
+elbow_flex: rmse 0.00198 rad, converged, 0.8 s
+  k            fit   467.7827 ± 0.28      true   486.2160  -3.8%
+  kv           fit     0.0000 ± Inf       true     0.0000  
+  b            fit    16.2582 ± 0.0131    true    16.3893  -0.8%
+  c            fit     1.5399 ± 0.0314    true     1.4204  +8.4%
+  limit        fit    89.0560 ± 0.0364    true    91.5070  -2.7%
+  delay        fit     0.0000 ± Inf       true     0.0000  
+  gravity_sin  fit     0.1888 ± 0.0635    true     0.4056  
+  gravity_cos  fit    12.0132 ± 0.0125    true    12.3648  -2.8%
+
+wrist_flex: rmse 0.00053 rad, converged, 0.5 s
+  k            fit   605.3271 ± 0.185     true   613.8620  -1.4%
+  kv           fit     0.3644 ± 0.0324    true     0.0000  
+  b            fit    20.1371 ± 0.0299    true    20.6920  -2.7%
+  c            fit     1.8126 ± 0.0117    true     1.7933  +1.1%
+  limit        fit   112.5118 ± 0.105     true   115.5300  -2.6%
+  delay        fit     0.0004 ± 1.62e-05  true     0.0000  
+  gravity_sin  fit     0.2531 ± 0.0233    true     0.0848  
+  gravity_cos  fit     3.9241 ± 0.00479   true     4.0367  -2.8%
+
+wrist_roll: rmse 0.00049 rad, converged, 0.9 s
+  k            fit   630.8373 ± 0.189     true   634.7940  -0.6%
+  kv           fit     0.0914 ± 0.0306    true     0.0000  
+  b            fit    21.0131 ± 0.0284    true    21.3976  -1.8%
+  c            fit     1.8822 ± 0.0113    true     1.8545  +1.5%
+  limit        fit   117.3590 ± 0.102     true   119.4700  -1.8%
+  delay        fit     0.0008 ± 1.53e-05  true     0.0000  
+  gravity_sin  fit     0.1752 ± 0.0206    true     0.0849  
+  gravity_cos  fit    -0.0014 ± Inf       true     0.0013  
