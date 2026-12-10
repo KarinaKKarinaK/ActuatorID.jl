@@ -125,14 +125,17 @@ function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoPa
         throw(ArgumentError("free must name fields of ServoParams, got $free"))
 
     residual(x) = residuals(with_free(fixed, free, x, max_delay), t, command, angle)
-    results = map(starts) do start
+    # the searches from the different starting points are independent, so they run
+    # side by side when Julia was started with several threads
+    searches = map(starts) do start
         x0 = map(free) do name
             value = getfield(start, name)
             haskey(GEAR_START, name) && value == 0 && (value = GEAR_START[name])
             encode(name, value, max_delay)
         end
-        levenberg_marquardt(residual, x0; iterations)
+        Threads.@spawn levenberg_marquardt(residual, x0; iterations)
     end
+    results = fetch.(searches)
     x, cost, converged = results[argmin([cost for (_, cost, _) in results])]
 
     p = with_free(fixed, free, x, max_delay)

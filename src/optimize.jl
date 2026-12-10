@@ -2,6 +2,9 @@
 # Fitting a simulation to a measurement is a sum of squared residuals, and this method
 # uses that structure: it needs far fewer simulations than a general optimizer.
 
+# simulations used by the last search, for benchmarks
+const COUNT = Ref(0)
+
 """
     levenberg_marquardt(residual, x0; iterations = 100, tolerance = 1e-9)
 
@@ -17,8 +20,10 @@ function levenberg_marquardt(residual, x0; iterations = 100, tolerance = 1e-9, m
     damping = 1e-3
     config = ForwardDiff.JacobianConfig(residual, x, ForwardDiff.Chunk(chunk))
     converged = false
+    evaluations = 1
     for _ in 1:iterations
         jacobian = ForwardDiff.jacobian(residual, x, config)
+        evaluations += 1
         all(isfinite, jacobian) || break
         curvature = jacobian' * jacobian
         slope = jacobian' * r
@@ -28,8 +33,14 @@ function levenberg_marquardt(residual, x0; iterations = 100, tolerance = 1e-9, m
             # no value may change by more than `max_step` at once; the values are logs,
             # so this keeps one bad step from sending a parameter to zero or infinity
             step .= clamp.(step, -max_step, max_step)
+            # a step this small cannot change the result: the search has arrived
+            if maximum(abs, step) < 1e-7
+                converged = true
+                break
+            end
             trial = x .+ step
             trial_r = residual(trial)
+            evaluations += 1
             trial_cost = sum(abs2, trial_r)
             if isfinite(trial_cost) && trial_cost < cost
                 small = cost - trial_cost <= tolerance * cost
@@ -41,10 +52,9 @@ function levenberg_marquardt(residual, x0; iterations = 100, tolerance = 1e-9, m
             end
             damping *= 4
         end
-        if !improved
-            converged = true
-        end
-        converged && break
+        # no downhill step at any damping also means there is nowhere left to go
+        (converged || !improved) && (converged = true; break)
     end
+    COUNT[] = evaluations
     return x, cost, converged
 end

@@ -50,11 +50,20 @@ no_extra_friction(speed) = zero(speed)
 # Coulomb friction is smoothed below this speed so the model stays differentiable, rad/s
 const COULOMB_SMOOTHING = 0.05
 
+# Index of the last sample at or before `time`. Logs are usually evenly spaced, so the
+# index is first guessed by arithmetic and only searched for when the guess is wrong.
+function sample_before(t, time)
+    n = length(t)
+    guess = clamp(1 + floor(Int, (time - t[1]) / (t[n] - t[1]) * (n - 1)), 1, n - 1)
+    @inbounds t[guess] <= time < t[guess+1] && return guess
+    return clamp(searchsortedlast(t, time), 1, n - 1)
+end
+
 # Command at time `τ`: linear between samples, held constant outside the log.
 function command_at(t, u, τ)
     τ <= t[1] && return u[1] * one(τ)
     τ >= t[end] && return u[end] * one(τ)
-    i = clamp(searchsortedlast(t, ForwardDiff.value(τ)), 1, length(t) - 1)
+    i = sample_before(t, ForwardDiff.value(τ))
     w = (τ - t[i]) / (t[i+1] - t[i])
     return (1 - w) * u[i] + w * u[i+1]
 end
