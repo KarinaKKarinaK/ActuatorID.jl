@@ -5,4 +5,5 @@ using Test
     include("model.jl")
     include("fit.jl")
     include("io.jl")
+    include("so101.jl")
 end
