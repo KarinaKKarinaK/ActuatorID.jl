@@ -26,7 +26,7 @@ const COULOMB_SMOOTHING = 0.05
 function command_at(t, u, τ)
     τ <= t[1] && return u[1] * one(τ)
     τ >= t[end] && return u[end] * one(τ)
-    i = searchsortedlast(t, ForwardDiff.value(τ))
+    i = clamp(searchsortedlast(t, ForwardDiff.value(τ)), 1, length(t) - 1)
     w = (τ - t[i]) / (t[i+1] - t[i])
     return (1 - w) * u[i] + w * u[i+1]
 end
@@ -52,7 +52,10 @@ function simulate(p::ServoParams, t, u; angle0 = u[1], speed0 = 0.0, tol = 1e-8)
     T = promote_type(typeof(p.k), eltype(u), typeof(angle0), typeof(speed0), Float64)
     x0 = T[angle0, speed0]
     problem = ODEProblem(servo!, x0, (t[1], t[end]), (p.k, p.b, p.c, p.delay, t, u))
-    solution = solve(problem, Tsit5(); saveat = t, abstol = tol, reltol = tol)
+    # the optimizer sometimes tries parameters the solver gives up on; that is handled below
+    solution = with_logger(NullLogger()) do
+        solve(problem, Tsit5(); saveat = t, abstol = tol, reltol = tol)
+    end
     length(solution.u) == length(t) || return nothing
     return [x[1] for x in solution.u]
 end
