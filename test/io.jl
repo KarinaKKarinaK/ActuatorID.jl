@@ -24,6 +24,18 @@
             @test_throws ArgumentError load_log(path)
         end
 
+        @testset "interactive page" begin
+            result = fit(log.t, log.command, log.angle; free = (:k, :b, :delay))
+            page = read(explore(joinpath(folder, "explore.html"), log, result; title = "wrist"), String)
+            # one slider per parameter, starting at the fitted value, and the log itself
+            @test count("<input type=\"range\"", page) == length(ActuatorID.EXPLORE_NAMES)
+            @test occursin("id=\"s_k\"", page) && occursin("data-fit=\"$(result.params.k)\"", page)
+            @test occursin("const t = [0,0.01,", page)
+            @test occursin("function simulate(p)", page)
+            # a torque limit that was not fitted is infinite; the slider gets a large finite value
+            @test occursin("id=\"s_limit\"", page) && !occursin("data-fit=\"Inf\"", page)
+        end
+
         @testset "report and printed summary" begin
             result = fit(log.t, log.command, log.angle; free = (:k, :b, :delay))
             page = read(report(joinpath(folder, "report.html"), log, result; title = "wrist"), String)

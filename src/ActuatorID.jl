@@ -13,7 +13,7 @@ export ServoParams, simulate
 export FitResult, fit
 export test_signal, synthetic_log
 export information, design_signal
-export load_log, save_log, report
+export load_log, save_log, report, explore, explore_live
 export drift
 export FrictionNet, LearnedFit, fit_friction, friction
 export Arm, Link, load_arm, inverse_dynamics, bias_forces, mass_matrix
@@ -27,6 +27,7 @@ include("signals.jl")
 include("fit.jl")
 include("io.jl")
 include("report.jl")
+include("explore.jl")
 include("drift.jl")
 include("design.jl")
 include("learned.jl")
