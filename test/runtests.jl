@@ -12,4 +12,5 @@ using Test
     include("so101.jl")
     include("arm.jl")
     include("arm_fit.jl")
+    include("multi.jl")
 end

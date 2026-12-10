@@ -40,6 +40,13 @@ def test_signal(time: float) -> float:
     return AMPLITUDE / 2 * np.sin(2 * np.pi * (low * s + (high - low) * s**2 / (2 * half)))
 
 
+def slow_signal(time: float) -> float:
+    """A slow back-and-forth at constant speed, where friction decides the tracking error."""
+    speed, reach = 0.15, 0.3  # rad/s, rad
+    phase = (speed * time) % (4 * reach)
+    return phase - reach if phase < 2 * reach else 3 * reach - phase
+
+
 def true_parameters(model: mujoco.MjModel, joint: str) -> dict[str, float]:
     """What the fit should find: MuJoCo's settings divided by the inertia the joint moves."""
     data = mujoco.MjData(model)
@@ -76,7 +83,7 @@ def true_parameters(model: mujoco.MjModel, joint: str) -> dict[str, float]:
     }
 
 
-def record(model: mujoco.MjModel, joint: str) -> list[tuple[float, float, float]]:
+def record(model: mujoco.MjModel, joint: str, signal=test_signal, duration=DURATION) -> list[tuple[float, float, float]]:
     """Move one joint through the test signal while the others hold still."""
     data = mujoco.MjData(model)
     address = model.jnt_qposadr[model.joint(joint).id]
@@ -87,9 +94,9 @@ def record(model: mujoco.MjModel, joint: str) -> list[tuple[float, float, float]
         mujoco.mj_step(model, data)
     steps_per_sample = round(1 / (RATE * model.opt.timestep))
     rows = []
-    for sample in range(int(DURATION * RATE) + 1):
+    for sample in range(int(duration * RATE) + 1):
         time = sample / RATE
-        command = test_signal(time)
+        command = signal(time) - signal(0.0)
         angle = round(data.qpos[address] / ENCODER_STEP) * ENCODER_STEP
         rows.append((time, command, angle))
         data.ctrl[actuator] = command  # held until the next sample, like a bus servo command
@@ -123,6 +130,11 @@ def main() -> None:
                 rows = csv.writer(log)
                 rows.writerow(["t", "command", "angle"])
                 rows.writerows((f"{t:.4f}", f"{u:.6f}", f"{a:.6f}") for t, u, a in record(model, joint))
+            # a second, slow log of the same joint, to be fitted together with the first
+            with open(folder / f"{joint}_slow.csv", "w", newline="") as log:
+                rows = csv.writer(log)
+                rows.writerow(["t", "command", "angle"])
+                rows.writerows((f"{t:.4f}", f"{u:.6f}", f"{a:.6f}") for t, u, a in record(model, joint, slow_signal, 16.0))
     print(f"wrote {len(JOINTS)} logs at {RATE:g} Hz to {folder}")
 
 

@@ -58,6 +58,11 @@ function residuals(p, t, command, angle; tol = 1e-7, hold = false)
     return model .- angle
 end
 
+# Residuals of several logs of the same joint, one after the other.
+function residuals(p, logs::AbstractVector; hold = false)
+    return reduce(vcat, [residuals(p, log.t, log.command, log.angle; hold) for log in logs])
+end
+
 # Mean of the squared residuals, used in tests of the gradient.
 mean_square_error(p, t, command, angle; tol = 1e-7) = sum(abs2, residuals(p, t, command, angle; tol)) / length(angle)
 
@@ -68,46 +73,91 @@ function default_starts()
             for k in (30.0, 150.0, 600.0, 1500.0, 20000.0)]
 end
 
-# Standard errors from a sensitivity matrix (one column per value) and the noise variance.
+# Number of samples over which the residual stays correlated with itself: the first
+# lag at which its autocorrelation has dropped below 0.1, at most a fifth of the log.
+function correlation_length(residual)
+    n = length(residual)
+    centred = residual .- sum(residual) / n
+    spread = sum(abs2, centred)
+    spread == 0 && return 0
+    for lag in 1:max(1, n ÷ 5)
+        sum(@view(centred[1:n-lag]) .* @view(centred[lag+1:n])) / spread < 0.1 && return lag - 1
+    end
+    return n ÷ 5
+end
+
+# Standard errors from a sensitivity matrix (one column per value) and the residual.
 # Each value is scaled to its own size first. A value the output barely responds to
 # gets `Inf` and is left out, so it does not spoil the error bars of the others.
-function errors_from(jacobian, q, variance)
+#
+# The textbook formula assumes every sample errs independently. Residuals of a fit
+# to an encoder signal do not: rounding and whatever the model misses make
+# neighbouring samples err alike, and the textbook error bars come out too narrow.
+# With `robust = true` the correlation is measured from the residual and accounted
+# for (Newey and West 1987).
+function errors_from(jacobian, q, residual; robust = true)
     scale = [value == 0 ? 1.0 : abs(value) for value in q]
     scaled = jacobian .* scale'
     strength = [sqrt(sum(abs2, column)) for column in eachcol(scaled)]
     known = findall(>(1e-4 * maximum(strength)), strength)
     errors = fill(Inf, length(q))
-    information = scaled[:, known]' * scaled[:, known]
-    if all(isfinite, information) && cond(information) < 1e12
-        errors[known] .= sqrt.(abs.(diag(inv(information)))) .* scale[known] .* sqrt(variance)
+    sensitive = scaled[:, known]
+    information = sensitive' * sensitive
+    (all(isfinite, information) && cond(information) < 1e12) || return errors
+    bread = inv(information)
+    n = length(residual)
+    if robust
+        score = sensitive .* residual
+        meat = score' * score
+        lags = correlation_length(residual)
+        for lag in 1:lags
+            cross = @view(score[1:n-lag, :])' * @view(score[lag+1:n, :])
+            meat += (1 - lag / (lags + 1)) .* (cross + cross')
+        end
+        covariance = bread * meat * bread
+    else
+        covariance = bread .* (sum(abs2, residual) / max(1, n - length(q)))
+    end
+    errors[known] .= sqrt.(abs.(diag(covariance))) .* scale[known]
+    # an error bar as large as the value itself means the log does not pin the value down
+    for i in known
+        (isfinite(errors[i]) && (q[i] == 0 || errors[i] < abs(q[i]))) || (errors[i] = Inf)
     end
     return errors
 end
 
 # Standard errors from the sensitivity of the model to each fitted parameter.
-function standard_errors(p, free, t, command, angle; hold = false)
+function standard_errors(p, free, logs::AbstractVector; hold = false, robust = true)
     names = fieldnames(ServoParams)
     index = [findfirst(==(name), names) for name in free]
     q = [getfield(p, name) for name in free]
-    function model(q)
+    function miss(q)
         values = [i in index ? q[findfirst(==(i), index)] : getfield(p, names[i]) for i in eachindex(names)]
-        return simulate(ServoParams(values...), t, command; angle0 = angle[1], tol = 1e-7, hold)
+        return residuals(ServoParams(values...), logs; hold)
     end
-    jacobian = ForwardDiff.jacobian(model, q)
-    variance = sum(abs2, model(q) .- angle) / max(1, length(angle) - length(q))
-    errors = errors_from(jacobian, q, variance)
+    errors = errors_from(ForwardDiff.jacobian(miss, q), q, miss(q); robust)
     all_errors = fill(NaN, length(names))
     all_errors[index] .= errors
     return ServoParams(all_errors...)
 end
 
+function standard_errors(p, free, t, command, angle; hold = false, robust = true)
+    return standard_errors(p, free, [(; t, command, angle)]; hold, robust)
+end
+
 """
     fit(t, command, angle; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
         max_delay = 0.2, starts = default_starts(), iterations = 100, hold = false)
+    fit(logs; ...)
 
 Fit a [`ServoParams`](@ref) model to a log of one joint: times `t` in seconds,
 commanded angle and measured angle in radians. The joint should be at rest when
 the log starts.
+
+Several logs of the same joint can be fitted together: pass a vector of logs, each
+with the fields `t`, `command` and `angle` as [`load_log`](@ref) returns them. Logs
+with different moves pin down more: fast steps for the gains and the torque limit,
+slow moves for friction.
 
 By default the six motor and friction parameters are fitted. Set `gravity = true`
 for a joint that carries a gravity load. Pass `free` to choose the fitted parameters
@@ -119,17 +169,24 @@ Set `hold = true` if every command was kept until the next sample, as a servo ke
 its last target. It is closer to what the motor saw and gives more accurate gains,
 at about three times the computing time.
 """
-function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
+function fit(t, command, angle; kwargs...)
+    return fit([(; t, command, angle)]; kwargs...)
+end
+
+function fit(logs::AbstractVector; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
         max_delay = 0.2, starts = default_starts(), iterations = 100, hold = false)
-    length(t) == length(command) == length(angle) ||
-        throw(ArgumentError("t, command and angle must have the same length"))
-    length(t) >= 10 || throw(ArgumentError("need at least 10 samples"))
-    issorted(t; lt = <=) || throw(ArgumentError("t must be strictly increasing"))
+    isempty(logs) && throw(ArgumentError("need at least one log"))
+    for log in logs
+        length(log.t) == length(log.command) == length(log.angle) ||
+            throw(ArgumentError("t, command and angle must have the same length"))
+        length(log.t) >= 10 || throw(ArgumentError("need at least 10 samples"))
+        issorted(log.t; lt = <=) || throw(ArgumentError("t must be strictly increasing"))
+    end
     free = collect(Symbol, free === nothing ? (gravity ? (MOTOR..., GRAVITY...) : MOTOR) : free)
     all(in(fieldnames(ServoParams)), free) ||
         throw(ArgumentError("free must name fields of ServoParams, got $free"))
 
-    residual(x) = residuals(with_free(fixed, free, x, max_delay), t, command, angle; hold)
+    residual(x) = residuals(with_free(fixed, free, x, max_delay), logs; hold)
     # the searches from the different starting points are independent, so they run
     # side by side when Julia was started with several threads
     searches = map(starts) do start
@@ -144,6 +201,6 @@ function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoPa
     x, cost, converged = results[argmin([cost for (_, cost, _) in results])]
 
     p = with_free(fixed, free, x, max_delay)
-    return FitResult(p, standard_errors(p, free, t, command, angle; hold), free,
-        sqrt(cost / length(angle)), converged)
+    samples = sum(length(log.t) for log in logs)
+    return FitResult(p, standard_errors(p, free, logs; hold), free, sqrt(cost / samples), converged)
 end

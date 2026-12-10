@@ -1,0 +1,55 @@
+@testset "several logs, robust errors and the fast arm integrator" begin
+    p = ServoParams(; k = 180.0, kv = 8.0, b = 6.0, c = 3.0, limit = 60.0, delay = 0.03)
+    fast = synthetic_log(p; rng = StableRNG(1))
+    small = synthetic_log(p; rng = StableRNG(2), amplitude = 0.2)
+
+    @testset "two logs fit like one and sharpen friction" begin
+        one = fit(fast.t, fast.command, fast.angle)
+        both = fit([fast, small])
+        @test both.converged
+        @test isapprox(both.params.k, p.k; rtol = 0.02)
+        @test isapprox(both.params.c, p.c; rtol = 0.05)
+        @test both.stderr.c < one.stderr.c
+        @test_throws ArgumentError fit([])
+    end
+
+    @testset "correlated residuals widen the error bars" begin
+        rng = StableRNG(3)
+        jacobian = randn(rng, 400, 2)
+        white = 0.01 .* randn(rng, 400)
+        # the same noise, repeated over ten samples in a row
+        sticky = repeat(0.01 .* randn(rng, 40); inner = 10)
+        q = [1.0, 2.0]
+        @test ActuatorID.correlation_length(white) <= 1
+        @test ActuatorID.correlation_length(sticky) >= 5
+        plain = ActuatorID.errors_from(jacobian, q, white; robust = false)
+        @test all(isapprox.(ActuatorID.errors_from(jacobian, q, white), plain; rtol = 0.3))
+        smooth = cumsum(randn(rng, 400, 2); dims = 1) ./ 10      # a sensitivity that changes slowly, as real ones do
+        @test all(ActuatorID.errors_from(smooth, q, sticky) .> 1.5 .* ActuatorID.errors_from(smooth, q, sticky; robust = false))
+    end
+
+    @testset "semi-implicit steps agree with the adaptive solver" begin
+        arm, joints = load_arm(joinpath(@__DIR__, "..", "validation", "data", "arm", "arm.toml"))
+        n = length(arm)
+        servos = [JointServo(; kp = 17.8, damping = 0.6, friction = 0.052, limit = 3.35, armature = 0.028) for _ in 1:n]
+        t = collect(0:0.002:1.0)
+        commands = [0.2 * sin(2pi * 0.8 * time + i) for time in t, i in 1:n]
+        exact = simulate_arm(arm, servos, t, commands; tol = 1e-9)
+        coarse = simulate_arm(arm, servos, t, commands; solver = :semi_implicit, step = 0.001)
+        fine = simulate_arm(arm, servos, t, commands; solver = :semi_implicit, step = 0.0001)
+        miss(model) = sqrt(sum(abs2, model .- exact) / length(exact))
+        @test miss(coarse) < 2e-3
+        @test miss(fine) < miss(coarse) / 5          # first order: ten times smaller step, about ten times closer
+        @test_throws ArgumentError simulate_arm(arm, servos, t, commands; solver = :euler)
+
+        # stiff motors: stable where an explicit fixed step of the same size would blow up
+        stiff = [JointServo(; kp = 2000.0, kv = 400.0, damping = 50.0, limit = 80.0, armature = 0.01) for _ in 1:n]
+        model = simulate_arm(arm, stiff, t, commands; solver = :semi_implicit)
+        @test model !== nothing && maximum(abs, model) < 5
+
+        # two logs of the whole arm give the same answer as the truth that made them
+        logs = [(; t, commands, angles = exact), (; t, commands = 0.5 .* commands, angles = simulate_arm(arm, servos, t, 0.5 .* commands; tol = 1e-9))]
+        result = fit_arm(arm, logs; start = servos, free = (:kp, :damping), solver = :semi_implicit, step = 0.0005, iterations = 10)
+        @test all(isapprox(s.kp, 17.8; rtol = 0.05) for s in result.servos)
+    end
+end

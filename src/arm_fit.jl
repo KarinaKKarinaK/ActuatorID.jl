@@ -238,6 +238,8 @@ end
 Fit the motors of all joints together, with the rigid body dynamics of the arm
 coupling them. `commands` and `angles` have one row per sample and one column per
 joint, in radians; `t` is in seconds. The arm should be at rest when the log starts.
+Several logs can be fitted together: pass a vector of logs with the fields `t`,
+`commands` and `angles`, as [`load_log_matrix`](@ref) returns them.
 
 Because the link masses in `arm` are known, gravity gives the torque scale, so the
 results are in physical units and include the rotor inertia of every joint. A joint
@@ -249,12 +251,25 @@ Set `hold = true` if every command was kept until the next sample, as servos do.
 `solver` and `step` are passed to [`simulate_arm`](@ref); `solver = :semi_implicit`
 is several times faster and the one to use for stiff motors.
 """
-function fit_arm(arm::Arm, t, commands, angles; hold = false, solver = :adaptive, step = 0.001,
-        start = first_guess(arm, t, commands, angles; hold),
+function fit_arm(arm::Arm, t, commands, angles; kwargs...)
+    return fit_arm(arm, [(; t, commands, angles)]; kwargs...)
+end
+
+function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptive, step = 0.001,
+        start = first_guess(arm, logs[1].t, logs[1].commands, logs[1].angles; hold),
         free = SERVO_FIELDS, tie_armature = false, max_delay = 0.2, iterations = 50)
     n = length(arm)
-    size(commands) == size(angles) == (length(t), n) ||
-        throw(ArgumentError("commands and angles must have one row per sample and one column per joint"))
+    for log in logs
+        size(log.commands) == size(log.angles) == (length(log.t), n) ||
+            throw(ArgumentError("commands and angles must have one row per sample and one column per joint"))
+    end
+    # all joint angles of all logs, simulated with the given servos; `nothing` if any log fails
+    function simulated(servos, tol)
+        models = [simulate_arm(arm, servos, log.t, log.commands; angles0 = log.angles[1, :], tol, hold, solver, step)
+                  for log in logs]
+        return any(isnothing, models) ? nothing : models
+    end
+    measured = reduce(vcat, [vec(log.angles) for log in logs])
     free = collect(Symbol, free)
     all(in(SERVO_FIELDS), free) || throw(ArgumentError("free must name fields of JointServo, got $free"))
     tied = tie_armature && :armature in free
@@ -282,9 +297,9 @@ function fit_arm(arm::Arm, t, commands, angles; hold = false, solver = :adaptive
 
     function residual(x)
         servos = decoded(x)
-        model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], tol = 1e-6, hold, solver, step)
-        model === nothing && return fill(oftype(servos[1].kp, 1e3), length(angles))
-        return vec(model .- angles)
+        models = simulated(servos, 1e-6)
+        models === nothing && return fill(oftype(servos[1].kp, 1e3), length(measured))
+        return reduce(vcat, [vec(model) for model in models]) .- measured
     end
     x0 = [arm_encode(name, getfield(start[joint], name), max_delay) for joint in 1:n for name in own]
     if tied
@@ -294,16 +309,21 @@ function fit_arm(arm::Arm, t, commands, angles; hold = false, solver = :adaptive
     x, _, converged = levenberg_marquardt(residual, x0; iterations, chunk = min(length(x0), 14))
 
     servos = decoded(x)
-    model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], hold, solver, step)
-    rmse = [sqrt(sum(abs2, model[:, i] .- angles[:, i]) / length(t)) for i in 1:n]
+    models = simulated(servos, 1e-7)
+    samples = sum(length(log.t) for log in logs)
+    rmse = [sqrt(sum(sum(abs2, model[:, i] .- log.angles[:, i]) for (model, log) in zip(models, logs)) / samples)
+            for i in 1:n]
 
     # standard errors from the sensitivity of all joint angles to each fitted value
     q = [getfield(servos[joint], name) for joint in 1:n for name in own]
     tied && push!(q, servos[1].armature)
-    predict(q) = vec(simulate_arm(arm, from_values(q), t, commands; angles0 = angles[1, :], tol = 1e-6, hold, solver, step))
-    jacobian = ForwardDiff.jacobian(predict, q, ForwardDiff.JacobianConfig(predict, q, ForwardDiff.Chunk(min(length(q), 14))))
-    variance = sum(abs2, predict(q) .- vec(angles)) / max(1, length(angles) - length(q))
-    errors = errors_from(jacobian, q, variance)
+    function miss(q)
+        models = simulated(from_values(q), 1e-6)
+        models === nothing && return fill(oftype(q[1], NaN), length(measured))
+        return reduce(vcat, [vec(model) for model in models]) .- measured
+    end
+    jacobian = ForwardDiff.jacobian(miss, q, ForwardDiff.JacobianConfig(miss, q, ForwardDiff.Chunk(min(length(q), 14))))
+    errors = errors_from(jacobian, q, miss(q))
     stderr = map(1:n) do joint
         values = map(SERVO_FIELDS) do name
             i = findfirst(==(name), own)
