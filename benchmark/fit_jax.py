@@ -86,7 +86,7 @@ def main():
     result = minimize(lambda x: float(value(x)), start, jac=lambda x: np.asarray(gradient(x)),
                       method="L-BFGS-B", options={"maxiter": 500})
     seconds = time.perf_counter() - began
-    print(f"fit from one start: {seconds:.1f} s, rmse {np.sqrt(result.fun):.5f} rad, {result.nfev} loss evaluations")
+    print(f"fit from one start: {1000 * seconds:.0f} ms, rmse {np.sqrt(result.fun):.5f} rad, {result.nfev} loss evaluations")
     for name, found in zip(NAMES, np.asarray(decode(jnp.asarray(result.x)))):
         print(f"  {name:6s} {found:.5g}")
 

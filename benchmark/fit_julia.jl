@@ -21,7 +21,7 @@ seconds = fastest(() -> ActuatorID.ForwardDiff.gradient(loss, x); runs = 20)
 
 result = fit(log.t, log.command, log.angle; starts = [guess])
 seconds = @elapsed result = fit(log.t, log.command, log.angle; starts = [guess])
-@printf("fit from one start: %.1f s, rmse %.5f rad\n", seconds, result.rmse)
+@printf("fit from one start: %.0f ms, rmse %.5f rad\n", 1000 * seconds, result.rmse)
 for name in result.free
     @printf("  %-6s %.5g\n", name, getfield(result.params, name))
 end

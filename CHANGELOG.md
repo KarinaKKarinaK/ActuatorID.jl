@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (2026-12-10)
+
+- Whole-arm identification: rigid body dynamics (`Arm`, `mass_matrix`, `bias_forces`), `simulate_arm` and `fit_arm`, with results in physical units and an optional shared rotor inertia.
+- Learned friction: `fit_friction` adds a small neural network of joint speed to the equation of motion.
+- Controller deadband and gear backlash in the joint model.
+- Export: `mujoco_xml`, `urdf_xml`, `save_servos`, `load_servos`.
+- Fits now use Levenberg-Marquardt with exact Jacobians. One joint from one start takes 62 ms instead of 1.6 s; Optim.jl is no longer a dependency.
+- Validation uses the official SO-101 model from TheRobotStudio, in two gain settings, and includes a round trip through MuJoCo.
+- A JAX version of the benchmark and a converter for LeRobot dataset episodes.
+- Error bars no longer turn `Inf` for every value when one of them sits at zero.
+
 ## 0.1.0 (2026-12-10)
 
 First release.

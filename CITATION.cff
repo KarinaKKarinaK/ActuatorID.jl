@@ -1,10 +1,10 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "ActuatorID.jl: fit friction, gain and delay of robot arm motors from logged data"
+title: "ActuatorID.jl: identify the motors of a robot arm from logged motion"
 authors:
   - family-names: "Kalicka-Molin"
     given-names: "Karina Barbara"
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-12-10
 license: MIT
 repository-code: "https://github.com/KarinaKKarinaK/ActuatorID.jl"
