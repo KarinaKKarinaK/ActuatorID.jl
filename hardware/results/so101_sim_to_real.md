@@ -18,3 +18,12 @@ Official model with the calibrated actuator values (hardware/results/so101_calib
 | arm_steps1 | 4.9 | 8.8 | 11.1 | 7.3 | 4.7 | 4.0 | 7.2 |
 | arm_steps2 | 4.7 | 9.2 | 10.6 | 6.9 | 4.5 | 4.1 | 7.1 |
 | arm_big | 6.6 | 12.8 | 13.6 | 9.9 | 7.4 | 6.9 | 9.9 |
+
+Official model with the values mujoco.sysid fits to the same two logs from the same start (hardware/sysid_so101.py)
+
+| Log | shoulder_pan | shoulder_lift | elbow_flex | wrist_flex | wrist_roll | gripper | all joints |
+|---|---|---|---|---|---|---|---|
+| arm_small | 4.9 | 9.4 | 8.2 | 5.2 | 4.5 | 6.0 | 6.6 |
+| arm_steps1 | 5.9 | 17.9 | 14.8 | 8.0 | 5.4 | 7.5 | 11.0 |
+| arm_steps2 | 5.5 | 19.0 | 15.1 | 7.9 | 5.3 | 7.4 | 11.3 |
+| arm_big | 10.6 | 27.3 | 26.3 | 14.5 | 10.4 | 10.9 | 18.2 |

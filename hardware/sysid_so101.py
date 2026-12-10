@@ -1,0 +1,107 @@
+"""The same calibration with MuJoCo's own tool, for a head-to-head on real data.
+
+Fits the actuators of the official SO-101 model with `mujoco.sysid` on the two real
+whole-arm logs that `hardware/calibrate_so101.jl` uses, from the same starting
+values, and writes the result in the same format, so that
+`hardware/replay_mujoco.py --fitted` scores both on the logs kept out of the fit.
+`mujoco.sysid` fits no command delay here; MuJoCo has none.
+
+    python hardware/sysid_so101.py so101_new_calib.xml hardware/results/so101_sysid.toml
+
+Needs `mujoco` 3.10 or newer and `numpy`.
+"""
+
+import sys
+import time
+
+import mujoco
+import numpy as np
+from mujoco import sysid
+
+NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+POSE = [2047, 1400, 2500, 2047, 2047, 2047]
+ZERO = [2048, 2048, 2048, 2048, 2048, 1426]
+P_SETTING = [16, 32, 32, 16, 16, 16]
+FIELDS = ("kp", "kv", "damping", "friction", "limit")
+
+
+def main():
+    offset = (np.array(POSE) - np.array(ZERO)) * 2 * np.pi / 4096
+    spec = mujoco.MjSpec.from_file(sys.argv[1])
+    spec.option.timestep = 0.001
+    spec.option.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
+    for name in NAMES:
+        spec.add_sensor(name=f"{name}_pos", type=mujoco.mjtSensor.mjSENS_JOINTPOS,
+                        objtype=mujoco.mjtObj.mjOBJ_JOINT, objname=name)
+    model = spec.compile()
+
+    # the same start as hardware/calibrate_so101.jl
+    data = mujoco.MjData(model)
+    data.qpos[:] = offset
+    mujoco.mj_forward(model, data)
+    inertia = np.zeros((model.nv, model.nv))
+    for i in range(model.nv):  # one column of the mass matrix at a time
+        mujoco.mj_mulM(model, data, inertia[i], np.eye(model.nv)[i])
+    start = {}
+    for i, name in enumerate(NAMES):
+        kp = 17.8 * P_SETTING[i] / 16
+        limit = 42 * inertia[i, i]
+        damping = limit / 4.6
+        start[name] = dict(kp=kp, kv=max(0.057 * kp - damping, 0.1), damping=damping, friction=0.05, limit=limit)
+
+    def setter(name, field):
+        def apply(s, p):
+            value = float(p.value[0])
+            if field == "damping":
+                s.joint(name).damping = [value, 0.0, 0.0]
+            elif field == "friction":
+                s.joint(name).frictionloss = value
+            elif field == "limit":
+                s.actuator(name).forcerange = [-value, value]
+            else:
+                actuator = s.actuator(name)
+                gain, bias = np.array(actuator.gainprm), np.array(actuator.biasprm)
+                if field == "kp":
+                    gain[0], bias[1] = value, -value
+                else:
+                    bias[2] = -value
+                actuator.gainprm, actuator.biasprm = gain, bias
+        return apply
+
+    def shared_armature(s, p):
+        for name in NAMES:
+            s.joint(name).armature = float(p.value[0])
+
+    params = sysid.ParameterDict()
+    params.add(sysid.Parameter("armature", nominal=0.028, min_value=0.0014, max_value=0.56, modifier=shared_armature))
+    for name in NAMES:
+        for field in FIELDS:
+            guess = start[name][field]
+            params.add(sysid.Parameter(f"{name}_{field}", nominal=guess, min_value=guess / 20, max_value=guess * 20,
+                                       modifier=setter(name, field)))
+
+    states, controls, sensors = [], [], []
+    for move in ("small", "big"):
+        log = np.genfromtxt(f"hardware/logs/so101_arm_{move}.csv", delimiter=",", names=True)
+        commands = np.column_stack([log[f"command_{name}"] for name in NAMES]) + offset
+        angles = np.column_stack([log[f"angle_{name}"] for name in NAMES]) + offset
+        states.append(sysid.create_initial_state(model, angles[0], np.zeros(model.nv), np.zeros(model.na)))
+        controls.append(sysid.TimeSeries(log["t"], commands))
+        sensors.append(sysid.TimeSeries.from_names(log["t"], angles, model))
+    sequences = sysid.ModelSequences("so101", spec, ["small", "big"], states, controls, sensors)
+    residual_fn = sysid.build_residual_fn(models_sequences=[sequences])
+    began = time.perf_counter()
+    fitted, _ = sysid.optimize(initial_params=params, residual_fn=residual_fn, optimizer="mujoco", verbose=False)
+    print(f"mujoco.sysid: {time.perf_counter() - began:.0f} s")
+
+    with open(sys.argv[2], "w") as file:
+        for name in NAMES:
+            file.write(f'[[joint]]\nname = "{name}"\n')
+            for field in FIELDS:
+                file.write(f"{field} = {fitted[f'{name}_{field}'].value[0]:.10g}\n")
+            file.write(f"delay = 0.0\narmature = {fitted['armature'].value[0]:.10g}\n\n")
+            print(name, " ".join(f"{field} {fitted[f'{name}_{field}'].value[0]:.3g}" for field in FIELDS))
+
+
+if __name__ == "__main__":
+    main()

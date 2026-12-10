@@ -160,6 +160,20 @@ real arm on two whole-arm moves kept out of the fit, mrad RMS:
 | gripper | 49 to 50 | 4.0 to 4.1 |
 | all joints | 47 | 7.1 to 7.2 |
 
+**Head-to-head on real data.** `mujoco.sysid` fitted to the same two real logs from the
+same starting values (`hardware/sysid_so101.py`), both scored by the same replay on
+the two moves kept out:
+
+| | ActuatorID.jl | `mujoco.sysid` |
+|---|---|---|
+| Error on the unseen moves, all joints | 7.1 to 7.2 mrad | 11.0 to 11.3 mrad |
+| Worst joint | 11.1 mrad (elbow) | 19.0 mrad (shoulder lift) |
+| Fit time | 26 s | 70 s |
+
+Part of the difference is the command delay, which ActuatorID.jl fits and MuJoCo's
+model does not have. BAM could not be run on these logs: it fits logs from its own
+pendulum test rig.
+
 The calibrated values are in [hardware/results/so101_calibrated.xml](hardware/results/so101_calibrated.xml),
 ready to paste into the model, and as a table with error bars in
 [so101_calibration.md](hardware/results/so101_calibration.md). The official model
