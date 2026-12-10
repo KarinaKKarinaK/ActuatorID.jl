@@ -11,7 +11,7 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558b2.svg)](https://julialang.org)
 
-[Install](#install) · [Usage](#usage) · [Results](#results) · [The model](#the-model) · [Real arms](#real-arms) · [References](docs/REFERENCES.md)
+[Install](#install) · [Usage](#usage) · [Real arm](#results-on-a-real-arm) · [Simulation](#results-in-simulation) · [The model](#the-model) · [Real arms](#real-arms) · [References](docs/REFERENCES.md)
 
 </div>
 
@@ -23,9 +23,11 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 | **34 ms** | to fit one joint: faster than the same fit in JAX (51 ms) and 500 times faster than SciPy (18 s) |
 | **3.6 to 1.0 mrad** | error on a joint with sticky friction, once a small neural network learns what the physics misses |
 
-> **Status.** Every number here comes from simulated data: robot models running in
-> MuJoCo (the official SO-101, the Koch arm and nine more), and synthetic logs. No log from a physical arm has been
-> fitted yet, and the hardware loggers have not been run on hardware.
+> **Status.** Tested on a real SO-101 on 2026-12-10: 51 logs from all six joints are in
+> `hardware/logs`. On small moves the fitted model predicts an unseen log to within
+> about one encoder count; on large fast moves it is 3 to 21 mrad off, and closing
+> that gap is the current work. The other numbers on this page come from robot models
+> running in MuJoCo and are marked as simulated.
 
 <p align="center"><img src="docs/explore.png" width="760" alt="Interactive page: commanded, measured and modelled joint angle over eight seconds, with one slider per parameter and the RMS error"></p>
 
@@ -109,7 +111,52 @@ result = fit_arm(arm, [fast, slow]; tie_armature = true, hold = true, solver = :
 
 No log yet? `julia --project examples/quickstart.jl` makes one with known values and fits it.
 
-## Results
+## Results on a real arm
+
+A real SO-101 follower (Feetech STS3215 servos at 7.4 V), each joint moved in turn with
+the others held, logged at 170 Hz by `hardware/log_feetech.py`. Every model is fitted
+on some logs and scored on logs it never saw (`hardware/fit_so101.jl`, full output in
+[hardware/results/so101.md](hardware/results/so101.md)). One encoder count is 1.53 mrad.
+
+**Small moves** (steps of up to 9 degrees, fitted on one log, scored on a repeat):
+
+| Joint | Prediction error, mrad RMS |
+|---|---|
+| shoulder_pan | 1.76 |
+| wrist_roll | 1.53 |
+| gripper | 1.34 |
+| shoulder_lift | 3.43 |
+| elbow_flex | 4.48 |
+| wrist_flex | 7.93 |
+
+**Large moves** (steps of up to 29 degrees, fitted on three logs, scored on a repeat and
+on two moves of random steps). "No model" is a simulator that assumes the joint is
+where it was told to be:
+
+| Joint | No model | Stiff model with deadband | The same with a motion profile |
+|---|---|---|---|
+| shoulder_pan | 213 | 10.7 | 20.2 |
+| shoulder_lift | 111 | 11.5 | 7.0 |
+| elbow_flex | 162 | 11.6 | 10.7 |
+| wrist_flex | 165 | 7.9 | 5.1 |
+| wrist_roll | 215 | 11.3 | 21.2 |
+| gripper | 167 | 6.8 | 3.3 |
+
+What the real servo taught us:
+
+- **Its controller is stiff.** A joint follows a new target like a first order lag of
+  about 50 ms after a delay of about 17 ms. From a position log, gain and damping
+  cannot be told apart; the fit reports them as not determined and the time constant
+  is what gets measured. Fits of the same move recorded three times agree: 55.5, 51.4
+  and 51.6 ms, each with an error bar of 1.2 to 1.7 ms.
+- **Large moves are not yet predicted to encoder level**, and neither model wins on
+  every joint. The servo's own load reading shows why: after a step its drive takes
+  about 130 ms to build up, where the model switches torque on at once after a delay.
+  A drive that builds up gradually is the next addition to the model.
+- **The servo's own settings** are in [hardware/results/so101_registers.md](hardware/results/so101_registers.md):
+  P 16 or 32, D 32, I 0, no acceleration profile.
+
+## Results in simulation
 
 Ground truth is a robot model running in MuJoCo. A script moves the joints and records
 what a logger on the real arm would see: time, commanded angle, and measured angle
@@ -160,8 +207,29 @@ fitting the same 25 values (`benchmark/mujoco_sysid.py`, MuJoCo 3.10):
 
 The comparison favours `mujoco.sysid`: the log was made by MuJoCo with the same time
 step, so its model can reproduce the data exactly, while ActuatorID.jl uses its own
-dynamics and a smoothed friction model. No comparison with BAM was run: it fits logs
-from its own pendulum test rig, which do not exist for this arm.
+dynamics and a smoothed friction model.
+
+### Head-to-head with BAM
+
+[BAM](https://github.com/Rhoban/bam) fits logs from a pendulum test rig, so the rig was
+built in MuJoCo: one joint with the SO-101's motor values swinging 0.5 kg on a 0.2 m
+arm, logged at 200 Hz with the 4096 count encoder. Both tools fit the same three logs
+(BAM's own trajectories) and then predict two logs neither has seen
+(`benchmark/bam_logs.py`, `benchmark/bam_compare.jl`, BAM commit `a3d02da`).
+
+| | Fit time | Prediction error, `half_sine` | Prediction error, `sin_sin` |
+|---|---|---|---|
+| ActuatorID.jl | 8 s | 0.65 mrad RMS | 0.71 mrad RMS |
+| BAM, model m1, 3000 trials | 69 s | 0.47 mrad RMS | 0.50 mrad RMS |
+| BAM, model m6, 3000 trials | 135 s | 40.6 mrad RMS | 89.0 mrad RMS |
+| BAM, model m6, 20000 trials | 818 s | 0.51 mrad RMS | 0.51 mrad RMS |
+
+BAM's simplest model predicts better, by 0.2 mrad, and sits almost on the 0.44 mrad
+floor that the encoder's rounding sets. ActuatorID.jl is 8 to 100 times faster and
+needs no trial budget to be chosen. Two things favour BAM here: it is told the mass
+and length of the pendulum, while ActuatorID.jl fits gravity from the data, and the
+trajectories and log rate are its own. One favours ActuatorID.jl: the truth is a
+MuJoCo position actuator, close to its own model.
 
 ### Whole arm: Koch
 
@@ -186,18 +254,20 @@ above, the SO-100, Franka Panda and FR3, UR5e, KUKA iiwa 14, xArm7, Lite6, Kinov
 and Unitree Z1, all from MuJoCo Menagerie. Mass matrix and bias forces agree to a
 relative 1e-8 on 40 random states of each.
 
-With the semi-implicit integrator a whole-arm fit of any of them takes 15 to 90
-seconds, where the explicit solver needed many minutes for the stiff industrial arms.
-What the fits recover differs:
+With the semi-implicit integrator a whole-arm fit of any of them takes 30 to 90
+seconds. What the fits recover differs:
 
-- **SO-100:** position gain within 4.0%, velocity gain within 2.4%, torque limit within
-  4.6%, rotor inertia within 4.3%, in 15 s. Friction is not recovered from this log.
-- **Franka Panda and FR3, UR5e, iiwa 14, Gen3, xArm7, Lite6, Z1:** the fitted model replays
-  the log to within 0.4 to 2.0 mrad on all but the xArm7 and the Z1 (up to 18 and 49 mrad), but the individual motor
-  values are not recovered. These motors follow their commands so closely that the test
-  move does not separate gain, damping and inertia; most values are reported as not
-  determined, and the rest are off by a factor of two or more. A test move designed for
-  stiff motors is future work.
+- **SO-100**, with a slow log added: position gain within 3.3%, velocity gain within
+  0.6%, Coulomb friction within 7.1%, torque limit within 5.2%, rotor inertia within 4.9%.
+- **Franka Panda and FR3, UR5e, iiwa 14, Gen3, Lite6:** the time constant with which a
+  joint follows its command, (kv + damping) / kp, comes out within 1.4 to 4.8%, and
+  the fitted model replays the log to within 0.4 to 2.0 mrad. Gain and damping on
+  their own are not recovered, and the fit mostly says so by reporting them as not
+  determined. This is a property of stiff position control, not of these arms: the
+  joint follows its target like a first order lag, and a position log then holds the
+  ratio but not the two values. The real SO-101 servo behaves the same way.
+- **xArm7 and Unitree Z1** are not reproduced well (time constant 14% off on the
+  xArm7; on the Z1 even the true values do not replay its log in this model). Cause not found yet.
 
 The full table is in [validation/results/zoo.md](validation/results/zoo.md).
 
@@ -302,7 +372,9 @@ reported as `Inf`.
 
 | Tool | What it does | Tested on |
 |---|---|---|
-| `hardware/log_feetech.py` | records a test move of one Feetech STS servo (SO-100, SO-101) | not yet run on hardware |
+| `hardware/log_feetech.py` | records a test move of one Feetech STS servo (SO-100, SO-101), with the other joints held; steps, slow or random moves; optionally speed, load, voltage, temperature and current | a real SO-101, all six joints |
+| `hardware/read_registers.py` | reads the servos' controller settings | a real SO-101 |
+| `hardware/campaign.sh` | records the full set of moves on every joint | a real SO-101 |
 | `hardware/log_dynamixel.py` | the same for Dynamixel X-series servos (Koch, WidowX) | not yet run on hardware |
 | `hardware/lerobot_to_csv.py` | converts one episode of a LeRobot dataset | a file in the LeRobot layout |
 
@@ -316,8 +388,10 @@ datasets are usually 30 frames per second, which is slow for motor gains.
 
 ## Limits
 
-- **Industrial arms fit fast but not yet accurately.** See [More arms](#more-arms).
-- **Simulated data only so far.** A real servo also has a voltage-dependent torque
+- **Stiff position control hides the gains.** From a position log of a stiff servo only
+  the time constant, the torque or acceleration limit, the delay and the deadband can be
+  measured, not gain and damping separately. See [More arms](#more-arms).
+- **One real arm so far.** A real servo also has a voltage-dependent torque
   limit and temperature effects that are not in the model.
 - **Backlash, deadband, load-dependent friction and the motion profile are checked on
   synthetic logs only.** MuJoCo has none of them to compare with.
@@ -339,7 +413,7 @@ datasets are usually 30 frames per second, which is slow for motor gains.
   including the STS3215, on a pendulum test rig with a gradient-free optimizer.
 - [`mujoco.sysid`](https://github.com/google-deepmind/mujoco/tree/main/python/mujoco/sysid)
   fits MuJoCo model parameters with Gauss-Newton and finite-difference Jacobians.
-  A head-to-head on the SO-101 is in [Results](#head-to-head-with-mujocosysid).
+  A head-to-head on the SO-101 is in [Results](#head-to-head-with-mujocosysid), and one with BAM follows it.
 
 ActuatorID.jl differs in four ways: exact derivatives through the solver, no simulator
 or test rig needed to fit, error bars that say when a value cannot be measured, and a

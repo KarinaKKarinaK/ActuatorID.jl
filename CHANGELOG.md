@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 (2026-12-10)
+
+- First results on hardware: a real SO-101, all six joints, 51 logs in `hardware/logs`, fitted and scored on unseen logs by `hardware/fit_so101.jl`. Small moves are predicted to about one encoder count; large fast moves to 3 to 21 mrad.
+- `hardware/log_feetech.py` has run on the arm. It can hold the other joints, move slowly to a pose first, return to rest afterwards, command slow and random moves, and record speed, load, voltage, temperature and current.
+- `hardware/read_registers.py` reads the servos' controller settings.
+- Head-to-head with BAM on a simulated pendulum rig (`benchmark/bam_logs.py`, `benchmark/bam_compare.jl`): BAM predicts unseen logs slightly better, ActuatorID.jl fits 8 times faster.
+- The table of other arms reports the time constant of a stiff joint, which stays measurable when gain and damping do not. SO-100 friction is recovered with a slow log.
+- `validation/mujoco_arm.py` takes `--rate` and `--bits` for the log rate and encoder resolution.
+
 ## 0.5.0 (2026-12-10)
 
 - `fit` and `fit_arm` take several logs at once. A log of slow moves next to the fast one brings Coulomb friction within 2% on the SO-101 arm (from up to 7%) and within 5% on the Koch arm (from up to 36%).

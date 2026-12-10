@@ -1,6 +1,6 @@
 name = "ActuatorID"
 uuid = "33354c5e-65f4-4fc9-9edf-8a98c34062fc"
-version = "0.5.0"
+version = "0.6.0"
 authors = ["Karina Barbara Kalicka-Molin"]
 
 [deps]

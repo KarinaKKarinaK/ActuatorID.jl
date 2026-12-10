@@ -196,6 +196,12 @@ def write_log(model, path, command=None, duration=DURATION):
 
 
 def main():
+    global RATE, ENCODER_STEP
+    for option in sys.argv[3:]:  # --rate=1000 and --bits=17 set the log rate and the encoder resolution
+        if option.startswith("--rate="):
+            RATE = float(option[7:])
+        if option.startswith("--bits="):
+            ENCODER_STEP = 2 * np.pi / 2 ** int(option[7:])
     model = mujoco.MjModel.from_xml_path(sys.argv[1])
     model.opt.timestep = TIMESTEP
     numbers = [a for a in sys.argv[3:] if not a.startswith("--")]
