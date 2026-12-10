@@ -19,7 +19,8 @@ option(args, name) = (i = findfirst(==(name), args); i === nothing || i == lengt
 
 function one_joint(path, folder, args)
     log = load_log(path)
-    result = fit(log.t, log.command, log.angle; gravity = "--gravity" in args, hold = !("--no-hold" in args))
+    result = fit(log.t, log.command, log.angle; gravity = "--gravity" in args, hold = !("--no-hold" in args),
+        stiff = "--stiff" in args)   # --stiff for a servo with its own stiff controller
     show(stdout, MIME"text/plain"(), result)
     name = splitext(basename(path))[1]
     println("report:   ", report(joinpath(folder, "report.html"), log, result; title = name))

@@ -41,6 +41,23 @@ def read_positions(port, servos):
     return result
 
 
+def read_states(port, servos):
+    """Position, speed (counts/s), load (fraction of full drive), volts and amps of every servo from one request."""
+    port.reset_input_buffer()
+    port.write(packet(EVERYONE, SYNC_READ, bytes([PRESENT_POSITION, 15, *servos])))
+    frames = port.read(21 * len(servos))
+    result = []
+    for index, servo in enumerate(servos):
+        frame = frames[21 * index : 21 * index + 21]
+        if not (len(frame) == 21 and frame[:3] == bytes([0xFF, 0xFF, servo]) and (~sum(frame[2:20])) & 0xFF == frame[20]):
+            result.append(None)
+            continue
+        data = frame[5:20]
+        signed = lambda low, bit: (-1 if data[low + 1] & (1 << (bit - 8)) else 1) * (int.from_bytes(data[low : low + 2], "little") & ((1 << bit) - 1))
+        result.append((int.from_bytes(data[0:2], "little"), signed(2, 15), signed(4, 10) / 1000, data[6] / 10, signed(13, 15) * 0.0065))
+    return result
+
+
 def write_goals(port, servos, goals):
     data = b"".join(bytes([servo]) + goal.to_bytes(2, "little") for servo, goal in zip(servos, goals))
     port.write(packet(EVERYONE, SYNC_WRITE, bytes([GOAL_POSITION, 2]) + data))
@@ -57,6 +74,7 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=10.0, help="length of the log, s")
     parser.add_argument("--rate", type=float, default=200.0, help="target samples per second")
     parser.add_argument("--signal", default="steps", help="steps (default) or random:SEED")
+    parser.add_argument("--full", action="store_true", help="also record speed, load, voltage and current of every servo")
     args = parser.parse_args()
     if not 0 < args.amplitude <= 0.4:
         sys.exit("amplitude must be between 0 and 0.4 rad")
@@ -123,11 +141,13 @@ def main() -> None:
             commands = [signal(now) if args.move else 0.0 for signal in signals]
             if args.move:
                 write_goals(port, servos, [c + max(-reach, min(reach, round(u / to_rad))) for c, u in zip(centre, commands)])
-            positions = read_positions(port, servos)
+            states = read_states(port, servos) if args.full else None
+            positions = [state and state[0] for state in states] if args.full else read_positions(port, servos)
             if None in positions:
                 missed += 1
             else:
-                rows.append((now, commands, [(p - c) * to_rad for p, c in zip(positions, centre)]))
+                extra = [state[k] * (to_rad if k == 1 else 1) for k in range(1, 5) for state in states] if args.full else []
+                rows.append((now, commands, [(p - c) * to_rad for p, c in zip(positions, centre)] + extra))
             time.sleep(max(0.0, 1 / args.rate - (time.perf_counter() - began - now)))
     finally:
         # back to where every servo was, in reverse order, then power off; a second
@@ -146,8 +166,9 @@ def main() -> None:
         port.close()
 
     with open(args.out, "w") as file:
-        file.write("t," + ",".join(f"command_{n}" for n in names) + "," + ",".join(f"angle_{n}" for n in names) + "\n")
-        file.writelines(f"{t:.5f}," + ",".join(f"{v:.6f}" for v in commands + angles) + "\n" for t, commands, angles in rows)
+        kinds = ["command", "angle"] + (["speed", "load", "voltage", "current"] if args.full else [])
+        file.write("t," + ",".join(f"{kind}_{n}" for kind in kinds for n in names) + "\n")
+        file.writelines(f"{t:.5f}," + ",".join(f"{v:.6g}" if i >= 2 * len(names) else f"{v:.6f}" for i, v in enumerate(commands + angles)) + "\n" for t, commands, angles in rows)
     print(f"wrote {len(rows)} samples to {args.out} ({len(rows) / args.duration:.0f} per second, {missed} missed reads)")
 
 

@@ -5,6 +5,9 @@
 #
 #   sh hardware/campaign.sh
 set -u
+# PORT picks the arm when two are connected; PREFIX names the files (default so101)
+port=${PORT:+--port $PORT}
+prefix=${PREFIX:-so101}
 out=${OUT:-hardware/logs}   # FULL=--full also records speed, load, voltage, temperature and current
 mkdir -p "$out"
 log() {  # joint name, servo, centre, lowest and highest count, amplitude, servos to hold
@@ -12,7 +15,7 @@ log() {  # joint name, servo, centre, lowest and highest count, amplitude, servo
                "slow slow $6 16" "random1 random:1 $6 10" "random2 random:2 $6 10"; do
         set -- "$1" "$2" "$3" "$4" "$5" "$6" "$7" $run
         python hardware/log_feetech.py --id "$2" --centre "$3" --low "$4" --high "$5" --hold "$7" \
-            --signal "$9" --amplitude "${10}" --duration "${11}" --out "$out/so101_$1_$8.csv" ${FULL:-} --move | tail -1
+            --signal "$9" --amplitude "${10}" --duration "${11}" --out "$out/${prefix}_$1_$8.csv" ${FULL:-} $port --move | tail -1
     done
 }
 log shoulder_pan  1 2047  675 3419 0.5 "3:2700,2,4,5,6"
