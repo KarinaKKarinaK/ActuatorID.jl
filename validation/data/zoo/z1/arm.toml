@@ -1,0 +1,103 @@
+gravity = [0, 0, -9.81]
+
+[[joint]]
+name = "joint1"
+parent = 0
+position = [0, 0, 0.0585]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [0, 0, 1]
+mass = 0.673326
+com = [2.47e-06, -0.00025198, 0.0231717]
+inertia = [0.001283279633, -5.999919868e-08, -3.999992101e-07, -5.999919868e-08, 0.0007193100889, 5.000508488e-07, -3.999992101e-07, 5.000508488e-07, 0.000839360278]
+# true motor and friction values, for comparison after a fit
+kp = 1000
+kv = 100
+damping = 1
+friction = 1
+limit = 30
+armature = 0
+
+[[joint]]
+name = "joint2"
+parent = 1
+position = [0, 0, 0.045]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [0, 1, 0]
+mass = 1.19132
+com = [-0.110126, 0.00240029, 0.00158266]
+inertia = [0.001021377355, 0.0006235814159, 5.133921068e-06, 0.0006235814159, 0.02429461478, -2.100136909e-06, 5.133921068e-06, -2.100136909e-06, 0.02466118786]
+# true motor and friction values, for comparison after a fit
+kp = 1500
+kv = 150
+damping = 2
+friction = 1
+limit = 60
+armature = 0
+
+[[joint]]
+name = "joint3"
+parent = 2
+position = [-0.35, 0, 0]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [0, 1, 0]
+mass = 0.839409
+com = [0.106092, -0.00541815, 0.0347638]
+inertia = [0.001080609252, -8.670536702e-05, -0.002081017431, -8.670536702e-05, 0.009542375859, -1.332389304e-05, -0.002081017431, -1.332389304e-05, 0.008866206888]
+# true motor and friction values, for comparison after a fit
+kp = 1000
+kv = 100
+damping = 1
+friction = 1
+limit = 30
+armature = 0
+
+[[joint]]
+name = "joint4"
+parent = 3
+position = [0.218, 0, 0.057]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [0, 1, 0]
+mass = 0.564046
+com = [0.0436668, 0.00364738, -0.00170192]
+inertia = [0.0003157603404, 8.1300013e-05, 4.091077106e-05, 8.1300013e-05, 0.0009299604094, -5.960101616e-06, 4.091077106e-05, -5.960101616e-06, 0.0009791202502]
+# true motor and friction values, for comparison after a fit
+kp = 1000
+kv = 100
+damping = 1
+friction = 1
+limit = 30
+armature = 0
+
+[[joint]]
+name = "joint5"
+parent = 4
+position = [0.07, 0, 0]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [0, 0, 1]
+mass = 0.389385
+com = [0.0312153, 0, 0.00646316]
+inertia = [0.0001760496501, 4.000651382e-07, 5.688953249e-05, 4.000651382e-07, 0.0005589601639, -1.300051293e-07, 5.688953249e-05, -1.300051293e-07, 0.0005386001861]
+# true motor and friction values, for comparison after a fit
+kp = 1000
+kv = 100
+damping = 1
+friction = 1
+limit = 30
+armature = 0
+
+[[joint]]
+name = "joint6"
+parent = 5
+position = [0.0492, 0, 0]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [1, 0, 0]
+mass = 0.288758
+com = [0.0241569, -0.00017355, -0.00143876]
+inertia = [0.0001832803951, 1.220013194e-06, 5.400096604e-07, 1.220013194e-06, 0.0001474999097, 8.002008905e-08, 5.400096604e-07, 8.002008905e-08, 0.0001467996952]
+# true motor and friction values, for comparison after a fit
+kp = 1000
+kv = 100
+damping = 1
+friction = 1
+limit = 30
+armature = 0

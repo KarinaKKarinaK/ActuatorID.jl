@@ -61,6 +61,11 @@ no_extra_friction(speed) = zero(speed)
 # Coulomb friction is smoothed below this speed so the model stays differentiable, rad/s
 const COULOMB_SMOOTHING = 0.05
 
+# With `hold`, a command stays at its value until the last fifth of the sample and
+# then moves to the next one. A real servo holds a command until the next one
+# arrives; the short ramp keeps the model differentiable in the delay.
+const HOLD_RAMP = 0.2
+
 # Index of the last sample at or before `time`. Logs are usually evenly spaced, so the
 # index is first guessed by arithmetic and only searched for when the guess is wrong.
 function sample_before(t, time)
@@ -70,13 +75,20 @@ function sample_before(t, time)
     return clamp(searchsortedlast(t, time), 1, n - 1)
 end
 
-# Command at time `τ`: linear between samples, held constant outside the log.
-function command_at(t, u, τ)
+# Command at time `τ`, constant outside the log. `ramp` is the share of a sample over
+# which the command moves to the next value: 1 gives a straight line between samples.
+function command_at(t, u, τ, ramp = 1.0)
     τ <= t[1] && return u[1] * one(τ)
     τ >= t[end] && return u[end] * one(τ)
     i = sample_before(t, ForwardDiff.value(τ))
     w = (τ - t[i]) / (t[i+1] - t[i])
-    return (1 - w) * u[i] + w * u[i+1]
+    ramp == 1 && return (1 - w) * u[i] + w * u[i+1]
+    # held command: the change from one value to the next is a short ramp centred on
+    # the sample time, so on average it happens exactly when the new command was sent
+    half = ramp / 2
+    w < half && return u[i] - (u[i] - u[max(i - 1, 1)]) * (half - w) / ramp
+    w > 1 - half && return u[i] + (u[i+1] - u[i]) * (w - (1 - half)) / ramp
+    return u[i] * one(w)
 end
 
 # Position error with the deadband removed: zero inside it, shifted outside.
@@ -109,14 +121,14 @@ end
 # The motor pulls toward the target with a torque that cannot exceed its limit;
 # friction and gravity act on top. `extra` is any further friction as a function of
 # speed. The state is a small fixed-size vector, so a solver step allocates nothing.
-function servo(x, (p, t, u, extra), τ)
+function servo(x, (p, t, u, extra, ramp), τ)
     angle, speed = x[1], x[2]
     # which extra states exist follows from the length of the state, which the compiler
     # knows, so each case compiles to straight-line code
     loose = length(x) == 3 || length(x) == 5
     profiled = length(x) >= 4
     measured = loose ? x[3] : angle
-    command = command_at(t, u, τ - p.delay)
+    command = command_at(t, u, τ - p.delay, ramp)
     target = profiled ? x[end-1] : command
     motor = clamp(p.k * dead(target - measured, p.deadband) - p.kv * speed, -p.limit, p.limit)
     coulomb = p.c + p.load_friction * abs(motor)
@@ -146,15 +158,18 @@ function quiet_solve(problem, t, tol)
 end
 
 """
-    simulate(p, t, command; angle0 = command[1], speed0 = 0.0, extra_friction = speed -> 0)
+    simulate(p, t, command; angle0 = command[1], speed0 = 0.0, hold = false,
+             extra_friction = speed -> 0)
 
 Joint angle at the times `t` when the commanded angle is `command` (same length as `t`).
-Angles are in radians and times in seconds. `extra_friction` is any friction beyond
-the viscous and Coulomb terms, as a function of speed in rad/s that returns rad/s^2.
+Angles are in radians and times in seconds. With `hold = true` each command is kept
+until the next sample, as a servo keeps its last target; otherwise the command moves
+in a straight line between samples. `extra_friction` is any friction beyond the
+viscous and Coulomb terms, as a function of speed in rad/s that returns rad/s^2.
 Returns `nothing` if the solver fails.
 """
 function simulate(p::ServoParams, t, command; angle0 = command[1], speed0 = 0.0, tol = 1e-8,
-        extra_friction = no_extra_friction, T = Float64)
+        extra_friction = no_extra_friction, T = Float64, hold = false)
     length(t) == length(command) ||
         throw(ArgumentError("t and command must have the same length"))
     T = promote_type(typeof(p.k), eltype(command), typeof(angle0), typeof(speed0), T)
@@ -165,7 +180,7 @@ function simulate(p::ServoParams, t, command; angle0 = command[1], speed0 = 0.0,
     start = T[angle0, speed0]
     loose && push!(start, angle0)
     profiled && append!(start, (command[1], 0.0))
-    problem = ODEProblem(servo, SVector{length(start),T}(start), (t[1], t[end]), (p, t, command, extra_friction))
+    problem = ODEProblem(servo, SVector{length(start),T}(start), (t[1], t[end]), (p, t, command, extra_friction, hold ? HOLD_RAMP : 1.0))
     solution = quiet_solve(problem, t, tol)
     solution === nothing && return nothing
     read = loose ? 3 : 1

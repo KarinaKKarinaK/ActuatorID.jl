@@ -14,7 +14,8 @@ for line in lines[2:end]
     joint = cells[1]
     truth = Dict(zip(names, parse.(Float64, cells[2:end])))
     log = load_log(joinpath(folder, joint * ".csv"))
-    seconds = @elapsed result = fit(log.t, log.command, log.angle; gravity = true)
+    # the MuJoCo script keeps every command until the next sample, so `hold` matches it
+    seconds = @elapsed result = fit(log.t, log.command, log.angle; gravity = true, hold = true)
     @printf("\n%s: rmse %.5f rad, %s, %.1f s\n", joint, result.rmse,
         result.converged ? "converged" : "not converged", seconds)
     for name in result.free

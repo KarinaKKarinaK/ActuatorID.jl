@@ -1,0 +1,103 @@
+gravity = [0, 0, -9.81]
+
+[[joint]]
+name = "Rotation"
+parent = 0
+position = [0, -0.0452, 0.0165]
+rotation = [1, 0, 0, 0, -4.242642374e-06, -1, 0, 1, -4.242642374e-06]
+axis = [0, 1, 0]
+mass = 0.119226
+com = [-9.07886e-05, 0.0590972, 0.031089]
+inertia = [5.904083638e-05, 4.90791066e-07, -5.904693772e-08, 4.90791066e-07, 3.21498438e-05, -4.580226537e-06, -5.904693772e-08, -4.580226537e-06, 5.860581982e-05]
+# true motor and friction values, for comparison after a fit
+kp = 50
+kv = 5.128150115
+damping = 0
+friction = 0.1
+limit = 3.5
+armature = 0.1
+
+[[joint]]
+name = "Pitch"
+parent = 1
+position = [0, 0.1025, 0.0306]
+rotation = [1, 0, 0, 0, 6.326794897e-06, -1, 0, 1, 6.326794897e-06]
+axis = [1, 0, 0]
+mass = 0.162409
+com = [-1.72052e-05, 0.0701802, 0.00310545]
+inertia = [0.000167152867, 1.039132603e-06, -1.202891786e-08, 1.039132603e-06, 7.019470407e-05, 2.118893733e-06, -1.202891786e-08, 2.118893733e-06, 0.0002132806289]
+# true motor and friction values, for comparison after a fit
+kp = 50
+kv = 5.001760164
+damping = 0
+friction = 0.1
+limit = 3.5
+armature = 0.1
+
+[[joint]]
+name = "Elbow"
+parent = 2
+position = [0, 0.11257, 0.028]
+rotation = [1, 0, 0, 0, 6.326794897e-06, 1, 0, -1, 6.326794897e-06]
+axis = [1, 0, 0]
+mass = 0.147968
+com = [-0.00339604, 0.00137796, 0.0768007]
+inertia = [0.0001053339345, 1.73055919e-07, -1.172028048e-05, 1.73055919e-07, 0.0001387670692, 1.77433264e-06, -1.172028048e-05, 1.77433264e-06, 5.087419631e-05]
+# true motor and friction values, for comparison after a fit
+kp = 50
+kv = 4.666305248
+damping = 0
+friction = 0.1
+limit = 3.5
+armature = 0.1
+
+[[joint]]
+name = "Wrist_Pitch"
+parent = 3
+position = [0, 0.0052, 0.1349]
+rotation = [1, 0, 0, 0, 6.326794897e-06, 1, 0, -1, 6.326794897e-06]
+axis = [1, 0, 0]
+mass = 0.0661321
+com = [-0.00852653, -0.0352279, -2.34622e-05]
+inertia = [1.957178049e-05, -6.627147091e-07, 5.197324504e-09, -6.627147091e-07, 2.380287619e-05, 4.095320868e-08, 5.197324504e-09, 4.095320868e-08, 3.454014332e-05]
+# true motor and friction values, for comparison after a fit
+kp = 50
+kv = 4.497993396
+damping = 0
+friction = 0.1
+limit = 3.5
+armature = 0.1
+
+[[joint]]
+name = "Wrist_Roll"
+parent = 4
+position = [0, -0.0601, 0]
+rotation = [6.326794897e-06, 0, 1, 0, 1, 0, -1, 0, 6.326794897e-06]
+axis = [0, 1, 0]
+mass = 0.0929859
+com = [0.00552377, -0.0280167, 0.000483583]
+inertia = [4.332825569e-05, 7.096542648e-06, 5.998375378e-07, 7.096542648e-06, 3.044519503e-05, -1.587468104e-07, 5.998375378e-07, -1.587468104e-07, 5.024604928e-05]
+# true motor and friction values, for comparison after a fit
+kp = 50
+kv = 4.473104838
+damping = 0
+friction = 0.1
+limit = 3.5
+armature = 0.1
+
+[[joint]]
+name = "Jaw"
+parent = 5
+position = [-0.0202, -0.0244, 0]
+rotation = [-1, -7.34642e-06, 5.396974341e-11, -7.34642e-06, 0.9999999999, -7.34642e-06, 1.434082e-16, -7.34642e-06, -1]
+axis = [0, 0, 1]
+mass = 0.0202444
+com = [-0.00161745, -0.0303473, 0.000449646]
+inertia = [1.109111153e-05, -5.350752955e-07, -9.461163833e-09, -5.350752955e-07, 3.035766235e-06, -1.711468619e-07, -9.461163833e-09, -1.711468619e-07, 8.991612232e-06]
+# true motor and friction values, for comparison after a fit
+kp = 50
+kv = 4.472755053
+damping = 0
+friction = 0.1
+limit = 3.5
+armature = 0.1

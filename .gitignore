@@ -3,3 +3,4 @@ Manifest.toml
 *.jl.cov
 *.jl.mem
 examples/*.html
+validation/data/zoo/*/log.csv

@@ -50,12 +50,12 @@ end
 
 # State is [angles; speeds]. Each motor pulls its joint toward its delayed command;
 # the rigid body dynamics couple the joints through the mass matrix and the bias forces.
-function arm!(dx, x, (arm, servos, t, commands), τ)
+function arm!(dx, x, (arm, servos, t, commands, ramp), τ)
     n = length(arm)
     q, qd = view(x, 1:n), view(x, n+1:2n)
     drive = map(1:n) do i
         s = servos[i]
-        target = command_at(t, view(commands, :, i), τ - s.delay)
+        target = command_at(t, view(commands, :, i), τ - s.delay, ramp)
         motor = clamp(s.kp * (target - q[i]) - s.kv * qd[i], -s.limit, s.limit)
         motor - s.damping * qd[i] - s.friction * tanh(qd[i] / COULOMB_SMOOTHING)
     end
@@ -72,14 +72,14 @@ Angles of all joints at the times `t`, one column per joint, when `commands` hol
 the commanded angle of every joint (one row per sample). Returns `nothing` if the
 solver fails.
 """
-function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], tol = 1e-7)
+function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], tol = 1e-7, hold = false)
     n = length(arm)
     size(commands) == (length(t), n) ||
         throw(ArgumentError("commands must have one row per sample and one column per joint"))
     length(servos) == n || throw(ArgumentError("need one JointServo per joint"))
     T = promote_type(typeof(servos[1].kp), eltype(commands), eltype(angles0), Float64)
     x0 = vcat(T.(angles0), zeros(T, n))
-    problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands))
+    problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands, hold ? HOLD_RAMP : 1.0))
     solution = quiet_solve(problem, t, tol)
     solution === nothing && return nothing
     return permutedims(reduce(hcat, [x[1:n] for x in solution.u]))
@@ -156,11 +156,11 @@ If the rotor inertia is known, for example from a datasheet, pass it as `armatur
 (kg m²). It then sets the scale directly. This is the way to go when gravity is too
 weak to be seen, as on an arm with light links and heavy rotors.
 """
-function first_guess(arm::Arm, t, commands, angles; armature = nothing)
+function first_guess(arm::Arm, t, commands, angles; armature = nothing, hold = false)
     n = length(arm)
     pose = vec(sum(angles; dims = 1)) ./ size(angles, 1)
     links_only = diag(mass_matrix(arm, pose))
-    fits = [fit(t, commands[:, i], angles[:, i]; gravity = true) for i in 1:n]
+    fits = [fit(t, commands[:, i], angles[:, i]; gravity = true, hold) for i in 1:n]
     torques = [gravity_amplitude(arm, i, pose) for i in 1:n]
     loaded = [i for i in 1:n if torques[i] > 0.05 * maximum(torques)]
     if armature !== nothing
@@ -199,8 +199,11 @@ results are in physical units and include the rotor inertia of every joint. A jo
 that gravity does not load, such as a base joint with a vertical axis, has no such
 reference of its own. If all joints use the same motor, set `tie_armature = true`:
 one rotor inertia is then fitted for all of them, which gives those joints their scale.
+
+Set `hold = true` if every command was kept until the next sample, as servos do.
 """
-function fit_arm(arm::Arm, t, commands, angles; start = first_guess(arm, t, commands, angles),
+function fit_arm(arm::Arm, t, commands, angles; hold = false,
+        start = first_guess(arm, t, commands, angles; hold),
         free = SERVO_FIELDS, tie_armature = false, max_delay = 0.2, iterations = 50)
     n = length(arm)
     size(commands) == size(angles) == (length(t), n) ||
@@ -232,7 +235,7 @@ function fit_arm(arm::Arm, t, commands, angles; start = first_guess(arm, t, comm
 
     function residual(x)
         servos = decoded(x)
-        model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], tol = 1e-6)
+        model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], tol = 1e-6, hold)
         model === nothing && return fill(oftype(servos[1].kp, 1e3), length(angles))
         return vec(model .- angles)
     end
@@ -244,13 +247,13 @@ function fit_arm(arm::Arm, t, commands, angles; start = first_guess(arm, t, comm
     x, _, converged = levenberg_marquardt(residual, x0; iterations, chunk = min(length(x0), 14))
 
     servos = decoded(x)
-    model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :])
+    model = simulate_arm(arm, servos, t, commands; angles0 = angles[1, :], hold)
     rmse = [sqrt(sum(abs2, model[:, i] .- angles[:, i]) / length(t)) for i in 1:n]
 
     # standard errors from the sensitivity of all joint angles to each fitted value
     q = [getfield(servos[joint], name) for joint in 1:n for name in own]
     tied && push!(q, servos[1].armature)
-    predict(q) = vec(simulate_arm(arm, from_values(q), t, commands; angles0 = angles[1, :], tol = 1e-6))
+    predict(q) = vec(simulate_arm(arm, from_values(q), t, commands; angles0 = angles[1, :], tol = 1e-6, hold))
     jacobian = ForwardDiff.jacobian(predict, q, ForwardDiff.JacobianConfig(predict, q, ForwardDiff.Chunk(min(length(q), 14))))
     variance = sum(abs2, predict(q) .- vec(angles)) / max(1, length(angles) - length(q))
     errors = errors_from(jacobian, q, variance)

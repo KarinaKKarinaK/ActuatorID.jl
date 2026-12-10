@@ -1,0 +1,120 @@
+gravity = [0, 0, -9.81]
+
+[[joint]]
+name = "fr3_joint1"
+parent = 0
+position = [0, 0, 0.333]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [0, 0, 1]
+mass = 2.92747
+com = [4.128e-07, -0.0181251, -0.0386036]
+inertia = [0.02392729475, 1.331732979e-05, -0.0001140513222, 1.331732979e-05, 0.02248214585, -0.001995029186, -0.0001140513222, -0.001995029186, 0.006350099405]
+# true motor and friction values, for comparison after a fit
+kp = 4500
+kv = 450
+damping = 0.21
+friction = 1.137
+limit = 87
+armature = 0.195
+
+[[joint]]
+name = "fr3_joint2"
+parent = 1
+position = [0, 0, 0]
+rotation = [1, 0, 0, 0, 0, 1, 0, -1, 0]
+axis = [0, 0, 1]
+mass = 2.93554
+com = [0.00318289, -0.0743222, 0.00881461]
+inertia = [0.04193888989, 0.0002026010331, 0.004077780186, 0.0002026010331, 0.02514518927, -0.004225231795, 0.004077780186, -0.004225231795, 0.06170212084]
+# true motor and friction values, for comparison after a fit
+kp = 4500
+kv = 450
+damping = 0.21
+friction = 1.137
+limit = 87
+armature = 0.195
+
+[[joint]]
+name = "fr3_joint3"
+parent = 2
+position = [0, -0.316, 0]
+rotation = [1, 0, 0, 0, 0, -1, 0, 1, 0]
+axis = [0, 0, 1]
+mass = 2.2449
+com = [0.0407016, -0.00482006, -0.0289731]
+inertia = [0.02410144206, 0.002404684265, -0.002856268892, 0.002404684265, 0.01974054758, -0.002104213675, -0.002856268892, -0.002104213675, 0.01904451037]
+# true motor and friction values, for comparison after a fit
+kp = 3500
+kv = 350
+damping = 0.21
+friction = 1.137
+limit = 87
+armature = 0.195
+
+[[joint]]
+name = "fr3_joint4"
+parent = 3
+position = [0.0825, 0, 0]
+rotation = [1, 0, 0, 0, 0, -1, 0, 1, 0]
+axis = [0, 0, 1]
+mass = 2.6156
+com = [-0.0459101, 0.0630493, -0.00851879]
+inertia = [0.03453001858, 0.01322550907, 0.0101514292, 0.01322550907, 0.02888165694, -0.0009763068694, 0.0101514292, -0.0009763068694, 0.04125472448]
+# true motor and friction values, for comparison after a fit
+kp = 3500
+kv = 350
+damping = 0.21
+friction = 1.137
+limit = 87
+armature = 0.195
+
+[[joint]]
+name = "fr3_joint5"
+parent = 4
+position = [-0.0825, 0.384, 0]
+rotation = [1, 0, 0, 0, 0, 1, 0, -1, 0]
+axis = [0, 0, 1]
+mass = 2.32712
+com = [-0.00160396, 0.0292536, -0.0972966]
+inertia = [0.05161031451, -0.005715182416, -0.003567316377, -0.005715182416, 0.04787733489, 0.01067398703, -0.003567316377, 0.01067398703, 0.01642365061]
+# true motor and friction values, for comparison after a fit
+kp = 2000
+kv = 200
+damping = 0.21
+friction = 0.763
+limit = 12
+armature = 0.074
+
+[[joint]]
+name = "fr3_joint6"
+parent = 5
+position = [0, 0, 0]
+rotation = [1, 0, 0, 0, 0, -1, 0, 1, 0]
+axis = [0, 0, 1]
+mass = 1.81704
+com = [0.0597131, -0.0410295, -0.0101693]
+inertia = [0.005412321872, 0.006193448336, 0.001421924523, 0.006193448336, 0.01405834641, -0.00131407223, 0.001421924523, -0.00131407223, 0.01608082172]
+# true motor and friction values, for comparison after a fit
+kp = 2000
+kv = 200
+damping = 0.21
+friction = 0.44
+limit = 12
+armature = 0.074
+
+[[joint]]
+name = "fr3_joint7"
+parent = 6
+position = [0.088, 0, 0]
+rotation = [1, 0, 0, 0, 0, -1, 0, 1, 0]
+axis = [0, 0, 1]
+mass = 0.627143
+com = [0.00452258, 0.00862619, -0.0161633]
+inertia = [0.0002109243945, -2.433302886e-05, 4.564477394e-05, -2.433302886e-05, 0.000177185736, 8.744084832e-05, 4.564477394e-05, 8.744084832e-05, 5.993200153e-05]
+# true motor and friction values, for comparison after a fit
+kp = 2000
+kv = 200
+damping = 0.21
+friction = 0.248
+limit = 12
+armature = 0.074

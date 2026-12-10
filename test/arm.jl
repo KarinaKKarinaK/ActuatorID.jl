@@ -34,3 +34,18 @@ using LinearAlgebra
         @test maximum(abs.(jacobian .- jacobian')) < 1e-10
     end
 end
+
+# nine more arms from MuJoCo Menagerie, from 1 kg hobby arms to 30 kg industrial ones
+@testset "rigid body dynamics on more arms: $name" for name in sort(readdir(joinpath(@__DIR__, "..", "validation", "data", "zoo")))
+    folder = joinpath(@__DIR__, "..", "validation", "data", "zoo", name)
+    arm, _ = load_arm(joinpath(folder, "arm.toml"))
+    n = length(arm)
+    rows = [parse.(Float64, split(line, ',')) for line in readlines(joinpath(folder, "dynamics.csv"))[2:end]]
+    for row in rows
+        q, qd = row[1:n], row[n+1:2n]
+        expected_mass = reshape(row[2n+1:2n+n^2], n, n)'
+        expected_bias = row[2n+n^2+1:end]
+        @test norm(mass_matrix(arm, q) .- expected_mass) < 1e-8 * norm(expected_mass)
+        @test norm(bias_forces(arm, q, qd) .- expected_bias) < 1e-7 * max(norm(expected_bias), 1e-3)
+    end
+end

@@ -131,3 +131,21 @@ end
     @test command[1] == 0.0
     @test maximum(abs, command) <= 0.4
 end
+
+@testset "fitting a log whose commands were held" begin
+    truth = ServoParams(; k = 400.0, kv = 2.0, b = 14.0, c = 1.2, limit = 76.0, delay = 0.004)
+    t, command = test_signal()
+    angle = simulate(truth, t, command; hold = true) .+ 0.0005 .* randn(StableRNG(61), length(t))
+
+    held = fit(t, command, angle; hold = true)
+    @test isapprox(held.rmse, 0.0005; rtol = 0.15)
+    @test isapprox(held.params.k, truth.k; rtol = 0.02)
+    @test isapprox(held.params.limit, truth.limit; rtol = 0.02)
+    @test isapprox(held.params.delay, truth.delay; atol = 0.001)
+
+    # treating the commands as straight lines still fits, but has to explain the
+    # holding as extra delay: about half a sample, here 5 ms
+    straight = fit(t, command, angle)
+    @test straight.params.delay > truth.delay + 0.003
+    @test straight.rmse > held.rmse
+end

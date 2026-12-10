@@ -50,10 +50,10 @@ end
 
 # Model minus measurement at every sample. A failed simulation gets large finite
 # residuals so the optimizer can back off.
-function residuals(p, t, command, angle; tol = 1e-7)
+function residuals(p, t, command, angle; tol = 1e-7, hold = false)
     failed() = fill(oftype(p.k, 1e3), length(angle))
     all(isfinite, (p.k, p.kv, p.b, p.c, p.delay, p.gravity_sin, p.gravity_cos, p.deadband, p.backlash, p.load_friction)) || return failed()
-    model = simulate(p, t, command; angle0 = angle[1], tol)
+    model = simulate(p, t, command; angle0 = angle[1], tol, hold)
     model === nothing && return failed()
     return model .- angle
 end
@@ -85,13 +85,13 @@ function errors_from(jacobian, q, variance)
 end
 
 # Standard errors from the sensitivity of the model to each fitted parameter.
-function standard_errors(p, free, t, command, angle)
+function standard_errors(p, free, t, command, angle; hold = false)
     names = fieldnames(ServoParams)
     index = [findfirst(==(name), names) for name in free]
     q = [getfield(p, name) for name in free]
     function model(q)
         values = [i in index ? q[findfirst(==(i), index)] : getfield(p, names[i]) for i in eachindex(names)]
-        return simulate(ServoParams(values...), t, command; angle0 = angle[1], tol = 1e-7)
+        return simulate(ServoParams(values...), t, command; angle0 = angle[1], tol = 1e-7, hold)
     end
     jacobian = ForwardDiff.jacobian(model, q)
     variance = sum(abs2, model(q) .- angle) / max(1, length(angle) - length(q))
@@ -103,7 +103,7 @@ end
 
 """
     fit(t, command, angle; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
-        max_delay = 0.2, starts = default_starts(), iterations = 100)
+        max_delay = 0.2, starts = default_starts(), iterations = 100, hold = false)
 
 Fit a [`ServoParams`](@ref) model to a log of one joint: times `t` in seconds,
 commanded angle and measured angle in radians. The joint should be at rest when
@@ -114,9 +114,13 @@ for a joint that carries a gravity load. Pass `free` to choose the fitted parame
 yourself, for example to add `:deadband`, `:backlash`, `:load_friction` or the motion
 profile; the others keep their value from `fixed`. The search runs from each of
 `starts` and keeps the best result.
+
+Set `hold = true` if every command was kept until the next sample, as a servo keeps
+its last target. It is closer to what the motor saw and gives more accurate gains,
+at about three times the computing time.
 """
 function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoParams(; k = 1.0),
-        max_delay = 0.2, starts = default_starts(), iterations = 100)
+        max_delay = 0.2, starts = default_starts(), iterations = 100, hold = false)
     length(t) == length(command) == length(angle) ||
         throw(ArgumentError("t, command and angle must have the same length"))
     length(t) >= 10 || throw(ArgumentError("need at least 10 samples"))
@@ -125,7 +129,7 @@ function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoPa
     all(in(fieldnames(ServoParams)), free) ||
         throw(ArgumentError("free must name fields of ServoParams, got $free"))
 
-    residual(x) = residuals(with_free(fixed, free, x, max_delay), t, command, angle)
+    residual(x) = residuals(with_free(fixed, free, x, max_delay), t, command, angle; hold)
     # the searches from the different starting points are independent, so they run
     # side by side when Julia was started with several threads
     searches = map(starts) do start
@@ -140,6 +144,6 @@ function fit(t, command, angle; gravity = false, free = nothing, fixed = ServoPa
     x, cost, converged = results[argmin([cost for (_, cost, _) in results])]
 
     p = with_free(fixed, free, x, max_delay)
-    return FitResult(p, standard_errors(p, free, t, command, angle), free,
+    return FitResult(p, standard_errors(p, free, t, command, angle; hold), free,
         sqrt(cost / length(angle)), converged)
 end

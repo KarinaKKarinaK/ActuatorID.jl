@@ -9,7 +9,8 @@
 # Written to the output folder: report.html and explore.html (one joint), or
 # fitted.toml, mujoco.xml and urdf.xml (whole arm, or one joint with --inertia).
 # --replay puts the fitted values into a MuJoCo model and replays the log
-# (needs Python with mujoco and numpy).
+# (needs Python with mujoco and numpy). Commands are taken as held until the next
+# sample, as servos keep them; pass --no-hold if yours change smoothly between samples.
 
 using ActuatorID
 using Printf
@@ -18,7 +19,7 @@ option(args, name) = (i = findfirst(==(name), args); i === nothing || i == lengt
 
 function one_joint(path, folder, args)
     log = load_log(path)
-    result = fit(log.t, log.command, log.angle; gravity = "--gravity" in args)
+    result = fit(log.t, log.command, log.angle; gravity = "--gravity" in args, hold = !("--no-hold" in args))
     show(stdout, MIME"text/plain"(), result)
     name = splitext(basename(path))[1]
     println("report:   ", report(joinpath(folder, "report.html"), log, result; title = name))
@@ -36,9 +37,10 @@ function whole_arm(path, folder, args)
     log = load_log_matrix(path, names)
     known = option(args, "--armature")
     armature = known === nothing ? nothing : parse(Float64, known)
-    start = first_guess(arm, log.t, log.commands, log.angles; armature)
-    result = armature === nothing ? fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true) :
-             fit_arm(arm, log.t, log.commands, log.angles; start, free = filter(!=(:armature), collect(fieldnames(JointServo))))
+    hold = !("--no-hold" in args)   # servos keep a command until the next one arrives
+    start = first_guess(arm, log.t, log.commands, log.angles; armature, hold)
+    result = armature === nothing ? fit_arm(arm, log.t, log.commands, log.angles; start, tie_armature = true, hold) :
+             fit_arm(arm, log.t, log.commands, log.angles; start, hold, free = filter(!=(:armature), collect(fieldnames(JointServo))))
     for (i, name) in enumerate(names)
         s = result.servos[i]
         @printf("%-16s kp %8.3f  kv %7.3f  damping %6.3f  friction %6.3f  limit %7.3f  armature %.4f  (%.2f mrad left)\n",

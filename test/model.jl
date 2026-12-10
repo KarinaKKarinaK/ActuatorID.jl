@@ -60,3 +60,35 @@
 
     @test_throws ArgumentError simulate(ServoParams(; k = 1.0), [0.0, 1.0], [0.0])
 end
+
+@testset "held commands" begin
+    t = collect(0:0.01:0.05)
+    command = [0.0, 1.0, 1.0, 3.0, 3.0, 3.0]
+    at(time) = ActuatorID.command_at(t, command, time, ActuatorID.HOLD_RAMP)
+
+    @testset "a command stays until the next sample, with a short ramp centred on it" begin
+        @test at(0.005) == 0.0                 # held
+        @test at(0.0095) ≈ 0.25                # the ramp starts a tenth of a sample early
+        @test at(0.010) ≈ 0.5                  # and is half way at the sample itself
+        @test at(0.0105) ≈ 0.75
+        @test at(0.011) ≈ 1.0 && at(0.019) ≈ 1.0
+        @test at(0.030) ≈ 2.0 && at(0.045) ≈ 3.0
+        @test at(-1.0) == 0.0 && at(1.0) == 3.0
+    end
+
+    @testset "the default is a straight line between samples" begin
+        @test ActuatorID.command_at(t, command, 0.005) ≈ 0.5
+        @test ActuatorID.command_at(t, command, 0.025) ≈ 2.0
+    end
+
+    @testset "holding makes the joint react later than a straight line" begin
+        time, steps = test_signal()
+        joint = ServoParams(; k = 400.0, b = 14.0)
+        straight = simulate(joint, time, steps)
+        held = simulate(joint, time, steps; hold = true)
+        @test maximum(abs.(held .- straight)) > 0.005
+        # a constant command is the same either way
+        flat = fill(0.2, length(time))
+        @test simulate(joint, time, flat; hold = true) ≈ simulate(joint, time, flat)
+    end
+end

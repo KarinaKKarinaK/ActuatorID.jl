@@ -1,0 +1,103 @@
+gravity = [0, 0, -9.81]
+
+[[joint]]
+name = "shoulder_pan_joint"
+parent = 0
+position = [0, 0, 0.163]
+rotation = [-1, 0, 0, 0, -1, 0, 0, 0, 1]
+axis = [0, 0, 1]
+mass = 3.7
+com = [0, 0, 0]
+inertia = [0.0102675, 0, 0, 0, 0.0102675, 0, 0, 0, 0.00666]
+# true motor and friction values, for comparison after a fit
+kp = 2000
+kv = 400
+damping = 0
+friction = 0
+limit = 150
+armature = 0.1
+
+[[joint]]
+name = "shoulder_lift_joint"
+parent = 1
+position = [0, 0.138, 0]
+rotation = [0, 0, 1, 0, 1, 0, -1, 0, 0]
+axis = [0, 1, 0]
+mass = 8.393
+com = [0, 0, 0.2125]
+inertia = [0.133886, 0, 0, 0, 0.133886, 0, 0, 0, 0.0151074]
+# true motor and friction values, for comparison after a fit
+kp = 2000
+kv = 400
+damping = 0
+friction = 0
+limit = 150
+armature = 0.1
+
+[[joint]]
+name = "elbow_joint"
+parent = 2
+position = [0, -0.131, 0.425]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [0, 1, 0]
+mass = 2.275
+com = [0, 0, 0.196]
+inertia = [0.0311796, 0, 0, 0, 0.0311796, 0, 0, 0, 0.004095]
+# true motor and friction values, for comparison after a fit
+kp = 2000
+kv = 400
+damping = 0
+friction = 0
+limit = 150
+armature = 0.1
+
+[[joint]]
+name = "wrist_1_joint"
+parent = 3
+position = [0, 0, 0.392]
+rotation = [0, 0, 1, 0, 1, 0, -1, 0, 0]
+axis = [0, 1, 0]
+mass = 1.219
+com = [0, 0.127, 0]
+inertia = [0.0025599, 0, 0, 0, 0.0025599, 0, 0, 0, 0.0021942]
+# true motor and friction values, for comparison after a fit
+kp = 500
+kv = 100
+damping = 0
+friction = 0
+limit = 28
+armature = 0.1
+
+[[joint]]
+name = "wrist_2_joint"
+parent = 4
+position = [0, 0.127, 0]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [0, 0, 1]
+mass = 1.219
+com = [0, 0, 0.1]
+inertia = [0.0025599, 0, 0, 0, 0.0025599, 0, 0, 0, 0.0021942]
+# true motor and friction values, for comparison after a fit
+kp = 500
+kv = 100
+damping = 0
+friction = 0
+limit = 28
+armature = 0.1
+
+[[joint]]
+name = "wrist_3_joint"
+parent = 5
+position = [0, 0, 0.1]
+rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+axis = [0, 1, 0]
+mass = 0.1889
+com = [0, 0.0771683, 0]
+inertia = [9.90863e-05, 0, 0, 0, 0.000132134, 0, 0, 0, 9.90863e-05]
+# true motor and friction values, for comparison after a fit
+kp = 500
+kv = 100
+damping = 0
+friction = 0
+limit = 28
+armature = 0.1
