@@ -1,0 +1,18 @@
+#!/bin/sh
+# Play the commands designed in MuJoCo by hardware/sim_to_real_policy.py on the real
+# SO-101 follower, three times each, in turns so that warm-up and drift hit every set alike.
+#
+#   python hardware/sim_to_real_policy.py design path/to/so101_new_calib.xml
+#   sh hardware/sim_to_real_policy.sh
+#   python hardware/sim_to_real_policy.py score > hardware/results/so101_policy.md
+#
+# Every joint moves at most 0.3 rad from the mid pose. Same pose and names as hardware/campaign_arm.sh.
+set -eu
+pose=3:2500,2:1400,1:2047,4:2047,5:2047,6:2047
+names=shoulder_pan,shoulder_lift,elbow_flex,wrist_flex,wrist_roll,gripper
+for run in 1 2 3; do
+    for set in plain official mujoco_sysid mujoco_sysid_delays actuatorid actuatorid_mixed; do
+        python3 hardware/log_feetech_arm.py --pose $pose --names $names --move --amplitude 0.3 --rate 100 \
+            --duration 12 --signal file:hardware/policy/commands_$set.csv --out hardware/policy/real_${set}_$run.csv
+    done
+done

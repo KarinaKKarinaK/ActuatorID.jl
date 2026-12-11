@@ -1,0 +1,121 @@
+"""Use fitted values in MuJoCo. Plain Python: no Julia, so it is safe in a training loop.
+
+    from actuatorid.sim import calibrated_model, DelayedCommands
+
+    model, delays = calibrated_model("so101_new_calib.xml")       # the SO-101 values shipped here
+    delayed = DelayedCommands(delays, model.opt.timestep)
+    data.ctrl[:] = delayed(action)                                 # once per mj_step
+
+Or write a calibrated copy of the model file, for tools that load an XML:
+
+    python -m actuatorid.sim so101_new_calib.xml so101_calibrated.xml
+"""
+
+import sys
+import tomllib
+from pathlib import Path
+
+import numpy as np
+
+SO101_VALUES = Path(__file__).parent / "so101_calibrated.toml"
+
+
+def load_values(values=SO101_VALUES):
+    """Fitted values per joint name, from a file written by `actuatorid-lerobot` or `save_servos`.
+
+    The default is a real SO-101 follower (Feetech STS3215 at 7.4 V), fitted on two step
+    logs and one minute of teleoperation; see hardware/results in the repository.
+    """
+    with open(values, "rb") as file:
+        return {joint["name"]: joint for joint in tomllib.load(file)["joint"]}
+
+
+def save_values(joints, path):
+    """Write `fit_arm(...)["joints"]` to a file that `load_values` and `calibrated_model` read."""
+    with open(path, "w") as file:
+        for joint in joints:
+            file.write(f'[[joint]]\nname = "{joint["name"]}"\n' + "".join(f"{k} = {v:.10g}\n" for k, v in joint["values"].items()) + "\n")
+
+
+def apply_values(spec, values=SO101_VALUES):
+    """Put fitted values into a `mujoco.MjSpec` whose joints and position actuators have the joint names.
+
+    Sets armature, damping and friction loss of each joint, and gain, velocity gain and
+    force range of its actuator. Returns the delay of every actuator in the spec's order,
+    in seconds, for `DelayedCommands`: MuJoCo has no actuator delay.
+    """
+    table = load_values(values) if isinstance(values, (str, Path)) else values
+    delays = []
+    for actuator in spec.actuators:
+        joint = table.get(actuator.target)
+        if joint is None:
+            delays.append(0.0)
+            continue
+        body_joint = spec.joint(actuator.target)
+        body_joint.armature, body_joint.damping = joint["armature"], [joint["damping"], 0.0, 0.0]
+        body_joint.frictionloss = joint["friction"]
+        gain, bias = np.array(actuator.gainprm), np.array(actuator.biasprm)
+        gain[0], bias[1], bias[2] = joint["kp"], -joint["kp"], -joint["kv"]
+        actuator.gainprm, actuator.biasprm = gain, bias
+        actuator.forcerange, actuator.forcelimited = [-joint["limit"], joint["limit"]], True
+        delays.append(joint["delay"])
+    return delays
+
+
+def calibrated_model(xml, values=SO101_VALUES):
+    """Load a MuJoCo model with fitted values in place. Returns the `MjModel` and the actuator delays."""
+    import mujoco
+
+    spec = mujoco.MjSpec.from_file(str(xml))
+    delays = apply_values(spec, values)
+    return spec.compile(), delays
+
+
+def write_calibrated(xml, out, values=SO101_VALUES):
+    """Write a copy of a MuJoCo model file with fitted values in place, next to the original's meshes.
+
+    Returns the delays, which the file cannot hold. The copy is written in the folder of the
+    original unless `out` names another folder, in which case mesh paths may need adjusting.
+    """
+    import mujoco
+
+    spec = mujoco.MjSpec.from_file(str(xml))
+    delays = apply_values(spec, values)
+    Path(out).write_text(spec.to_xml())
+    return delays
+
+
+class DelayedCommands:
+    """Hold back each actuator's command by its fitted delay.
+
+    MuJoCo has no actuator delay, and a real servo reacts 10 to 35 ms after a command
+    is sent. Without the delay a simulation is several mrad further from the real arm,
+    and a policy trained in it never meets the lag it will have on the robot.
+
+        delayed = DelayedCommands(delays, model.opt.timestep)
+        while running:
+            data.ctrl[:] = delayed(action)       # once per simulation step
+            mujoco.mj_step(model, data)
+
+    Call `reset()` when the simulation is reset. Until a command is old enough, the
+    first command given is used.
+    """
+
+    def __init__(self, delays, timestep):
+        self.steps = [max(0, round(delay / timestep)) for delay in delays]
+        self.history = []
+
+    def reset(self):
+        self.history = []
+
+    def __call__(self, command):
+        self.history.append(np.array(command, dtype=float))
+        del self.history[: -(max(self.steps) + 1)]
+        return np.array([self.history[max(len(self.history) - 1 - steps, 0)][i] for i, steps in enumerate(self.steps)])
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (3, 4):
+        sys.exit("usage: python -m actuatorid.sim model.xml out.xml [values.toml]")
+    found = write_calibrated(sys.argv[1], sys.argv[2], *sys.argv[3:])
+    print(f"wrote {sys.argv[2]}; apply these delays to the commands, in actuator order (s): {[round(d, 4) for d in found]}")

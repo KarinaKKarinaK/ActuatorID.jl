@@ -7,7 +7,28 @@ fit what a robot servo really does from logged motion.
 pip install actuatorid
 ```
 
-The first import installs Julia and the package if they are missing, which takes a few minutes once.
+Using fitted values needs only Python. Fitting runs in Julia, which is installed on the
+first fit if it is missing: about five minutes once, then a few seconds to start.
+
+## Measured SO-101 values in MuJoCo, no Julia
+
+```sh
+pip install "actuatorid[mujoco]"
+```
+
+```python
+from actuatorid.sim import calibrated_model, DelayedCommands
+
+model, delays = calibrated_model("so101_new_calib.xml")   # the official model with values of a real SO-101
+delayed = DelayedCommands(delays, model.opt.timestep)
+data.ctrl[:] = delayed(action)                            # every mj_step
+```
+
+`calibrated_model(xml, "my_arm.toml")` takes your own fitted values instead, and
+`python -m actuatorid.sim so101_new_calib.xml so101_calibrated.xml` writes a calibrated
+copy of the model file for tools that load one.
+
+## Fitting
 
 ```python
 import actuatorid
@@ -32,14 +53,6 @@ print(result["mujoco_xml"])
 
 Reports, the explorers and learned friction are in the Julia package.
 
-## Using the fitted delay
-
-MuJoCo has no actuator delay, so the fitted delay has to be applied to the commands:
-
-```python
-delayed = actuatorid.DelayedCommands([j["values"]["delay"] for j in result["joints"]], model.opt.timestep)
-data.ctrl[:] = delayed(action)   # once per simulation step
-```
 
 ## From a LeRobot dataset
 
@@ -49,5 +62,6 @@ actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out so1
 ```
 
 Fits all episodes in the file but the last, predicts the last, prints the error per
-joint and writes `so101_actuators.xml` for the MuJoCo model. The arm is an SO-100 or
+joint and writes `so101_actuators.xml` for the MuJoCo model. Add `--model
+so101_new_calib.xml` to also get a calibrated copy of the model file. The arm is an SO-100 or
 SO-101 unless `--arm` and `--start` say otherwise.

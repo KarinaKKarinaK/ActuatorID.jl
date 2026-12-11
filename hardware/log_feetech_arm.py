@@ -73,7 +73,7 @@ def main() -> None:
     parser.add_argument("--amplitude", type=float, default=0.2, help="largest move from the pose, rad")
     parser.add_argument("--duration", type=float, default=10.0, help="length of the log, s")
     parser.add_argument("--rate", type=float, default=200.0, help="target samples per second")
-    parser.add_argument("--signal", default="steps", help="steps (default) or random:SEED")
+    parser.add_argument("--signal", default="steps", help="steps (default), random:SEED or file:PATH")
     parser.add_argument("--full", action="store_true", help="also record speed, load, voltage and current of every servo")
     parser.add_argument("--stay", action="store_true", help="end in the pose with the motors on, for an arm that does not hold a pose with the motors off")
     args = parser.parse_args()
@@ -100,8 +100,13 @@ def main() -> None:
         signals = [lambda now, shift=0.37 * i: test_signal((now + shift) % args.duration, args.duration, args.amplitude) for i in range(len(servos))]
     elif args.signal.startswith("random:"):
         signals = [random_signal(args.duration, args.amplitude, int(args.signal[7:]) * 100 + i) for i in range(len(servos))]
+    elif args.signal.startswith("file:"):
+        # commands from a CSV with t and command_<name>, relative to the pose, as hardware/sim_to_real_policy.py writes them
+        import numpy as np
+        table = np.genfromtxt(args.signal[5:], delimiter=",", names=True)
+        signals = [lambda now, c=table[f"command_{n}"]: float(np.interp(now, table["t"], c)) for n in names]
     else:
-        sys.exit("signal must be steps or random:SEED")
+        sys.exit("signal must be steps, random:SEED or file:PATH")
 
     def travel(servo: int, origin: int, target: int) -> None:
         """Move slowly, 0.3 rad/s, and give up if the servo is held back on the way."""

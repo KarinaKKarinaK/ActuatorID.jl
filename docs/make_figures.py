@@ -9,16 +9,16 @@ real arm, which is in no fit, with the official values and with the calibrated o
 Needs mujoco, numpy, matplotlib and pillow.
 """
 import sys
-import tomllib
+from pathlib import Path
 
 import matplotlib.pyplot as plt
-import mujoco
 import numpy as np
 
-NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+sys.path.insert(0, str(Path(__file__).parent.parent / "hardware"))
+from replay_mujoco import NAMES, load_model, replay  # noqa: E402
+
 ZERO = np.array([2048, 2048, 2048, 2048, 2048, 1426])
 POSE = np.array([2047, 1400, 2500, 2047, 2047, 2047])
-TIMESTEP = 0.001
 INK, MUTED, OURS, OTHER, BASE = "#1f2328", "#6e7781", "#0969da", "#bf8700", "#d0d7de"
 
 
@@ -61,51 +61,15 @@ def scoreboard(path):
     fig.savefig(path, dpi=160)
 
 
-def load_model(xml, fitted):
-    model = mujoco.MjModel.from_xml_path(xml)
-    model.opt.timestep = TIMESTEP
-    model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
-    delay = np.zeros(len(NAMES))
-    if fitted:
-        with open(fitted, "rb") as file:
-            for joint in tomllib.load(file)["joint"]:
-                dof = model.jnt_dofadr[model.joint(joint["name"]).id]
-                a = model.actuator(joint["name"]).id
-                model.dof_armature[dof], model.dof_damping[dof] = joint["armature"], joint["damping"]
-                model.dof_frictionloss[dof] = joint["friction"]
-                model.actuator_gainprm[a, 0], model.actuator_biasprm[a, 1] = joint["kp"], -joint["kp"]
-                model.actuator_biasprm[a, 2] = -joint["kv"]
-                model.actuator_forcerange[a] = [-joint["limit"], joint["limit"]]
-                delay[NAMES.index(joint["name"])] = joint["delay"]
-    return model, delay
-
-
-def replay(model, delay, t, commands, angles):
-    """Joint angles at the log's times, as hardware/replay_mujoco.py computes them."""
-    address = [model.jnt_qposadr[model.joint(n).id] for n in NAMES]
-    motor = [model.actuator(n).id for n in NAMES]
-    data = mujoco.MjData(model)
-    data.qpos[address] = angles[0]
-    out, sample = np.zeros_like(angles), 0
-    for step in range(int(t[-1] / TIMESTEP) + 2):
-        while sample < len(t) and t[sample] <= step * TIMESTEP:
-            out[sample] = data.qpos[address]
-            sample += 1
-        latest = np.clip(np.searchsorted(t, step * TIMESTEP - delay, side="right") - 1, 0, len(t) - 1)
-        data.ctrl[motor] = commands[latest, np.arange(len(NAMES))]
-        mujoco.mj_step(model, data)
-    return out
-
-
 def animation(xml, path, log_path="hardware/logs_teleop/so101_teleop2.csv", seconds=8.0, fps=15):
     log = np.genfromtxt(log_path, delimiter=",", names=True)
     offset = (POSE - ZERO) * 2 * np.pi / 4096
     t = log["t"]
     commands = np.column_stack([log[f"command_{n}"] for n in NAMES]) + offset
     angles = np.column_stack([log[f"angle_{n}"] for n in NAMES]) + offset
-    official = replay(*load_model(xml, None), t, commands, angles)
+    official = replay(*load_model(xml), t, commands, angles[0])
     model, delay = load_model(xml, "hardware/results/so101_calibrated_mixed.toml")
-    calibrated = replay(model, delay, t, commands, angles)
+    calibrated = replay(model, delay, t, commands, angles[0])
 
     from matplotlib.animation import FuncAnimation, PillowWriter
     # the joint and 8 s in which the official model is furthest off, to show what it gets wrong

@@ -1,9 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-11)
+
+- Python: `actuatorid.sim` uses fitted values in MuJoCo without Julia: `calibrated_model`,
+  `write_calibrated`, `DelayedCommands`, `save_values`. Julia now starts only on the first
+  fit, so `import actuatorid` is instant. Values of a real SO-101 ship with the package.
+- `actuatorid-lerobot --model so101_new_calib.xml` also writes a calibrated copy of the model.
+- `notebooks/quickstart.ipynb`, for Colab: measured values in MuJoCo, then a fit of a
+  public LeRobot dataset.
+- `hardware/paired_compare.py`: log-by-log comparison with bootstrap intervals.
+- `hardware/sim_to_real_policy.py`: commands designed in MuJoCo with each set of values,
+  for playing on the real arm (`--signal file:` in the arm logger). Not run on the arm yet.
+- `hardware/replay_mujoco.py` exposes `load_model` and `replay` for the other scripts.
 
 - `solver = :stick_slip` for whole-arm fits: fixed steps with static friction and each
-  command held through the step, as MuJoCo takes them. On BAM's pendulum benchmark it
+  command held through the step, as MuJoCo takes them. It
   matches BAM's best on BAM's pendulum benchmark (0.44 and 0.49 mrad against 0.47 and
   0.50) in 4.5 s against 58 s on one core. No better than the default on the real arm.
 - `hardware/sysid_so101.py` can fit payload logs, so `mujoco.sysid` and ActuatorID.jl

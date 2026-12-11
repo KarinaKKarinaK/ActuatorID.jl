@@ -210,3 +210,22 @@ What the real servo taught us:
   because in one pose weight and gain cannot be told apart. Logs in several poses are next.
 - **The servo's own settings** are in [hardware/results/so101_registers.md](../hardware/results/so101_registers.md):
   P 16 or 32, D 32, I 0, no acceleration profile set, although the response shows one.
+
+**Is the difference bigger than the scatter between logs?** Every held-out log scored
+with every set of values and compared log by log, with a 95% bootstrap interval
+([table](../hardware/results/so101_paired.md), `hardware/paired_compare.py`). On the 42
+step logs of the second day ActuatorID.jl is closer than `mujoco.sysid` on every log,
+and closer than `mujoco.sysid` given our delays on 35 of them, by 0.8 mrad (0.5 to 1.1).
+On the five teleoperation runs the values fitted on step logs alone are 0.2 mrad behind
+`mujoco.sysid` given our delays on every run; the mixed fit is ahead on every run, by
+1.0 mrad (0.7 to 1.2) against its best variant. Five runs are few.
+
+**Next: a controller designed in simulation, on the real arm.** Replay error says how
+well the simulated arm copies the real one, not whether something designed in
+simulation works on the arm. `hardware/sim_to_real_policy.py` designs, in MuJoCo, the
+commands that make the arm follow a 12 s path of fast reaching moves, once with each
+set of values (official, `mujoco.sysid` with and without our delays, ActuatorID.jl
+from step logs and mixed), and once sends the path itself. Inside its own model each
+design follows the path to 0.1 to 1.7 mrad. `sh hardware/sim_to_real_policy.sh` plays
+all six on the real arm three times in turns, and `score` reports how closely the
+real arm followed the path. Not run yet: the arm was not connected.

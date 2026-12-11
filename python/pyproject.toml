@@ -4,15 +4,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "actuatorid"
-version = "0.10.0"
-description = "Fit what a robot servo really does from logged motion. Python interface to ActuatorID.jl."
+version = "0.11.0"
+description = "Calibrate robot arm actuators from logged motion for MuJoCo sim-to-real. Measured SO-101 values included."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = ["juliacall>=0.9.20", "numpy"]
+keywords = ["robotics", "system identification", "mujoco", "sim-to-real", "lerobot", "so-101", "so-100", "servo", "actuator"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering",
+    "Intended Audience :: Science/Research",
+]
 
 [project.optional-dependencies]
-lerobot = ["pandas", "pyarrow"]
+lerobot = ["pandas", "pyarrow", "mujoco>=3.2"]
+mujoco = ["mujoco>=3.2"]
 
 [project.scripts]
 actuatorid-lerobot = "actuatorid.lerobot:main"
@@ -21,4 +29,4 @@ actuatorid-lerobot = "actuatorid.lerobot:main"
 Homepage = "https://github.com/KarinaKKarinaK/ActuatorID.jl"
 
 [tool.setuptools.package-data]
-actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml"]
+actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml", "so101_calibrated.toml"]

@@ -2,16 +2,19 @@
 
 # ActuatorID.jl
 
-**Differentiable system identification for robot arm actuators.**
+**Make your simulated robot arm move like the real one.**
 
-Give it a few seconds of logged motion. It returns the gains, torque limit, friction,
-delay, backlash and rotor inertia of every joint, with error bars, ready for MuJoCo or URDF.
+Give it logged motion of your arm, from a LeRobot dataset or a minute of test moves.
+It returns the gains, torque limit, friction, delay and rotor inertia of every joint,
+with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are included.
 
 [![CI](https://github.com/KarinaKKarinaK/ActuatorID.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/KarinaKKarinaK/ActuatorID.jl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558b2.svg)](https://julialang.org)
+[![PyPI](https://img.shields.io/pypi/v/actuatorid.svg)](https://pypi.org/project/actuatorid/)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)
 
-[Install](#install) · [Usage](#usage) · [Results](#results) · [Real arm](docs/RESULTS_REAL.md) · [Simulation](docs/RESULTS_SIM.md) · [The model](#the-model) · [Real arms](#real-arms) · [References](docs/REFERENCES.md)
+[Quick start](#quick-start) · [Install](#install) · [Usage](#usage) · [Results](#results) · [Real arm](docs/RESULTS_REAL.md) · [Simulation](docs/RESULTS_SIM.md) · [The model](#the-model) · [Real arms](#real-arms) · [References](docs/REFERENCES.md)
 
 </div>
 
@@ -26,6 +29,39 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 > **Status.** Tested on a real SO-101 follower and leader on 2026-12-10 and 2026-12-11:
 > 189 logs in the repository, every result on logs the fit never saw. Numbers from
 > robot models running in MuJoCo are marked as simulated.
+
+## Quick start
+
+**Using an SO-100 or SO-101 in MuJoCo?** Use values measured on a real arm. Plain
+Python, no Julia, nothing to record:
+
+```sh
+pip install "actuatorid[mujoco]"
+```
+
+```python
+from actuatorid.sim import calibrated_model, DelayedCommands
+
+model, delays = calibrated_model("so101_new_calib.xml")     # the official model, real-arm actuator values
+delayed = DelayedCommands(delays, model.opt.timestep)       # the servo delay MuJoCo does not have
+data.ctrl[:] = delayed(action)                              # every mj_step
+```
+
+**Have your own arm, or a LeRobot dataset of it?** Fit its values in one command. The
+first fit installs Julia, about five minutes once:
+
+```sh
+pip install "actuatorid[lerobot]"
+actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml
+```
+
+It fits all episodes but the last, prints the error on the last one, and writes
+`my_arm_model.xml`, a calibrated copy of the model, plus the delays to apply.
+[Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes.
+
+**Who it is for:** people training policies or controllers in simulation for low-cost
+arms (SO-100, SO-101, Koch) who need them to work on the real arm; researchers who
+need measured actuator values with error bars; builders who want to check their servos.
 
 ## Results
 
@@ -51,7 +87,13 @@ kept out of every fit:
 - Most of the difference to `mujoco.sysid` is the command delay, which it cannot fit
   and MuJoCo does not have. Handed the delays fitted here, it comes within about 1 mrad
   on the empty arm and 2 mrad with the payload.
-- Where we lose: with both fitted on the empty arm only, `mujoco.sysid` given our delays
+- Log by log ([table](hardware/results/so101_paired.md)): on the 42 step logs of the
+  second day ours is closer than `mujoco.sysid` on every log, and closer than
+  `mujoco.sysid` given our delays on 35 of 42, by 0.8 mrad (95% interval 0.5 to 1.1).
+  About half an encoder count: real, but small.
+- Where we lose: on hand-moved motion, our values from step logs alone are 0.2 mrad
+  behind `mujoco.sysid` given our delays, on all five runs; with one teleoperation run
+  in the fit we are ahead on all five. With both fitted on the empty arm only, `mujoco.sysid` given our delays
   predicts the 250 g logs better, 14.1 against 15.6 mrad.
 - The second row uses fits that saw one teleoperated run; the third uses fits that saw
   two logs with the payload, with the payload placed in the simulation, and is over the
@@ -77,19 +119,23 @@ us. Compared with `mujoco.sysid`, BAM, JAX and SciPy:
 
 A simulator moves like the textbook motor. A real joint has friction, a torque limit,
 a delay and play in its gears, so a controller or policy that works in simulation
-misbehaves on the arm. ActuatorID.jl measures those values from the arm itself:
+misbehaves on the arm. The official SO-101 model, for example, has no delay where the
+real servos react about 10 to 35 ms late, and a gain that makes it overshoot where the real
+joint settles smoothly. ActuatorID.jl measures those values from the arm itself:
 
-- **Sim-to-real.** Export the fitted values to MuJoCo or URDF so the simulated arm moves like yours.
-- **Fault finding.** Compare today's fit with last month's and see which joint changed.
+- **Sim-to-real.** Calibrate the simulator before training, so a policy meets the same lag and limits it will have on the robot.
+- **Fault finding.** Compare today's fit with last month's and see which joint changed (`drift`).
 - **Build checks.** Six servos of one type should give the same numbers.
 - **Controller tuning.** Choose gains on a model that behaves like your hardware.
 
 ## Install
 
-Python, through a thin wrapper that installs Julia on first use ([python/](python)):
+Python ([python/](python)). Using fitted values needs only Python; fitting runs in
+Julia, which the package installs on the first fit (about five minutes once, then a
+few seconds to start):
 
 ```sh
-pip install actuatorid
+pip install actuatorid               # fitting; add [mujoco] or [lerobot] for those parts
 ```
 
 ```python
@@ -100,19 +146,11 @@ predicted = actuatorid.simulate(result, log["t"], log["command"], angle0=log["an
 arm = actuatorid.fit_arm("arm.toml", [arm_log], start)  # whole arm; arm["mujoco_xml"] goes into the model
 ```
 
-From a LeRobot dataset, for an SO-100 or SO-101, in one command:
-
-```sh
-pip install "actuatorid[lerobot]"
-actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out so101_actuators
-```
-
-Julia:
-
-Needs Julia 1.10 or newer.
+Julia, 1.10 or newer:
 
 ```julia
 using Pkg
+Pkg.add("ActuatorID")       # from the General registry; until it is listed there:
 Pkg.add(url = "https://github.com/KarinaKKarinaK/ActuatorID.jl")
 ```
 
@@ -256,19 +294,28 @@ it started, and switch the motor off when they end. Try one first on a single se
 with nothing attached.
 
 For a good fit: start at rest, log at 100 Hz or more, keep clear of the joint limits,
-and make the steps large enough that the motor reaches its torque limit. LeRobot
-datasets are usually 30 frames per second, which is slow for motor gains.
+and make the steps large enough that the motor reaches its torque limit. Fit step logs
+together with a minute of ordinary teleoperation: on the real SO-101 that set of values
+is the best on hand-moved motion and costs 0.3 mrad on step moves, and it is the one
+shipped in the Python package. If the arm will carry something, add a log or two with
+the load; its mass need not be known (`fit_payload` estimates it). LeRobot datasets are
+usually 30 frames per second, which is slow for motor gains.
 
 ## Limits
 
 - **Stiff position control hides the gains.** From a position log of a stiff servo only
   the time constant, the torque or acceleration limit, the delay and the deadband can be
   measured, not gain and damping separately. See [More arms](docs/RESULTS_SIM.md#more-arms).
+- **Not yet shown that a controller or policy trained on these values works better on
+  the real arm.** The test is ready (`hardware/sim_to_real_policy.py`) and needs an
+  afternoon with the arm.
 - **One follower and one leader arm so far.** A real servo also has a voltage-dependent
   torque limit and temperature effects that are not in the model.
 - **One gain and one force range per joint do not cover every load.** Values fitted on
   the empty arm are too stiff under a payload, values fitted with a payload are worse
   on step moves of the empty arm, and neither predicts the servo's own drive signal.
+  A gain that depends on the load might cover both, but MuJoCo's position actuator
+  cannot express one, so it would not survive the export and is not fitted.
 - **The delay has to be applied by the user.** MuJoCo has no actuator delay; in Python
   `actuatorid.DelayedCommands` holds each command back by the fitted delay.
 - **Backlash, deadband, load-dependent friction and the motion profile are checked on

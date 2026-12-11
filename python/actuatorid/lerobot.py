@@ -7,7 +7,8 @@ A LeRobot episode stores what the arm was told (`action`) and where it was
 (`observation.state`). All episodes but the last are fitted, the last one is predicted,
 and the error on it is printed next to that of a simulator without an actuator model.
 Writes `<out>.xml`, the joint and actuator lines to paste into the MuJoCo model, and
-`<out>.toml` with the same values.
+`<out>.toml` with the same values. With `--model so101_new_calib.xml` it also writes a
+calibrated copy of that model file, ready to load.
 
 The arm is an SO-100 or SO-101 unless `--arm` names another description (as
 `validation/mujoco_arm.py` of ActuatorID.jl writes it) and `--start` its starting values.
@@ -65,6 +66,7 @@ def main():
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="calibrated range of the joints, for normalized data")
     parser.add_argument("--arm", default=HERE / "so101.toml", help="description of the links (default: SO-101)")
     parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: fitted on a real SO-101)")
+    parser.add_argument("--model", default=None, help="MuJoCo model file of the arm: also write a calibrated copy of it, in its folder so the meshes are found")
     args = parser.parse_args()
     if args.units == "normalized" and args.range_deg is None:
         parser.error("--units normalized needs --range-deg")
@@ -88,10 +90,17 @@ def main():
         print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {rms(model[:, i] - test['angles'][:, i]):.1f} | "
               f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
     Path(f"{args.out}.xml").write_text(result["mujoco_xml"])
-    with open(f"{args.out}.toml", "w") as file:
-        for joint in result["joints"]:
-            file.write(f'[[joint]]\nname = "{joint["name"]}"\n' + "".join(f"{k} = {v:.10g}\n" for k, v in joint["values"].items()) + "\n")
+    from .sim import save_values
+
+    save_values(result["joints"], f"{args.out}.toml")
     print(f"wrote {args.out}.xml and {args.out}.toml")
+    if args.model:
+        from .sim import write_calibrated
+
+        copy = Path(args.model).with_name(Path(args.out).name + "_model.xml")
+        delays = write_calibrated(args.model, copy, f"{args.out}.toml")
+        print(f"wrote {copy}; MuJoCo has no delay, so hold each command back by (s): {[round(d, 4) for d in delays]}")
+        print("in Python: actuatorid.DelayedCommands(delays, model.opt.timestep)")
 
 
 if __name__ == "__main__":

@@ -2,9 +2,13 @@
 
 from pathlib import Path
 
+import sys
+
 import numpy as np
 
 import actuatorid
+
+assert "juliacall" not in sys.modules, "importing actuatorid must not start Julia"
 
 logs = Path(__file__).parent.parent / "hardware" / "logs"
 log = actuatorid.load_log(logs / "so101_wrist_roll_1.csv")
