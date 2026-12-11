@@ -12,7 +12,7 @@ they go back in the reverse order. Every joint then moves at most `--amplitude`
 radians either side of its pose, each with its own timing. Everything returns slowly
 to where it started and is switched off when the script ends, including on Ctrl-C.
 
-STATUS: run on a real SO-101. Needs `pyserial`.
+STATUS: run on a real SO-101, including the telemetry columns and an interrupt mid-move. Needs `pyserial`.
 """
 
 import argparse
@@ -123,10 +123,10 @@ def main() -> None:
     def stop(*_):
         raise KeyboardInterrupt
 
-    import signal as signals
+    import signal as interrupts
 
-    signals.signal(signals.SIGTERM, stop)
-    signals.signal(signals.SIGHUP, stop)
+    interrupts.signal(interrupts.SIGTERM, stop)
+    interrupts.signal(interrupts.SIGHUP, stop)
     try:
         if args.move:
             for servo, target in order:
@@ -152,8 +152,8 @@ def main() -> None:
     finally:
         # back to where every servo was, in reverse order, then power off; a second
         # interrupt must not cut this short and leave the arm powered in mid air
-        for number in (signals.SIGINT, signals.SIGTERM, signals.SIGHUP):
-            signals.signal(number, signals.SIG_IGN)
+        for number in (interrupts.SIGINT, interrupts.SIGTERM, interrupts.SIGHUP):
+            interrupts.signal(number, interrupts.SIG_IGN)
         for servo, origin, target in reversed(powered):
             try:
                 position = read_position(port, servo)
