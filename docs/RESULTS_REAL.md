@@ -156,6 +156,26 @@ joints, where a simulator without an actuator model is 42 to 138 mrad off (angle
 nominal: the dataset does not give the joint ranges). The gripper closes on objects
 there, which no actuator model predicts (76 against 148).
 
+**Five more arms, from other people's public datasets.** The same command on five
+LeRobot datasets, each from a different Hugging Face user's SO-101, at 20 to 30 frames per
+second ([results](../hardware/results/lerobot_community.md), `hardware/lerobot_community.sh`).
+On an episode kept out, mean over the five arm joints, mrad RMS (angles nominal):
+
+| Dataset | No actuator model | Fitted | Removed |
+|---|---|---|---|
+| RoboColosseum/so101-upright-bottle | 82.7 | 13.0 | 84% |
+| RebelDot/single_so101_cubes | 58.7 | 12.3 | 79% |
+| IlyaGusev/so101_pick_gum | 86.0 | 10.4 | 88% |
+| youliangtan/so101-table-cleanup | 98.3 | 15.8 | 84% |
+| DecisionFacts/Physical_AI_SO101_Pipe_And_Joint_Sorting_Task | 52.9 | 23.9 | 55% |
+
+The fit is better on every arm joint of every dataset. DecisionFacts is the weakest: its
+episodes are about a minute long, so only two were fitted. "No actuator model" means the
+joint is where it was told to be, a weaker baseline than the official MuJoCo model, which
+these datasets cannot be replayed in without their joint ranges. Fitted delays come out at
+0 to 33 ms, the range measured on the arm here. A sixth dataset,
+`dreamscale-labs/so101-pick-place`, is a copy of the one below and is not counted.
+
 **Someone else's arm, from a public LeRobot dataset.** Six teleoperated episodes of
 `lerobot/svla_so101_pickplace`, fitted on four and scored on two
 ([results](../hardware/results/lerobot_dataset.md)). The time constants come out at 42 to

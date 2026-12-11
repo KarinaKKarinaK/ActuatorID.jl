@@ -8,6 +8,8 @@
 - `actuatorid-lerobot --model so101_new_calib.xml` also writes a calibrated copy of the model.
 - `notebooks/quickstart.ipynb`, for Colab: measured values in MuJoCo, then a fit of a
   public LeRobot dataset.
+- Five public LeRobot datasets from five other people's SO-101s (`hardware/lerobot_community.sh`):
+  the fit removes 55 to 88% of the error of no actuator model on an episode kept out.
 - `hardware/paired_compare.py`: log-by-log comparison with bootstrap intervals.
 - `hardware/sim_to_real_policy.py`: commands designed in MuJoCo with each set of values,
   for playing on the real arm (`--signal file:` in the arm logger). Not run on the arm yet.

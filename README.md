@@ -98,7 +98,12 @@ kept out of every fit:
 - The second row uses fits that saw one teleoperated run; the third uses fits that saw
   two logs with the payload, with the payload placed in the simulation, and is over the
   five joints that move.
-- One follower arm and one leader arm so far. The elbow is the weakest joint, about
+- **Other people's arms**, through five public LeRobot datasets from five Hugging Face
+  users ([results](hardware/results/lerobot_community.md)): on an episode kept out, the
+  fit removes 55 to 88% of the error of a simulator without an actuator model, on every
+  arm joint of every dataset. Their angles are nominal (the datasets do not give the
+  joint ranges), and that baseline is weaker than the official MuJoCo model.
+- One follower and one leader arm measured directly. The elbow is the weakest joint, about
   13 mrad on step moves, and one gain and one force range per joint do not cover every
   load. See [Limits](#limits).
 
@@ -309,7 +314,8 @@ usually 30 frames per second, which is slow for motor gains.
 - **Not yet shown that a controller or policy trained on these values works better on
   the real arm.** The test is ready (`hardware/sim_to_real_policy.py`) and needs an
   afternoon with the arm.
-- **One follower and one leader arm so far.** A real servo also has a voltage-dependent
+- **One follower and one leader arm measured directly**, five more through public
+  datasets at 20 to 30 frames per second with nominal angles. A real servo also has a voltage-dependent
   torque limit and temperature effects that are not in the model.
 - **One gain and one force range per joint do not cover every load.** Values fitted on
   the empty arm are too stiff under a payload, values fitted with a payload are worse
