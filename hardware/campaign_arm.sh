@@ -22,7 +22,7 @@ for item in "mid 3:2500,2:1400,1:2047,4:2047,5:2047,6:2047" "high 3:2200,2:1700,
     run "$1" "$2" steps1 --amplitude 0.2
     run "$1" "$2" steps2 --amplitude 0.2
     run "$1" "$2" big --amplitude 0.3
-    for seed in 1 2 3; do
+    for seed in ${SEEDS:-1 2 3}; do
         run "$1" "$2" "random$seed" --amplitude 0.25 --signal "random:$seed" --duration 15
     done
 done
