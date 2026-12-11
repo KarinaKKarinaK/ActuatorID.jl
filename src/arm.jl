@@ -50,6 +50,26 @@ function load_arm(path)
     return Arm(links, SVector{3}(Float64.(data["gravity"]))), joints
 end
 
+"""
+    with_payload(arm, mass; link = length(arm), at = arm.links[link].com)
+
+The arm with a point mass of `mass` kg fixed to one link, at the point `at` in that
+link's frame: an object held in the gripper, a camera, a tool. Logs recorded with and
+without a known payload tell the motor's position gain apart from the values that
+otherwise trade against it.
+"""
+function with_payload(arm::Arm, mass; link = length(arm), at = arm.links[link].com)
+    old = arm.links[link]
+    at = SVector{3,Float64}(at)
+    total = old.mass + mass
+    com = (old.mass * old.com + mass * at) / total
+    shifted(m, d) = m * (dot(d, d) * I - d * d')                 # parallel axis term of a mass at offset d
+    inertia = old.inertia + shifted(old.mass, old.com - com) + shifted(mass, at - com)
+    links = copy(arm.links)
+    links[link] = Link(old.name, old.parent, old.position, old.rotation, old.axis, total, com, SMatrix{3,3,Float64,9}(inertia))
+    return Arm(links, arm.gravity)
+end
+
 # rotation by `angle` about the unit vector `axis`
 function hinge(axis, angle)
     s, c = sincos(angle)

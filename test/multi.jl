@@ -81,3 +81,25 @@ end
     x, _, _ = ActuatorID.levenberg_marquardt(x -> [1e200 * (x[1] - 1), x[2] - 2], [0.0, 0.0])
     @test all(isfinite, x)
 end
+
+@testset "a payload adds weight where it is held" begin
+    arm, _ = load_arm(joinpath(@__DIR__, "..", "validation", "data", "arm", "arm.toml"))
+    loaded = with_payload(arm, 0.25; link = 5, at = [0.0, 0.0, -0.08])
+    @test loaded.links[5].mass ≈ arm.links[5].mass + 0.25
+    @test arm.links[5].mass == 0.087                               # the arm given is left as it was
+    still = zeros(6)
+    empty, held = bias_forces(arm, zeros(6), still), bias_forces(loaded, zeros(6), still)
+    @test abs(held[2]) > abs(empty[2]) && abs(held[3]) > abs(empty[3])   # shoulder and elbow carry more
+    @test held[6] ≈ empty[6]                                       # the joint beyond the payload does not
+    # a mass of zero changes nothing, and the inertia stays symmetric
+    @test bias_forces(with_payload(arm, 0.0; link = 5), [0.3, -0.5, 0.8, 0.2, 0.1, 0.0], still) ≈ bias_forces(arm, [0.3, -0.5, 0.8, 0.2, 0.1, 0.0], still)
+    @test loaded.links[5].inertia ≈ loaded.links[5].inertia'
+    # a log's own arm is used for that log
+    t = collect(0:0.005:0.6)
+    commands = [0.1 * sin(2pi * time + i) for time in t, i in 1:6]
+    servos = [JointServo(; kp = 17.8, damping = 0.6, limit = 3.35, armature = 0.028) for _ in 1:6]
+    angles = simulate_arm(loaded, servos, t, commands; solver = :semi_implicit)
+    right = fit_arm(arm, [(; t, commands, angles, arm = loaded)]; start = servos, free = (:kp,), solver = :semi_implicit, iterations = 5)
+    wrong = fit_arm(arm, [(; t, commands, angles)]; start = servos, free = (:kp,), solver = :semi_implicit, iterations = 5)
+    @test maximum(right.rmse) < 1e-6 < maximum(wrong.rmse)
+end

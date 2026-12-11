@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-11)
+
+- `with_payload(arm, mass; link, at)` and a log's own `arm` in `fit_arm`: logs with and without a known payload fitted together. On the real SO-101 this takes the error with 250 g in the gripper from 15.7 to 9.3 mrad and teleoperated motion from 7.4 to 6.5, and costs 1.5 mrad on step moves of the empty arm (`hardware/calibrate_so101_loads.jl`).
+- Python: `actuatorid.DelayedCommands` applies fitted delays in a simulation that has none.
+- `hardware/drive_check.py`: no fitted values, here or from `mujoco.sysid`, predict the drive signal the servos report. Tying the force range to the measured drive gain was tried and doubles the error on step moves, so it is not in the package.
+- The leader arm fitted as a whole arm: 10.2 mrad on unseen logs against 52.5 without a model (`hardware/fit_leader_arm.jl`).
 
 - Second day on the real SO-101: 21 whole-arm logs in three poses with telemetry (`hardware/logs_arm`). The calibration of the first day, not refitted, is 8.2 mrad from the real arm on them, the official model 50.1 and the values `mujoco.sysid` fitted to the same data 12.9 (`hardware/second_day.sh`).
 - A second set of 21 whole-arm logs with new random moves (`hardware/logs_arm2`) gives the same picture: 8.0 to 8.9 mrad per pose with the calibration of the first day, 13.1 to 13.6 with the `mujoco.sysid` values, 51 to 52 with the official model.

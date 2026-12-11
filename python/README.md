@@ -31,3 +31,12 @@ print(result["mujoco_xml"])
 ```
 
 Reports, the explorers and learned friction are in the Julia package.
+
+## Using the fitted delay
+
+MuJoCo has no actuator delay, so the fitted delay has to be applied to the commands:
+
+```python
+delayed = actuatorid.DelayedCommands([j["values"]["delay"] for j in result["joints"]], model.opt.timestep)
+data.ctrl[:] = delayed(action)   # once per simulation step
+```

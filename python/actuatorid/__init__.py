@@ -122,3 +122,32 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True):
         for name, servo, error in zip(names, result.servos, result.stderr)
     ]
     return {"joints": joints, "rmse": [float(v) for v in result.rmse], "converged": bool(result.converged), "mujoco_xml": str(xml)}
+
+
+class DelayedCommands:
+    """Hold back each actuator's command by its fitted delay.
+
+    MuJoCo has no actuator delay, and a real servo reacts 10 to 35 ms after a command
+    is sent. Without the delay a simulation is several mrad further from the real arm,
+    and a policy trained in it never meets the lag it will have on the robot.
+
+        delayed = actuatorid.DelayedCommands([j["values"]["delay"] for j in result["joints"]], model.opt.timestep)
+        while running:
+            data.ctrl[:] = delayed(action)       # once per simulation step
+            mujoco.mj_step(model, data)
+
+    Call `reset()` when the simulation is reset. Until a command is old enough, the
+    first command given is used.
+    """
+
+    def __init__(self, delays, timestep):
+        self.steps = [max(0, round(delay / timestep)) for delay in delays]
+        self.history = []
+
+    def reset(self):
+        self.history = []
+
+    def __call__(self, command):
+        self.history.append(np.array(command, dtype=float))
+        del self.history[: -(max(self.steps) + 1)]
+        return np.array([self.history[max(len(self.history) - 1 - steps, 0)][i] for i, steps in enumerate(self.steps)])

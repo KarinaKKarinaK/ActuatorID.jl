@@ -254,6 +254,10 @@ Set `hold = true` if every command was kept until the next sample, as servos do.
 `solver` and `step` are passed to [`simulate_arm`](@ref); `solver = :semi_implicit`
 is several times faster and the one to use for stiff motors.
 
+A log may have a field `arm` of its own, used for that log in place of `arm`: the
+same robot holding a known payload ([`with_payload`](@ref)). Fitting logs with and
+without a payload together pins the position gain, which a single load cannot.
+
 `window`, in seconds, cuts every longer log into pieces that start from the measured
 angles and speed. The pieces are simulated in parallel (start Julia with `-t auto`), so
 a minute of teleoperation fits about as fast per second as a short test move, and an
@@ -265,7 +269,9 @@ error early in a log cannot grow over the rest of it.
 function windows(log, window)
     t = log.t
     n = size(log.angles, 2)
-    isfinite(window) && t[end] - t[1] > window || return [(; t, commands = log.commands, angles = log.angles, velocities0 = nothing)]
+    own = hasproperty(log, :arm) ? log.arm : nothing              # a log may bring its own arm, say one with a payload
+    isfinite(window) && t[end] - t[1] > window ||
+        return [(; t, commands = log.commands, angles = log.angles, velocities0 = nothing, arm = own)]
     count = ceil(Int, (t[end] - t[1]) / window)
     edges = [searchsortedfirst(t, t[1] + k * (t[end] - t[1]) / count) for k in 0:count]
     edges[end] = length(t)
@@ -273,7 +279,7 @@ function windows(log, window)
         a, b = edges[k], edges[k+1]
         before, after = max(a - 4, 1), min(a + 4, length(t))
         speed = k == 1 ? nothing : [(log.angles[after, i] - log.angles[before, i]) / (t[after] - t[before]) for i in 1:n]
-        (; t = t[a:b], commands = log.commands[a:b, :], angles = log.angles[a:b, :], velocities0 = speed)
+        (; t = t[a:b], commands = log.commands[a:b, :], angles = log.angles[a:b, :], velocities0 = speed, arm = own)
     end
 end
 
@@ -293,7 +299,7 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
     # all joint angles of all logs, simulated with the given servos, one log per thread;
     # `nothing` if any log fails
     function simulated(servos, tol)
-        models = fetch.([Threads.@spawn simulate_arm(arm, servos, log.t, log.commands; angles0 = log.angles[1, :],
+        models = fetch.([Threads.@spawn simulate_arm(something(log.arm, arm), servos, log.t, log.commands; angles0 = log.angles[1, :],
                              velocities0 = log.velocities0, tol, hold, solver, step) for log in logs])
         return any(isnothing, models) ? nothing : models
     end

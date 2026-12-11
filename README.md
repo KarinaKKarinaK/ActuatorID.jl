@@ -26,7 +26,7 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 | **34 ms** | to fit one joint: faster than the same fit in JAX (51 ms) and 500 times faster than SciPy (18 s) |
 | **3.6 to 1.0 mrad** | error on a joint with sticky friction, once a small neural network learns what the physics misses |
 
-> **Status.** Tested on a real SO-101 on 2026-12-10 and 2026-12-11, all six joints, 141 logs in the
+> **Status.** Tested on a real SO-101 on 2026-12-10 and 2026-12-11, all six joints, 189 logs in the
 > repository. The fitted model predicts moves it never saw to 3 to 6 mrad on five of
 > six joints, where a simulator without an actuator model is off by 110 to 215 mrad.
 > The other numbers on this page come from robot models running in MuJoCo and are
@@ -124,6 +124,13 @@ pin down friction. Both `fit` and `fit_arm` take a vector of logs:
 ```julia
 result = fit([load_log("steps.csv"), load_log("slow.csv")]; hold = true)
 result = fit_arm(arm, [fast, slow]; tie_armature = true, hold = true, solver = :semi_implicit)
+
+# a minute of teleoperation: cut into 10 s windows, fitted in parallel (start Julia with -t auto)
+result = fit_arm(arm, [fast, teleoperation]; tie_armature = true, hold = true, solver = :semi_implicit, window = 10.0)
+
+# logs recorded while holding a known mass pin the position gain
+loaded = with_payload(arm, 0.25; link = 5, at = [0.0, 0.0, -0.08])
+result = fit_arm(arm, [fast, (; held..., arm = loaded)]; tie_armature = true, hold = true, solver = :semi_implicit)
 ```
 
 **More**
@@ -140,7 +147,7 @@ No log yet? `julia --project examples/quickstart.jl` makes one with known values
 
 ## Results on a real arm
 
-A real SO-101 follower (Feetech STS3215 servos at 7.4 V), logged at 170 Hz. 141 logs are
+A real SO-101 follower (Feetech STS3215 servos at 7.4 V), logged at 170 Hz. 189 logs are
 in the repository: every joint moved in turn with the others held (`hardware/logs`), the
 same again with the servo's own speed, load and current (`hardware/logs_telemetry`),
 and the whole arm moving at once (`hardware/logs_arm` and `hardware/logs_arm2` hold the 42 of the second day,
@@ -228,6 +235,41 @@ A minute of ordinary teleoperation in the fit improves natural motion by a sixth
 costs little on step moves. With a 66 to 70 g object in the gripper and no change to
 the simulation, the joints that carry it are 40 to 80% further off (elbow 8 to 11 mrad
 without, 13 to 18 with; `hardware/logs_payload`).
+
+**With something in the gripper.** Fitted on the empty arm, the values are too stiff:
+with about 250 g in the gripper the real joints sag far more than they predict. A
+single load lets the position gain trade against other values; logs with and without a
+known payload do not. `hardware/calibrate_so101_loads.jl` adds two logs with the 250 g
+payload to the fit (`with_payload`) and scores both sets of values on logs in no fit
+([results](hardware/results/so101_loads.md), from the simulator of this package), mrad RMS
+over the five joints that move:
+
+| Test | Fitted on the empty arm | Fitted with payload logs |
+|---|---|---|
+| 250 g in the gripper, 3 logs | 15.7 | 9.3 |
+| 66 to 70 g in the gripper, 2 logs | 8.5 | 7.4 |
+| Empty, teleoperation, 5 runs | 7.4 | 6.5 |
+| Empty, step moves, 40 logs | 8.9 | 10.4 |
+
+The gains of the three loaded joints drop to between a half and three quarters (elbow
+42 to 30 N m/rad). The values are better wherever the load or the motion differs from
+the test moves and worse on step moves of the empty arm: one gain and one force range
+per joint cannot do both, which is the limit of this model form. The payload's weight
+is the owner's estimate and its place in the jaws is assumed.
+
+**The motor's own drive signal.** The servos report how hard they drive. At rest that
+follows the position error at 3.4 to 6.1 per radian on every joint, while the values
+fitted from positions, here or by `mujoco.sysid`, imply 14 to 229 per radian
+([table](hardware/results/so101_drive_check.md), `hardware/drive_check.py`). Forcing
+the measured ratio into the fit doubles the error on step moves, so it is not used. No
+set of values reproduces both the motion and the drive: the fitted gain and force range
+describe how the joint moves, not what its controller computes.
+
+**A second arm.** The leader of the same kit, with faster, lighter-geared servos, fitted
+as a whole arm on three logs and scored on four others ([results](hardware/results/leader_arm.md),
+`hardware/fit_leader_arm.jl`): 10.2 mrad over all joints, against 52.5 without a model
+and 36.5 with the follower's values. Shoulder lift and elbow are at 14 to 17 mrad. Its
+links are taken to be the follower's, which is not exact.
 
 The elbow stays the weakest joint. The servo's own telemetry shows why this model form
 has a floor there: at rest the motor drive follows the position error at 3.4 to 6.2 per
@@ -511,6 +553,9 @@ reported as `Inf`.
 | `hardware/log_feetech_arm.py` | records all joints moving at once | a real SO-101 |
 | `hardware/campaign.sh` | records the full set of moves on every joint | a real SO-101 |
 | `hardware/calibrate_so101.jl`, `hardware/replay_mujoco.py` | fit the official MuJoCo model's actuators to whole-arm logs and replay the logs in MuJoCo | logs of a real SO-101 |
+| `hardware/teleoperate.py` | records a follower copying a leader moved by hand | a real SO-101 leader and follower |
+| `hardware/campaign_arm.sh`, `hardware/campaign_leader.sh` | whole-arm moves in three poses; the single-joint set for a leader arm | a real SO-101 |
+| `hardware/calibrate_so101_loads.jl`, `hardware/drive_check.py`, `hardware/fit_leader_arm.jl` | the fit with payload logs, the check against the servos' drive signal, the leader as a whole arm | logs of a real SO-101 |
 | `hardware/telemetry_summary.py` | top speed, load, current and voltage the servos reported | a real SO-101 |
 | `hardware/log_dynamixel.py` | the same for Dynamixel X-series servos (Koch, WidowX) | not yet run on hardware |
 | `hardware/lerobot_to_csv.py`, `hardware/fit_lerobot.jl` | convert episodes of a LeRobot dataset and fit them | `lerobot/svla_so101_pickplace` from the Hugging Face hub |
@@ -528,8 +573,13 @@ datasets are usually 30 frames per second, which is slow for motor gains.
 - **Stiff position control hides the gains.** From a position log of a stiff servo only
   the time constant, the torque or acceleration limit, the delay and the deadband can be
   measured, not gain and damping separately. See [More arms](#more-arms).
-- **One real arm so far.** A real servo also has a voltage-dependent torque
-  limit and temperature effects that are not in the model.
+- **One follower and one leader arm so far.** A real servo also has a voltage-dependent
+  torque limit and temperature effects that are not in the model.
+- **One gain and one force range per joint do not cover every load.** Values fitted on
+  the empty arm are too stiff under a payload, values fitted with a payload are worse
+  on step moves of the empty arm, and neither predicts the servo's own drive signal.
+- **The delay has to be applied by the user.** MuJoCo has no actuator delay; in Python
+  `actuatorid.DelayedCommands` holds each command back by the fitted delay.
 - **Backlash, deadband, load-dependent friction and the motion profile are checked on
   synthetic logs only.** MuJoCo has none of them to compare with.
 - **Whole-arm fits take link masses as known.** Where gravity is too weak to give the

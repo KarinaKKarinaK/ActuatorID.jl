@@ -35,3 +35,11 @@ worst = 1000 * max(arm["rmse"])
 assert arm["converged"] and worst < 20, worst
 assert "<joint name=" in arm["mujoco_xml"] and 'name="shoulder_pan"' in arm["mujoco_xml"]
 print(f"whole arm: error left {1000 * min(arm['rmse']):.1f} to {worst:.1f} mrad")
+
+# commands held back by 0 and 2 steps
+delayed = actuatorid.DelayedCommands([0.0, 0.004], 0.002)
+seen = [delayed([k, k]) for k in range(5)]
+assert [list(row) for row in seen] == [[0, 0], [1, 0], [2, 0], [3, 1], [4, 2]], seen
+delayed.reset()
+assert list(delayed([7, 7])) == [7, 7]
+print("delayed commands: ok")
