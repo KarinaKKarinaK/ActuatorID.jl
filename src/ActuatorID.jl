@@ -1,7 +1,7 @@
 module ActuatorID
 
 using ForwardDiff
-using LinearAlgebra: Diagonal, I, cond, cross, diag, dot, logdet
+using LinearAlgebra: Diagonal, I, LAPACKException, SingularException, cond, cross, diag, dot, logdet
 using Logging: NullLogger, with_logger
 using OrdinaryDiffEqTsit5
 using Printf

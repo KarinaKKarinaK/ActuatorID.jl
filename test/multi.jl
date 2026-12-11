@@ -67,3 +67,8 @@
         @test all(isapprox(s.kp, 17.8; rtol = 0.05) for s in result.servos)
     end
 end
+
+@testset "the search survives a curvature that overflows" begin
+    x, _, _ = ActuatorID.levenberg_marquardt(x -> [1e200 * (x[1] - 1), x[2] - 2], [0.0, 0.0])
+    @test all(isfinite, x)
+end

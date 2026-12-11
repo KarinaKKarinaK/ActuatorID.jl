@@ -29,7 +29,19 @@ function levenberg_marquardt(residual, x0; iterations = 100, tolerance = 1e-9, m
         slope = jacobian' * r
         improved = false
         while damping < 1e12
-            step = -((curvature + damping * Diagonal(diag(curvature) .+ 1e-12)) \ slope)
+            # values far from any sensible servo can overflow the curvature; more
+            # damping then gives a smaller, usable step, where a solve would throw
+            system = curvature + damping * Diagonal(diag(curvature) .+ 1e-12)
+            step = try
+                all(isfinite, system) ? -(system \ slope) : nothing
+            catch problem
+                problem isa Union{SingularException, LAPACKException, ArgumentError} || rethrow()
+                nothing
+            end
+            if step === nothing || !all(isfinite, step)
+                damping *= 10
+                continue
+            end
             # no value may change by more than `max_step` at once; the values are logs,
             # so this keeps one bad step from sending a parameter to zero or infinity
             step .= clamp.(step, -max_step, max_step)

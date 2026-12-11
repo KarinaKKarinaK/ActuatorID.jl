@@ -89,14 +89,16 @@ def main():
             delays = {joint["name"]: joint["delay"] for joint in tomllib.load(file)["joint"]}
 
     states, controls, sensors = [], [],[]
-    for move in ("small", "big"):
-        log = np.genfromtxt(f"hardware/logs/so101_arm_{move}.csv", delimiter=",", names=True)
+    # an optional fourth argument: the logs to fit, separated by commas (all in the same pose)
+    paths = sys.argv[4].split(",") if len(sys.argv) > 4 else [f"hardware/logs/so101_arm_{move}.csv" for move in ("small", "big")]
+    for path in paths:
+        log = np.genfromtxt(path, delimiter=",", names=True)
         commands = np.column_stack([np.interp(log["t"] - delays[name], log["t"], log[f"command_{name}"]) for name in NAMES]) + offset
         angles = np.column_stack([log[f"angle_{name}"] for name in NAMES]) + offset
         states.append(sysid.create_initial_state(model, angles[0], np.zeros(model.nv), np.zeros(model.na)))
         controls.append(sysid.TimeSeries(log["t"], commands))
         sensors.append(sysid.TimeSeries.from_names(log["t"], angles, model))
-    sequences = sysid.ModelSequences("so101", spec, ["small", "big"], states, controls, sensors)
+    sequences = sysid.ModelSequences("so101", spec, [f"log{i}" for i in range(len(paths))], states, controls, sensors)
     residual_fn = sysid.build_residual_fn(models_sequences=[sequences])
     began = time.perf_counter()
     fitted, _ = sysid.optimize(initial_params=params, residual_fn=residual_fn, optimizer="mujoco", verbose=False)
