@@ -18,10 +18,10 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 | | |
 |---|---|
 | **51 to 8 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration, on 38 logs in three poses recorded a day after the fit |
-| **40 to 6 mrad** | the same on natural motion: a leader arm moved by hand, five runs in no fit |
+| **40 to 6 mrad** | the same on natural motion: a leader arm moved by hand, five runs in no fit (the fit saw a sixth such run) |
 | **One command** | from a LeRobot dataset to the actuator lines of a MuJoCo model: `actuatorid-lerobot file.parquet --out so101` |
 | **Within 1.1%** | in simulation, where the truth is known: gain, damping, torque limit and rotor inertia of all six SO-101 joints, from two short logs |
-| **15 s** | whole-arm fit of one log, against 45 s for `mujoco.sysid` from the same start on the same log (simulated arm) |
+| **13 times faster than BAM** | on BAM's pendulum benchmark, simulated: 4.5 s against 58 s on one core, with the same accuracy, at the 0.44 mrad the encoder's rounding leaves |
 
 > **Status.** Tested on a real SO-101 follower and leader on 2026-12-10 and 2026-12-11:
 > 189 logs in the repository, every result on logs the fit never saw. Numbers from
@@ -29,23 +29,33 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 
 ## Results
 
-<p align="center"><img src="docs/so101_before_after.png" width="760" alt="Six seconds of a real SO-101 wrist joint following a hand-held leader arm: the real angle, the official MuJoCo model, which moves too early and overshoots, and the calibrated model, which follows the real arm"></p>
+<p align="center"><img src="docs/so101_replay.gif" width="760" alt="Animated: eight seconds of a real SO-101 wrist roll following a hand-held leader arm, with the official MuJoCo model, which moves too early and overshoots, and the calibrated model, which stays on the real line"></p>
 
-Six seconds of a real SO-101 following a leader arm moved by hand. This run is in no fit.
+A real SO-101 following a leader arm moved by hand, replayed in MuJoCo: the 8 seconds of this run where the official model is furthest off. This run is in no fit.
+
+<p align="center"><img src="docs/scoreboard.png" width="860" alt="Bar charts. Left: error against the real arm on three tests, official model 50.9, 40.5 and 35.7 mrad, mujoco.sysid 12.9 and 8.0, mujoco.sysid given our delays 9.1, 7.2 and 10.5, ActuatorID.jl 8.3, 6.2 and 8.6. Right: BAM's simulated pendulum rig, BAM 0.50 mrad in 58 s with 3000 trials and 2.60 mrad in 20 s with 1000, ActuatorID.jl 0.49 mrad in 4.5 s"></p>
 
 Error of the simulated arm against the real one in MuJoCo, all joints, mrad RMS, on logs
 kept out of every fit:
 
 | Test on a real SO-101 | Official model | ActuatorID.jl | `mujoco.sysid` | `mujoco.sysid`, given our delays |
 |---|---|---|---|---|
-| Step moves, 38 logs, three poses, a day after the fit | 50.9 | 8.3 | 13.2 | 9.1 |
+| Step moves, 38 logs, three poses, a day after the fit | 50.9 | 8.3 | 12.9 | 9.1 |
 | Leader arm moved by hand, 5 runs | 40.5 | 6.2 | 8.0 | 7.2 |
-| 250 g in the gripper, 3 logs | not run | 8.6 | not run | 13.9 |
+| 250 g in the gripper, 3 logs, both fitted with payload logs | 35.7 | 8.6 | not run | 10.5 |
 
+- Each tool gets the same training logs and the same start, and is scored by the same
+  MuJoCo replay. Each tool's column shows its best variant on that row (fitted on step
+  logs only, or with a teleoperation run added). One set of values for both rows gives
+  8.6 and 6.2 here, 12.9 and 8.0 for `mujoco.sysid`, 11.6 and 10.2 given our delays.
 - Most of the difference to `mujoco.sysid` is the command delay, which it cannot fit
-  and MuJoCo does not have. Handed the delays fitted here, it comes within about 1 mrad.
+  and MuJoCo does not have. Handed the delays fitted here, it comes within about 1 mrad
+  on the empty arm and 2 mrad with the payload.
+- Where we lose: with both fitted on the empty arm only, `mujoco.sysid` given our delays
+  predicts the 250 g logs better, 14.1 against 15.6 mrad.
 - The second row uses fits that saw one teleoperated run; the third uses fits that saw
-  logs with the payload, with the payload placed in the simulation.
+  two logs with the payload, with the payload placed in the simulation, and is over the
+  five joints that move.
 - One follower arm and one leader arm so far. The elbow is the weakest joint, about
   13 mrad on step moves, and one gain and one force range per joint do not cover every
   load. See [Limits](#limits).
@@ -57,7 +67,10 @@ public LeRobot dataset.
 
 In simulation, where the true values are known, the fit recovers gain, damping, torque
 limit and rotor inertia of all six SO-101 joints within 1.1% and Coulomb friction
-within 2%, and is compared with `mujoco.sysid`, BAM, JAX and SciPy:
+within 2%. On BAM's pendulum rig both tools predict unseen moves to within 0.06 mrad
+of the encoder's rounding; ActuatorID.jl takes 4.5 s on one core, BAM 58 s. That rig is
+simulated in MuJoCo, whose way of stepping `solver = :stick_slip` copies, so it favours
+us. Compared with `mujoco.sysid`, BAM, JAX and SciPy:
 [docs/RESULTS_SIM.md](docs/RESULTS_SIM.md).
 
 ## Why
@@ -176,6 +189,7 @@ result = fit_arm(arm, [fast, (; held..., arm = loaded)]; tie_armature = true, ho
 | `design_signal` | finds the test move that tells the most about a joint |
 | `drift` | lists what changed between two fits of the same joint |
 | `explore_live` | the slider view as a native window, running the full model (`using GLMakie` first) |
+| `solver = :stick_slip` | whole-arm steps as MuJoCo takes them: held commands, static friction that stops a joint dead. On the real SO-101 it does no better than the default |
 | `mujoco_xml`, `urdf_xml`, `save_servos` | export |
 
 No log yet? `julia --project examples/quickstart.jl` makes one with known values and fits it.
@@ -282,7 +296,8 @@ datasets are usually 30 frames per second, which is slow for motor gains.
 
 ActuatorID.jl differs in four ways: exact derivatives through the solver, no simulator
 or test rig needed to fit, error bars that say when a value cannot be measured, and a
-learned friction term. It does not yet have any validation on hardware. The papers
+learned friction term. It is validated on a real SO-101 follower and leader, with
+189 logs in the repository. The papers
 behind each method are listed in [docs/REFERENCES.md](docs/REFERENCES.md).
 
 ## Development
@@ -293,7 +308,7 @@ cd ActuatorID.jl
 julia --project -e 'using Pkg; Pkg.test()'
 ```
 
-1357 tests in under two minutes, with fixed random seeds, run on Linux and
+1382 tests in under two minutes, with fixed random seeds, run on Linux and
 macOS with the long-term-support and the current Julia release on every push.
 
 | Path | What is in it |
@@ -302,7 +317,8 @@ macOS with the long-term-support and the current Julia release on every push.
 | `ext/` | the native explorer, loaded with Makie |
 | `test/` | unit tests, parameter recovery, checks against MuJoCo |
 | `validation/` | MuJoCo scripts, their logs with true values, and the results quoted above |
-| `benchmark/` | the same fit in Julia, JAX and SciPy |
+| `benchmark/` | the same fit in Julia, JAX and SciPy; the BAM and `mujoco.sysid` comparisons |
+| `docs/make_figures.py` | the README chart and animation |
 | `hardware/` | serial loggers and the LeRobot converter |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Logs from real arms are especially welcome.

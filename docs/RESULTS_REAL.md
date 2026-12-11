@@ -109,7 +109,9 @@ over the five joints that move:
 In MuJoCo, with the payload placed in the jaws (`hardware/replay_mujoco.py --payload`),
 the same logs give 8.6 mrad at 250 g and 7.4 at 66 to 70 g, against 15.5 and 8.4 for
 the values fitted on the empty arm and 13.9 and 8.8 for those of `mujoco.sysid` given
-our delays. The payload does not have to be weighed: `fit_payload` tries a range of
+our delays and fitted on the empty arm. Fitted on the same payload logs, `mujoco.sysid`
+given our delays comes to 10.5 at 250 g; fitted on the empty arm only, it is better
+than ActuatorID.jl ([table](../hardware/results/so101_loads.md#like-for-like-with-mujocosysid-in-mujoco)). The payload does not have to be weighed: `fit_payload` tries a range of
 masses and found 302 g for the object its owner put at about 250 g, with an error
 curve that is flat from 280 to 400 g.
 

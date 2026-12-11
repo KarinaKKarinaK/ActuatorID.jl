@@ -99,3 +99,30 @@ end
         end
     end
 end
+
+@testset "stick-slip solver" begin
+    # one link swinging 0.5 kg at 0.2 m, as on BAM's pendulum test rig
+    rig = Arm([Link("servo", 0, zero(ActuatorID.SVector{3}), ActuatorID.SMatrix{3,3}(1.0I), ActuatorID.SVector(0.0, 1, 0), 0.5,
+                    ActuatorID.SVector(0.0, 0, -0.2), ActuatorID.SMatrix{3,3}(1e-8I))], ActuatorID.SVector(0.0, 0, -9.81))
+    truth = [JointServo(; kp = 17.8, damping = 0.6, friction = 0.052, limit = 3.35, delay = 0.01, armature = 0.028)]
+    t = collect(0:0.005:6)
+    commands = reshape(0.6 .* sign.(sin.(1.3 .* t)) .+ 0.2 .* sin.(4 .* t), :, 1)
+    angles = simulate_arm(rig, truth, t, commands; angles0 = [0.0], hold = true, solver = :stick_slip)
+
+    @testset "static friction holds a joint the motor barely pushes" begin
+        weak = [JointServo(; kp = 1.0, friction = 0.5, armature = 0.028)]
+        flat = simulate_arm(rig, weak, t, fill(0.1, length(t), 1); angles0 = [0.0], hold = true, solver = :stick_slip)
+        @test all(==(0.0), flat)
+    end
+
+    @testset "fitting its own log recovers the values" begin
+        start = [JointServo(; kp = 12.0, damping = 0.4, friction = 0.03, limit = 2.5, delay = 0.02, armature = 0.02)]
+        result = fit_arm(rig, t, commands, angles; start, hold = true, solver = :stick_slip,
+                         free = (:kp, :damping, :friction, :limit, :delay, :armature))
+        s = result.servos[1]
+        for name in (:kp, :damping, :friction, :limit, :armature)
+            @test getfield(s, name) ≈ getfield(truth[1], name) rtol = 0.01
+        end
+        @test s.delay ≈ 0.01 atol = 5e-4
+    end
+end

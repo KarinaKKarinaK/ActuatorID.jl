@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `solver = :stick_slip` for whole-arm fits: fixed steps with static friction and each
+  command held through the step, as MuJoCo takes them. On BAM's pendulum benchmark it
+  matches BAM's best on BAM's pendulum benchmark (0.44 and 0.49 mrad against 0.47 and
+  0.50) in 4.5 s against 58 s on one core. No better than the default on the real arm.
+- `hardware/sysid_so101.py` can fit payload logs, so `mujoco.sysid` and ActuatorID.jl
+  are compared on the same training logs with a payload: 10.5 against 8.6 mrad.
+- README: animated replay of the real arm and a chart against `mujoco.sysid` and BAM
+  (`docs/make_figures.py`).
+
 ## 0.10.0 (2026-12-11)
 
 - Python: `actuatorid-lerobot file.parquet --out name` goes from the episodes of a LeRobot dataset to the MuJoCo lines of a whole arm in one command, with the SO-101's links and starting values built in (`pip install "actuatorid[lerobot]"`). `fit_arm` takes `window` and `iterations`, `simulate_arm` is new, and Julia now runs on all cores.

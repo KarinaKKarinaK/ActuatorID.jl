@@ -12,7 +12,9 @@
 # the second is the one to compare with other tools.
 
 using ActuatorID
+using LinearAlgebra
 using Printf
+using StaticArrays
 
 function load_folder(folder)
     files = sort(filter(endswith(".csv"), readdir(folder)))
@@ -42,6 +44,24 @@ function main(args)
         mae = 1e3 * sum(abs, errors) / length(errors)
         rms = 1e3 * sqrt(sum(abs2, errors) / length(errors))
         @printf("%-16s MAE %7.3f mrad   RMS %7.3f mrad   %d samples\n", name, mae, rms, length(errors))
+    end
+
+    # The same rig as a one-link arm, told the pendulum's mass and length as BAM is, and
+    # fitted with the step MuJoCo takes: held commands and static friction.
+    println("\nas a one-link arm with mass and length known, solver = :stick_slip")
+    rig = Arm([Link("servo", 0, zero(SVector{3}), SMatrix{3,3}(1.0I), SVector(0.0, 1, 0), 0.5,
+                    SVector(0.0, 0, -0.2), SMatrix{3,3}(1e-8I))], SVector(0.0, 0, -9.80665))
+    matrix(log) = (; t = log.t, commands = reshape(log.command, :, 1), angles = reshape(log.angle, :, 1))
+    options = (; hold = true, solver = :stick_slip, free = (:kp, :damping, :friction, :limit, :delay, :armature))
+    fit_arm(rig, matrix.(logs); options...)
+    seconds = @elapsed arm_result = fit_arm(rig, matrix.(logs); options...)
+    s = arm_result.servos[1]
+    @printf("fit time %.2f s\nkp %.3f (true 17.8)  damping %.4f (0.6)  frictionloss %.4f (0.052)  limit %.3f (3.35)  armature %.5f (0.028)\n",
+        seconds, s.kp, s.damping, s.friction, s.limit, s.armature)
+    for (name, log) in validation
+        predicted = simulate_arm(rig, arm_result.servos, log.t, reshape(log.command, :, 1); angles0 = [log.angle[1]], hold = true, solver = :stick_slip)
+        errors = predicted[:, 1] .- log.angle
+        @printf("%-16s MAE %7.3f mrad   RMS %7.3f mrad\n", name, 1e3 * sum(abs, errors) / length(errors), 1e3 * sqrt(sum(abs2, errors) / length(errors)))
     end
 end
 

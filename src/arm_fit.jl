@@ -79,6 +79,10 @@ accurate but slow when the motors are stiff, as on industrial arms.
 velocity terms implicitly, as physics engines do (Todorov et al. 2012). It stays
 stable however stiff the damping is and is several times faster; its error shrinks
 in proportion to `step`.
+`solver = :stick_slip` takes the same steps but treats Coulomb friction as static
+friction, as MuJoCo and BAM do: a joint whose push is below the friction stops dead
+instead of creeping. With `hold = true` each command acts through the whole step, as
+in MuJoCo. Values meant for MuJoCo, from logs of a gearbox that sticks, fit it more closely.
 """
 function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], velocities0 = nothing, tol = 1e-7,
         hold = false, solver = :adaptive, step = 0.001)
@@ -89,8 +93,9 @@ function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], v
     T = promote_type(typeof(servos[1].kp), eltype(commands), eltype(angles0), Float64)
     ramp = hold ? HOLD_RAMP : 1.0
     v0 = velocities0 === nothing ? zeros(T, n) : T.(velocities0)
-    solver === :semi_implicit && return semi_implicit(arm, servos, t, commands, T.(angles0), v0, ramp, step)
-    solver === :adaptive || throw(ArgumentError("solver must be :adaptive or :semi_implicit, got $solver"))
+    solver in (:semi_implicit, :stick_slip) &&
+        return semi_implicit(arm, servos, t, commands, T.(angles0), v0, ramp, step, solver === :stick_slip)
+    solver === :adaptive || throw(ArgumentError("solver must be :adaptive, :semi_implicit or :stick_slip, got $solver"))
     x0 = vcat(T.(angles0), v0)
     problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands, ramp))
     solution = quiet_solve(problem, t, tol)
@@ -100,7 +105,7 @@ end
 
 # Fixed steps with the speed-dependent forces taken at the end of the step: joint
 # damping always, and the motor's velocity gain while the motor is below its limit.
-function semi_implicit(arm, servos, t, commands, q, v, ramp, step)
+function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false)
     n = length(arm)
     T = eltype(q)
     angles = Matrix{T}(undef, length(t), n)
@@ -114,17 +119,26 @@ function semi_implicit(arm, servos, t, commands, q, v, ramp, step)
             time = t[sample] + k * h
             for i in 1:n
                 s = servos[i]
-                wanted = s.kp * (command_at(t, columns[i], time - s.delay, ramp) - q[i]) - s.kv * v[i]
+                wanted = s.kp * (command_at(t, columns[i], time - s.delay + (stick ? h / 2 : zero(h)), ramp) - q[i]) - s.kv * v[i]
                 free = abs(wanted) < s.limit
-                drive[i] = clamp(wanted, -s.limit, s.limit) - s.damping * v[i] -
-                           s.friction * tanh(v[i] / COULOMB_SMOOTHING)
+                drive[i] = clamp(wanted, -s.limit, s.limit) - s.damping * v[i]
+                stick || (drive[i] -= s.friction * tanh(v[i] / COULOMB_SMOOTHING))
                 # friction changes steeply around zero speed, so its slope is taken implicitly
                 # too; without that a light joint with strong friction is unstable
-                slope = s.friction * (1 - tanh(v[i] / COULOMB_SMOOTHING)^2) / COULOMB_SMOOTHING
+                slope = stick ? zero(T) : s.friction * (1 - tanh(v[i] / COULOMB_SMOOTHING)^2) / COULOMB_SMOOTHING
                 resist[i] = s.armature + h * (s.damping + slope + (free ? s.kv : zero(s.kv)))
             end
             inertia = mass_matrix(arm, q) + Diagonal(resist)
             v .+= h .* (inertia \ (drive .- bias_forces(arm, q, v)))
+            if stick
+                # static friction: it removes up to `cap` of speed per step and stops a joint
+                # that has less. ponytail: per joint, through the diagonal of the inertia;
+                # a coupled friction solve as in MuJoCo if a light arm needs it
+                for i in 1:n
+                    cap = h * servos[i].friction / inertia[i, i]
+                    v[i] = abs(v[i]) <= cap ? zero(T) : v[i] - cap * sign(v[i])
+                end
+            end
             q .+= h .* v
             all(isfinite, q) || return nothing
         end

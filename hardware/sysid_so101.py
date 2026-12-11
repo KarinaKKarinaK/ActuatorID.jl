@@ -88,18 +88,34 @@ def main():
         with open(sys.argv[3], "rb") as file:
             delays = {joint["name"]: joint["delay"] for joint in tomllib.load(file)["joint"]}
 
-    states, controls, sensors = [], [],[]
+    def sequences(label, spec, model, paths):
+        states, controls, sensors = [], [], []
+        for path in paths:
+            log = np.genfromtxt(path, delimiter=",", names=True)
+            commands = np.column_stack([np.interp(log["t"] - delays[name], log["t"], log[f"command_{name}"]) for name in NAMES]) + offset
+            angles = np.column_stack([log[f"angle_{name}"] for name in NAMES]) + offset
+            states.append(sysid.create_initial_state(model, angles[0], np.zeros(model.nv), np.zeros(model.na)))
+            controls.append(sysid.TimeSeries(log["t"], commands))
+            sensors.append(sysid.TimeSeries.from_names(log["t"], angles, model))
+        return sysid.ModelSequences(label, spec, [f"{label}{i}" for i in range(len(paths))], states, controls, sensors)
+
     # an optional fourth argument: the logs to fit, separated by commas (all in the same pose)
     paths = sys.argv[4].split(",") if len(sys.argv) > 4 else [f"hardware/logs/so101_arm_{move}.csv" for move in ("small", "big")]
-    for path in paths:
-        log = np.genfromtxt(path, delimiter=",", names=True)
-        commands = np.column_stack([np.interp(log["t"] - delays[name], log["t"], log[f"command_{name}"]) for name in NAMES]) + offset
-        angles = np.column_stack([log[f"angle_{name}"] for name in NAMES]) + offset
-        states.append(sysid.create_initial_state(model, angles[0], np.zeros(model.nv), np.zeros(model.na)))
-        controls.append(sysid.TimeSeries(log["t"], commands))
-        sensors.append(sysid.TimeSeries.from_names(log["t"], angles, model))
-    sequences = sysid.ModelSequences("so101", spec, [f"log{i}" for i in range(len(paths))], states, controls, sensors)
-    residual_fn = sysid.build_residual_fn(models_sequences=[sequences])
+    groups = [sequences("so101", spec, model, paths)]
+    # an optional fifth argument: logs recorded with 250 g in the gripper, fitted with that
+    # mass in the model, placed as hardware/calibrate_so101_loads.jl and replay_mujoco.py place it
+    if len(sys.argv) > 5:
+        held = mujoco.MjSpec.from_file(sys.argv[1])
+        held.option.timestep = 0.001
+        held.option.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
+        for name in NAMES:
+            held.add_sensor(name=f"{name}_pos", type=mujoco.mjtSensor.mjSENS_JOINTPOS,
+                            objtype=mujoco.mjtObj.mjOBJ_JOINT, objname=name)
+        hand = model.body(model.jnt_bodyid[model.joint("wrist_roll").id]).name
+        body = held.body(hand).add_body(name="payload", pos=[0.0, 0.0, -0.08])
+        body.add_geom(type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.01, 0, 0], mass=0.25, contype=0, conaffinity=0)
+        groups.append(sequences("held", held, held.compile(), sys.argv[5].split(",")))
+    residual_fn = sysid.build_residual_fn(models_sequences=groups)
     began = time.perf_counter()
     fitted, _ = sysid.optimize(initial_params=params, residual_fn=residual_fn, optimizer="mujoco", verbose=False)
     print(f"mujoco.sysid: {time.perf_counter() - began:.0f} s")

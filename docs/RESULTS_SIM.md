@@ -61,19 +61,46 @@ arm, logged at 200 Hz with the 4096 count encoder. Both tools fit the same three
 (BAM's own trajectories) and then predict two logs neither has seen
 (`benchmark/bam_logs.py`, `benchmark/bam_compare.jl`, BAM commit `a3d02da`).
 
+Fit times on one core of an Apple M5 (`julia -t 1`; BAM runs one worker by default),
+compilation excluded:
+
 | | Fit time | Prediction error, `half_sine` | Prediction error, `sin_sin` |
 |---|---|---|---|
-| ActuatorID.jl | 8 s | 0.65 mrad RMS | 0.71 mrad RMS |
-| BAM, model m1, 3000 trials | 69 s | 0.47 mrad RMS | 0.50 mrad RMS |
+| ActuatorID.jl, `solver = :stick_slip`, told mass and length | 4.5 s | 0.44 mrad RMS | 0.49 mrad RMS |
+| ActuatorID.jl, one joint, gravity fitted | 8 s | 0.65 mrad RMS | 0.71 mrad RMS |
+| BAM, model m1, 300 trials | 6 s | 7.6 mrad RMS | 20.0 mrad RMS |
+| BAM, model m1, 1000 trials | 20 s | 3.3 mrad RMS | 2.6 mrad RMS |
+| BAM, model m1, 3000 trials | 58 s | 0.47 mrad RMS | 0.50 mrad RMS |
+| BAM, model m1, 100000 trials | about an hour | 0.47 mrad RMS | 0.50 mrad RMS |
 | BAM, model m6, 3000 trials | 135 s | 40.6 mrad RMS | 89.0 mrad RMS |
 | BAM, model m6, 20000 trials | 818 s | 0.51 mrad RMS | 0.51 mrad RMS |
+| BAM, model m6, 100000 trials | about an hour | 0.53 mrad RMS | 0.51 mrad RMS |
 
-BAM's simplest model predicts better, by 0.2 mrad, and sits almost on the 0.44 mrad
-floor that the encoder's rounding sets. ActuatorID.jl is 8 to 100 times faster and
-needs no trial budget to be chosen. Two things favour BAM here: it is told the mass
-and length of the pendulum, while ActuatorID.jl fits gravity from the data, and the
-trajectories and log rate are its own. One favours ActuatorID.jl: the truth is a
-MuJoCo position actuator, close to its own model.
+Told the mass and length of the pendulum, as BAM is, and fitted as a one-link arm with
+`solver = :stick_slip`, ActuatorID.jl predicts both unseen logs as well as BAM's best,
+0.01 to 0.03 mrad apart and on the 0.44 mrad floor that the encoder's rounding sets.
+It is 13 times faster on one core and needs no trial budget: BAM needs about 3000
+trials and is far off at 1000. The values: gain -0.02%, damping -0.02%, torque limit
++0.03%, rotor inertia +0.4%, friction +0.9%.
+
+**Read this as a tie that favours ActuatorID.jl.** The pendulum is simulated in MuJoCo,
+and `:stick_slip` steps the way MuJoCo does (held commands, static friction, the same
+1 ms step), while BAM's models describe a real servo. On the real SO-101, where no tool
+has that advantage, `:stick_slip` is no better than the default solver. Without it, and
+fitting gravity instead of being told it, ActuatorID.jl is 0.2 mrad behind BAM.
+
+How the solver was chosen: it lowers the error on the training logs from 0.79 to 0.47
+mrad, so the training logs alone pick it. Before that, a smoother friction curve was
+tried and scored on the two validation logs; it was not kept.
+
+The step matters more than the optimizer. With smooth friction and commands that ramp
+over a fifth of a sample, the same fit leaves 0.65 and 0.71 mrad; with static friction
+and each command held through the whole step, as MuJoCo and the real servo do, the
+error drops to the floor. On the real SO-101 the two solvers are within 0.3 mrad of
+each other, so the real-arm results keep `:semi_implicit`.
+
+The trajectories and log rate are BAM's own. BAM scores are from BAM's own
+simulator (`benchmark/bam_logs.py score`); the saved fits are in `benchmark/bam_data/fits`.
 
 ## Whole arm: Koch
 

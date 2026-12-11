@@ -35,7 +35,9 @@ start = map(inertia, p_setting) do total, p
     damping = limit / 4.6
     JointServo(; kp, kv = max(0.057 * kp - damping, 0.1), damping, friction = 0.05, limit, delay = 0.008, armature = 0.028)
 end
-seconds = @elapsed result = fit_arm(arm, logs; start, hold = true, solver = :semi_implicit, tie_armature = true,
+solver = Symbol(get(ARGS, 1, "semi_implicit"))         # or stick_slip, the step MuJoCo takes
+out = get(ARGS, 2, "so101_calibrated")
+seconds = @elapsed result = fit_arm(arm, logs; start, hold = true, solver, tie_armature = true,
     iterations = 100)
 @printf("fit of %d logs: %.0f s, %s\n\n", length(logs), seconds, result.converged ? "converged" : "not converged")
 
@@ -45,5 +47,5 @@ for (name, s, e, rmse) in zip(names, result.servos, result.stderr, result.rmse)
     @printf("| %s | %.1f ± %.1f | %.2f ± %.2f | %.3f ± %.3f | %.3f ± %.3f | %.2f ± %.2f | %.1f ± %.1f | %.4f | %.1f |\n", name, s.kp, e.kp, s.kv, e.kv,
         s.damping, e.damping, s.friction, e.friction, s.limit, e.limit, 1000 * s.delay, 1000 * e.delay, s.armature, 1000 * rmse)
 end
-save_servos(joinpath(@__DIR__, "results", "so101_calibrated.toml"), names, result.servos)
-write(joinpath(@__DIR__, "results", "so101_calibrated.xml"), mujoco_xml(names, result.servos))
+save_servos(joinpath(@__DIR__, "results", "$out.toml"), names, result.servos)
+write(joinpath(@__DIR__, "results", "$out.xml"), mujoco_xml(names, result.servos))
