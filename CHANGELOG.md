@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Second day on the real SO-101: 21 whole-arm logs in three poses with telemetry (`hardware/logs_arm`). The calibration of the first day, not refitted, is 8.2 mrad from the real arm on them, the official model 50.1 and the values `mujoco.sysid` fitted to the same data 12.9 (`hardware/second_day.sh`).
+- Fixed: the whole-arm logger crashed before logging, from a name used twice. Its telemetry columns and its return to rest after an interrupt are now tested on the arm.
+
 ## 0.8.1 (2026-12-11)
 
 - The Python package is published to PyPI on every release: `pip install actuatorid`. The published package uses the Julia code of the same release.
