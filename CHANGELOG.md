@@ -7,6 +7,7 @@
 - Stricter head-to-head: `mujoco.sysid` given the delays fitted here before it fits the rest comes to 9.1 mrad on the 42 unseen logs, against 8.2 here and 13.1 without the delays. Most of the difference between the two tools is the delay.
 - `fit_arm(...; window = 10.0)` cuts long logs into pieces that start from the measured angles and speed, and all logs and pieces are simulated in parallel. Two step logs and one minute of teleoperation of the real arm fit in 82 s against 158 s, with the same result.
 - `simulate_arm` takes `velocities0`.
+- Five logs with about 250 g in the gripper (`hardware/logs_payload250`); `hardware/replay_mujoco.py --payload` adds a held mass to the simulation. The simulation is 23 to 35 mrad off on the three joints that carry it, and 19 to 25 with the mass added: the real joints sag more under load than the fitted gains allow.
 - Natural motion: on five teleoperated runs in no fit the calibration is 7.4 mrad from the real arm (official model 40.5), or 6.2 with one such run added to the fit; `mujoco.sysid` is at 7.2 to 10.2 depending on its data and on whether it is given our delays (`hardware/natural_motion.sh`).
 - `hardware/teleoperate.py` records a follower copying a leader moved by hand; three runs are in `hardware/logs_teleop`. Two short logs with a 66 to 70 g payload are in `hardware/logs_payload`.
 - Fixed: a starting guess far from any sensible servo could overflow inside the search and stop the whole fit with an error. The search now takes a smaller step.

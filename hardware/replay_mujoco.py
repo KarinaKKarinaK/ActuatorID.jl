@@ -30,11 +30,13 @@ def main():
     parser.add_argument("logs", nargs="+")
     parser.add_argument("--fitted", default=None, help="values written by hardware/calibrate_so101.jl")
     parser.add_argument("--pose", default="2047,1400,2500,2047,2047,2047", help="counts of the pose, in joint order")
+    parser.add_argument("--payload", type=float, default=0.0, help="mass held in the gripper, kg, added to the body the wrist roll turns")
     args = parser.parse_args()
 
     model = mujoco.MjModel.from_xml_path(args.xml)
     model.opt.timestep = TIMESTEP
     model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
+    model.body_mass[model.jnt_bodyid[model.joint("wrist_roll").id]] += args.payload
     delay = np.zeros(len(NAMES))
     if args.fitted:
         with open(args.fitted, "rb") as file:
