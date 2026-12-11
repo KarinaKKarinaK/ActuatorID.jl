@@ -173,7 +173,8 @@ The fit is better on every arm joint of every dataset. DecisionFacts is the weak
 episodes are about a minute long, so only two were fitted. "No actuator model" means the
 joint is where it was told to be, a weaker baseline than the official MuJoCo model, which
 these datasets cannot be replayed in without their joint ranges. Fitted delays come out at
-0 to 33 ms, the range measured on the arm here. A sixth dataset,
+up to 33 ms, like the 9 to 35 ms measured on the arm here, but at 0 on several shoulder
+and elbow joints, where 20 to 30 frames per second is too coarse to see them. A sixth dataset,
 `dreamscale-labs/so101-pick-place`, is a copy of the one below and is not counted.
 
 **Someone else's arm, from a public LeRobot dataset.** Six teleoperated episodes of
