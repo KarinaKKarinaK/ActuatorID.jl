@@ -4,7 +4,7 @@ Python interface to [ActuatorID.jl](https://github.com/KarinaKKarinaK/ActuatorID
 fit what a robot servo really does from logged motion.
 
 ```sh
-pip install "git+https://github.com/KarinaKKarinaK/ActuatorID.jl#subdirectory=python"
+pip install actuatorid
 ```
 
 The first import installs Julia and the package if they are missing, which takes a few minutes once.

@@ -49,7 +49,7 @@ misbehaves on the arm. ActuatorID.jl measures those values from the arm itself:
 Python, through a thin wrapper that installs Julia on first use ([python/](python)):
 
 ```sh
-pip install "git+https://github.com/KarinaKKarinaK/ActuatorID.jl#subdirectory=python"
+pip install actuatorid
 ```
 
 ```python

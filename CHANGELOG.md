@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 (2026-12-11)
+
+- The Python package is published to PyPI on every release: `pip install actuatorid`. The published package uses the Julia code of the same release.
+
 ## 0.8.0 (2026-12-11)
 
 - Python: `actuatorid.fit_arm` fits a whole arm and returns the MuJoCo lines; the Python interface is tested in CI.
