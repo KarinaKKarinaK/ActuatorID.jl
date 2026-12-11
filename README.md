@@ -18,7 +18,7 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 | | |
 |---|---|
 | **47 to 7 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration, on moves kept out of the fit |
-| **50 to 8 mrad** | the same calibration a day later, on 21 logs in three poses that no fit ever saw; `mujoco.sysid` fitted to the same data: 13 mrad |
+| **51 to 8 mrad** | the same calibration a day later, on 42 logs in three poses that no fit ever saw; `mujoco.sysid` fitted to the same data: 13 mrad, or 9 when it is given the delays fitted here |
 | **3 to 6 mrad** | error on moves of a real SO-101 that the fit never saw, on five of six joints; 110 to 215 mrad without an actuator model |
 | **Within 1.1%** | in simulation: gain, damping, torque limit and rotor inertia of all six SO-101 joints, in physical units, and Coulomb friction within 2%, from two short logs |
 | **0.5 to 0.8 mrad** | how closely MuJoCo replays the log with the fitted values put back in |
@@ -26,7 +26,7 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 | **34 ms** | to fit one joint: faster than the same fit in JAX (51 ms) and 500 times faster than SciPy (18 s) |
 | **3.6 to 1.0 mrad** | error on a joint with sticky friction, once a small neural network learns what the physics misses |
 
-> **Status.** Tested on a real SO-101 on 2026-12-10 and 2026-12-11, all six joints, 112 logs in the
+> **Status.** Tested on a real SO-101 on 2026-12-10 and 2026-12-11, all six joints, 133 logs in the
 > repository. The fitted model predicts moves it never saw to 3 to 6 mrad on five of
 > six joints, where a simulator without an actuator model is off by 110 to 215 mrad.
 > The other numbers on this page come from robot models running in MuJoCo and are
@@ -140,10 +140,10 @@ No log yet? `julia --project examples/quickstart.jl` makes one with known values
 
 ## Results on a real arm
 
-A real SO-101 follower (Feetech STS3215 servos at 7.4 V), logged at 170 Hz. 112 logs are
+A real SO-101 follower (Feetech STS3215 servos at 7.4 V), logged at 170 Hz. 133 logs are
 in the repository: every joint moved in turn with the others held (`hardware/logs`), the
 same again with the servo's own speed, load and current (`hardware/logs_telemetry`),
-and the whole arm moving at once (`hardware/logs_arm` holds the 21 of the second day,
+and the whole arm moving at once (`hardware/logs_arm` and `hardware/logs_arm2` hold the 42 of the second day,
 with telemetry). Every model is fitted on some logs and scored on
 logs it never saw. `hardware/fit_so101.jl` reproduces all of it; the full output is in
 [hardware/results/so101.md](hardware/results/so101.md). One encoder count is 1.53 mrad.
@@ -173,8 +173,8 @@ the two moves kept out:
 | Worst joint | 11.3 mrad (elbow) | 19.0 mrad (shoulder lift) |
 | Fit time | 26 s | 70 s |
 
-Part of the difference is the command delay, which ActuatorID.jl fits and MuJoCo's
-model does not have. BAM could not be run on these logs: it fits logs from its own
+Most of the difference is the command delay, which ActuatorID.jl fits and MuJoCo's
+model does not have (see the next table). BAM could not be run on these logs: it fits logs from its own
 pendulum test rig.
 
 The calibrated values are in [hardware/results/so101_calibrated.xml](hardware/results/so101_calibrated.xml),
@@ -188,20 +188,25 @@ no actuator delay, so the replay delays each command itself
 from one arm at 7.4 V with the pose range of these logs; another arm, supply or
 firmware setting will differ, which is what the tool is for.
 
-**The next day, new poses.** The same values, with nothing refitted, replayed on 21
+**The next day, new poses.** The same values, with nothing refitted, replayed on 42
 whole-arm logs recorded a day later: three poses, two of them new, and moves of random
 steps as well as the steps above ([results](hardware/results/so101_second_day.md),
-`sh hardware/second_day.sh so101_new_calib.xml`). Mean error over the 21 logs, mrad RMS:
+`sh hardware/second_day.sh so101_new_calib.xml`). Mean error over the 42 logs, mrad RMS:
 
-| Joint | Official model | ActuatorID.jl | `mujoco.sysid` |
-|---|---|---|---|
-| shoulder_pan | 52.2 | 5.8 | 7.7 |
-| shoulder_lift | 45.6 | 9.7 | 19.4 |
-| elbow_flex | 48.6 | 12.8 | 18.5 |
-| wrist_flex | 51.5 | 8.0 | 10.1 |
-| wrist_roll | 53.0 | 4.6 | 6.7 |
-| gripper | 48.1 | 4.0 | 8.2 |
-| all joints | 50.1 | 8.2 | 12.9 |
+| Joint | Official model | ActuatorID.jl | `mujoco.sysid` | `mujoco.sysid`, given our delays |
+|---|---|---|---|---|
+| shoulder_pan | 52.4 | 5.9 | 7.7 | 6.6 |
+| shoulder_lift | 45.7 | 10.0 | 19.6 | 12.3 |
+| elbow_flex | 49.9 | 12.9 | 18.8 | 13.2 |
+| wrist_flex | 52.5 | 8.0 | 10.3 | 8.2 |
+| wrist_roll | 52.7 | 4.5 | 6.7 | 5.6 |
+| gripper | 49.6 | 4.1 | 8.6 | 4.1 |
+| all joints | 50.7 | 8.2 | 13.1 | 9.1 |
+
+Most of the difference to `mujoco.sysid` is the command delay, which it cannot fit:
+when it is handed the delays fitted here and fits the rest (last column,
+`hardware/sysid_so101.py` with a third argument), it comes to 9.1 mrad against 8.2.
+Without a delay the values fitted here would be worse than its own (17.0 mrad).
 
 The elbow stays the weakest joint. The servo's own telemetry shows why this model form
 has a floor there: at rest the motor drive follows the position error at 3.4 to 6.2 per

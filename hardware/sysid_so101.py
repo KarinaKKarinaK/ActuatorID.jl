@@ -80,10 +80,18 @@ def main():
             params.add(sysid.Parameter(f"{name}_{field}", nominal=guess, min_value=guess / 20, max_value=guess * 20,
                                        modifier=setter(name, field)))
 
-    states, controls, sensors = [], [], []
+    # an optional third argument: a file of fitted values whose delays are given to
+    # mujoco.sysid, which cannot fit a delay itself. Each command is shifted by it.
+    delays = dict.fromkeys(NAMES, 0.0)
+    if len(sys.argv) > 3:
+        import tomllib
+        with open(sys.argv[3], "rb") as file:
+            delays = {joint["name"]: joint["delay"] for joint in tomllib.load(file)["joint"]}
+
+    states, controls, sensors = [], [],[]
     for move in ("small", "big"):
         log = np.genfromtxt(f"hardware/logs/so101_arm_{move}.csv", delimiter=",", names=True)
-        commands = np.column_stack([log[f"command_{name}"] for name in NAMES]) + offset
+        commands = np.column_stack([np.interp(log["t"] - delays[name], log["t"], log[f"command_{name}"]) for name in NAMES]) + offset
         angles = np.column_stack([log[f"angle_{name}"] for name in NAMES]) + offset
         states.append(sysid.create_initial_state(model, angles[0], np.zeros(model.nv), np.zeros(model.na)))
         controls.append(sysid.TimeSeries(log["t"], commands))
@@ -99,7 +107,7 @@ def main():
             file.write(f'[[joint]]\nname = "{name}"\n')
             for field in FIELDS:
                 file.write(f"{field} = {fitted[f'{name}_{field}'].value[0]:.10g}\n")
-            file.write(f"delay = 0.0\narmature = {fitted['armature'].value[0]:.10g}\n\n")
+            file.write(f"delay = {delays[name]:.10g}\narmature = {fitted['armature'].value[0]:.10g}\n\n")
             print(name, " ".join(f"{field} {fitted[f'{name}_{field}'].value[0]:.3g}" for field in FIELDS))
 
 
