@@ -17,10 +17,10 @@ log() {  # joint name, servo, centre, lowest and highest count, amplitude, servo
             --signal "$9" --amplitude "${10}" --duration "${11}" --out "$out/leader_$1_$8.csv" ${FULL:-} $port --move | tail -1
     done
 }
-# the pose: elbow 2101, shoulder lift 1631, base 2142, wrist 2043; the elbow goes up first
-log shoulder_pan  1 2142  766 3328 0.4 "3:2101,2:1631,4:2043,5,6"
-log shoulder_lift 2 1631  835 3259 0.3 "3:2101,1:2142,4:2043,5,6"
-log elbow_flex    3 2101  929 3165 0.3 "2:1631,1:2142,4:2043,5,6"
-log wrist_flex    4 2043  874 3221 0.4 "3:2101,2:1631,1:2142,5,6"
-log wrist_roll    5 3500  145 3949 0.4 "3:2101,2:1631,1:2142,4:2043,6"
-log gripper       6 1800 1376 2719 0.3 "3:2101,2:1631,1:2142,4:2043,5"
+# the pose: elbow 1731, shoulder lift 1901, base 2143, wrist 1899, wrist roll 2010; the elbow moves first
+log shoulder_pan  1 2143  766 3328 0.4 "3:1731,2:1901,4:1899,5:2010,6"
+log shoulder_lift 2 1901  835 3259 0.3 "3:1731,1:2143,4:1899,5:2010,6"
+log elbow_flex    3 1731  929 3165 0.3 "2:1901,1:2143,4:1899,5:2010,6"
+log wrist_flex    4 1899  874 3221 0.4 "3:1731,2:1901,1:2143,5:2010,6"
+log wrist_roll    5 2010  145 3949 0.4 "3:1731,2:1901,1:2143,4:1899,6"
+log gripper       6 1800 1376 2719 0.3 "3:1731,2:1901,1:2143,4:1899,5:2010"

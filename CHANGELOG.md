@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Second day on the real SO-101: 21 whole-arm logs in three poses with telemetry (`hardware/logs_arm`). The calibration of the first day, not refitted, is 8.2 mrad from the real arm on them, the official model 50.1 and the values `mujoco.sysid` fitted to the same data 12.9 (`hardware/second_day.sh`).
+- A second set of 21 whole-arm logs with new random moves (`hardware/logs_arm2`) gives the same picture: 8.0 to 8.9 mrad per pose with the calibration of the first day, 13.1 to 13.6 with the `mujoco.sysid` values, 51 to 52 with the official model.
+- Both loggers take `--stay`, to end in the pose with the motors on, for an arm that does not hold a pose with the motors off (an SO-101 leader). `hardware/campaign_leader.sh` records a leader arm.
 - Fixed: the whole-arm logger crashed before logging, from a name used twice. Its telemetry columns and its return to rest after an interrupt are now tested on the arm.
 
 ## 0.8.1 (2026-12-11)

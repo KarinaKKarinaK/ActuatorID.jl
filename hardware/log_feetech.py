@@ -117,6 +117,7 @@ def main() -> None:
     parser.add_argument("--hold", default="", help="other servos to keep powered, as 2,3 or with a count to move to first, 3:2600")
     parser.add_argument("--low", type=int, default=0, help="lowest count the servo may be sent to")
     parser.add_argument("--high", type=int, default=COUNTS_PER_TURN - 1, help="highest count the servo may be sent to")
+    parser.add_argument("--stay", action="store_true", help="end in the pose with the motors on, for an arm that does not hold a pose with the motors off")
     args = parser.parse_args()
     if not 0 < args.amplitude <= 0.6:
         sys.exit("amplitude must be between 0 and 0.6 rad")
@@ -176,6 +177,7 @@ def main() -> None:
 
     signals.signal(signals.SIGTERM, stop)
     signals.signal(signals.SIGHUP, stop)
+    finished = False
     try:
         if args.move:
             for servo, now, target in others + [(args.id, start, centre)]:
@@ -200,7 +202,9 @@ def main() -> None:
                 extra = (state[1] * to_rad, *state[2:]) if state else ()
                 rows.append((now, command, (position - start) * to_rad, *extra))
             time.sleep(max(0.0, 1 / args.rate - (time.perf_counter() - began - now)))
+        finished = True
     finally:
+        stay = args.stay and finished  # after a failure or an interrupt everything still goes back and is switched off
         # back to where every servo was, in reverse order, then power off; a second
         # interrupt must not cut this short and leave the arm powered in mid air
         for number in (signals.SIGINT, signals.SIGTERM, signals.SIGHUP):
@@ -208,11 +212,11 @@ def main() -> None:
         for servo, origin, target in reversed(powered):
             try:
                 position = read_position(port, servo)
-                travel(servo, target if position is None else position, origin)
+                travel(servo, target if position is None else position, target if stay else origin)
             except RuntimeError as problem:
                 print(problem)
         time.sleep(0.3)
-        for servo, _, _ in powered:
+        for servo, _, _ in [] if stay else powered:
             write(port, servo, TORQUE_ENABLE, 0, 1)
         port.close()
 
