@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 (2026-12-11)
+
+- Python: `actuatorid-lerobot file.parquet --out name` goes from the episodes of a LeRobot dataset to the MuJoCo lines of a whole arm in one command, with the SO-101's links and starting values built in (`pip install "actuatorid[lerobot]"`). `fit_arm` takes `window` and `iterations`, `simulate_arm` is new, and Julia now runs on all cores.
+- `fit_payload(arm, logs, held, masses)` estimates the mass of a payload nobody weighed: 302 g for an object its owner put at about 250 g.
+- `hardware/replay_mujoco.py --payload` places the payload in the jaws. In MuJoCo the values fitted with payload logs are 8.6 mrad off at 250 g, against 15.5 for those fitted on the empty arm and 13.9 for `mujoco.sysid` given our delays.
+- Tried and ruled out as the cause of the too stiff gains: link masses that are too heavy. Scaling them to 40, 60 or 80% leaves the same errors.
+
 ## 0.9.0 (2026-12-11)
 
 - `with_payload(arm, mass; link, at)` and a log's own `arm` in `fit_arm`: logs with and without a known payload fitted together. On the real SO-101 this takes the error with 250 g in the gripper from 15.7 to 9.3 mrad and teleoperated motion from 7.4 to 6.5, and costs 1.5 mrad on step moves of the empty arm (`hardware/calibrate_so101_loads.jl`).

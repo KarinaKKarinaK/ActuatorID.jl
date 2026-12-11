@@ -43,3 +43,11 @@ assert [list(row) for row in seen] == [[0, 0], [1, 0], [2, 0], [3, 1], [4, 2]], 
 delayed.reset()
 assert list(delayed([7, 7])) == [7, 7]
 print("delayed commands: ok")
+
+# the whole arm simulated from Python with the fitted values follows the log it was fitted on
+model = actuatorid.simulate_arm(root / "validation" / "data" / "arm" / "arm.toml", arm["joints"], arm_logs[0]["t"], arm_logs[0]["commands"], arm_logs[0]["angles"][0])
+miss = 1000 * float(np.sqrt(np.mean((model - arm_logs[0]["angles"]) ** 2)))
+assert model.shape == arm_logs[0]["angles"].shape and miss < 20, miss
+from actuatorid import lerobot
+assert (lerobot.HERE / "so101.toml").exists() and (lerobot.HERE / "so101_start.toml").exists()
+print(f"simulate_arm: {miss:.1f} mrad")

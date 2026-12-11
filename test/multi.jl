@@ -102,4 +102,11 @@ end
     right = fit_arm(arm, [(; t, commands, angles, arm = loaded)]; start = servos, free = (:kp,), solver = :semi_implicit, iterations = 5)
     wrong = fit_arm(arm, [(; t, commands, angles)]; start = servos, free = (:kp,), solver = :semi_implicit, iterations = 5)
     @test maximum(right.rmse) < 1e-6 < maximum(wrong.rmse)
+
+    # a payload nobody weighed: the mass that explains the logs best is the one that was held
+    empty = (; t, commands, angles = simulate_arm(arm, servos, t, commands; solver = :semi_implicit))
+    found = fit_payload(arm, [empty], [(; t, commands, angles)], [0.15, 0.25, 0.35]; link = 5, at = [0.0, 0.0, -0.08],
+        start = servos, free = (:kp,), solver = :semi_implicit, iterations = 5)
+    @test isapprox(found.mass, 0.25; atol = 0.02)
+    @test argmin(found.errors) == 2 && length(found.errors) == 3
 end

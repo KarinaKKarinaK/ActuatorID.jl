@@ -30,13 +30,23 @@ def main():
     parser.add_argument("logs", nargs="+")
     parser.add_argument("--fitted", default=None, help="values written by hardware/calibrate_so101.jl")
     parser.add_argument("--pose", default="2047,1400,2500,2047,2047,2047", help="counts of the pose, in joint order")
-    parser.add_argument("--payload", type=float, default=0.0, help="mass held in the gripper, kg, added to the body the wrist roll turns")
+    parser.add_argument("--payload", type=float, default=0.0, help="mass held in the gripper, kg")
+    parser.add_argument("--payload-at", default="0,0,-0.08", help="where it sits in the frame of the body the wrist roll turns, m")
     args = parser.parse_args()
 
     model = mujoco.MjModel.from_xml_path(args.xml)
     model.opt.timestep = TIMESTEP
     model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
-    model.body_mass[model.jnt_bodyid[model.joint("wrist_roll").id]] += args.payload
+    if args.payload:
+        # a small sphere of that mass fixed to the gripper body, touching nothing; in a body
+        # of its own, because the model gives the gripper body's inertia and ignores its shapes
+        hand = model.body(model.jnt_bodyid[model.joint("wrist_roll").id]).name
+        spec = mujoco.MjSpec.from_file(args.xml)
+        held = spec.body(hand).add_body(name="payload", pos=[float(v) for v in args.payload_at.split(",")])
+        held.add_geom(type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.01, 0, 0], mass=args.payload, contype=0, conaffinity=0)
+        model = spec.compile()
+        model.opt.timestep = TIMESTEP
+        model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
     delay = np.zeros(len(NAMES))
     if args.fitted:
         with open(args.fitted, "rb") as file:

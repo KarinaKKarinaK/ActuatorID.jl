@@ -18,7 +18,7 @@ export drift
 export FrictionNet, LearnedFit, fit_friction, friction
 export Arm, Link, load_arm, with_payload, inverse_dynamics, bias_forces, mass_matrix
 export JointServo, simulate_arm, load_log_matrix
-export ArmFitResult, fit_arm, first_guess, gravity_amplitude
+export ArmFitResult, fit_arm, fit_payload, first_guess, gravity_amplitude
 export mujoco_xml, urdf_xml, save_servos, load_servos
 
 include("optimize.jl")

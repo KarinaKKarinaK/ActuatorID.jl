@@ -251,6 +251,13 @@ over the five joints that move:
 | Empty, teleoperation, 5 runs | 7.4 | 6.5 |
 | Empty, step moves, 40 logs | 8.9 | 10.4 |
 
+In MuJoCo, with the payload placed in the jaws (`hardware/replay_mujoco.py --payload`),
+the same logs give 8.6 mrad at 250 g and 7.4 at 66 to 70 g, against 15.5 and 8.4 for
+the values fitted on the empty arm and 13.9 and 8.8 for those of `mujoco.sysid` given
+our delays. The payload does not have to be weighed: `fit_payload` tries a range of
+masses and found 302 g for the object its owner put at about 250 g, with an error
+curve that is flat from 280 to 400 g.
+
 The gains of the three loaded joints drop to between a half and three quarters (elbow
 42 to 30 N m/rad). The values are better wherever the load or the motion differs from
 the test moves and worse on step moves of the empty arm: one gain and one force range
@@ -263,7 +270,9 @@ fitted from positions, here or by `mujoco.sysid`, imply 14 to 229 per radian
 ([table](hardware/results/so101_drive_check.md), `hardware/drive_check.py`). Forcing
 the measured ratio into the fit doubles the error on step moves, so it is not used. No
 set of values reproduces both the motion and the drive: the fitted gain and force range
-describe how the joint moves, not what its controller computes.
+describe how the joint moves, not what its controller computes. Lighter links do not
+explain it either: with all link masses scaled to 40, 60 or 80% the fit leaves the
+same errors.
 
 **A second arm.** The leader of the same kit, with faster, lighter-geared servos, fitted
 as a whole arm on three logs and scored on four others ([results](hardware/results/leader_arm.md),
@@ -275,6 +284,20 @@ The elbow stays the weakest joint. The servo's own telemetry shows why this mode
 has a floor there: at rest the motor drive follows the position error at 3.4 to 6.2 per
 radian on every joint, a much softer law than the gain the motion needs, so the real
 servo does something between the two that one gain and one delay cannot express.
+
+**From a LeRobot dataset in one command.** `pip install "actuatorid[lerobot]"`, then
+
+```
+actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out so101_actuators
+```
+
+fits all episodes of the file but the last as a whole arm, predicts the last, and
+writes the MuJoCo lines. On five episodes of `lerobot/svla_so101_pickplace` (someone
+else's arm, 30 frames per second) it takes four and a half minutes on a laptop and
+predicts the episode kept out to 3.9, 8.0, 17.0, 6.2 and 3.2 mrad on the five arm
+joints, where a simulator without an actuator model is 42 to 138 mrad off (angles
+nominal: the dataset does not give the joint ranges). The gripper closes on objects
+there, which no actuator model predicts (76 against 148).
 
 **Someone else's arm, from a public LeRobot dataset.** Six teleoperated episodes of
 `lerobot/svla_so101_pickplace`, fitted on four and scored on two

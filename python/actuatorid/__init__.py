@@ -16,10 +16,15 @@ A whole arm, in physical units, with the MuJoCo lines to paste into a model:
     print(result["mujoco_xml"])
 """
 
+import os
+
+# Julia on all cores: logs and windows of a whole-arm fit are simulated in parallel.
+# Has to be set before Julia starts; your own setting wins.
+os.environ.setdefault("PYTHON_JULIACALL_THREADS", "auto")
+os.environ.setdefault("PYTHON_JULIACALL_HANDLE_SIGNALS", "yes")
+
 import numpy as np
 from juliacall import Main as jl
-
-import os
 
 if os.environ.get("ACTUATORID_JL_PATH"):  # use a local checkout of the Julia package, for development
     jl.seval("import Pkg")
@@ -79,18 +84,18 @@ def simulate(result, t, command, angle0=None, hold=True):
 
 _SERVO = [str(name) for name in jl.seval("fieldnames(JointServo)")]
 _fit_arm = jl.seval("""
-function (path, ts, commands, angles, start, free, tie_armature, hold)
+function (path, ts, commands, angles, start, free, tie_armature, hold, window, iterations)
     arm, joints = load_arm(path)
     names = [joint["name"] for joint in joints]
     logs = [(; t = collect(Float64, t), commands = Matrix{Float64}(u), angles = Matrix{Float64}(q)) for (t, u, q) in zip(ts, commands, angles)]
     servos = [JointServo(; (Symbol(k) => Float64(v) for (k, v) in joint)...) for joint in start]
-    result = fit_arm(arm, logs; start = servos, hold, solver = :semi_implicit, tie_armature, free = Tuple(Symbol.(free)), iterations = 100)
+    result = fit_arm(arm, logs; start = servos, hold, solver = :semi_implicit, tie_armature, free = Tuple(Symbol.(free)), iterations, window)
     return names, result, mujoco_xml(names, result.servos)
 end
 """)
 
 
-def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True):
+def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, window=float("inf"), iterations=100):
     """Fit the actuators of a whole arm, all joints moving at once.
 
     `arm_toml` describes the links (as `validation/mujoco_arm.py` writes it from a
@@ -98,7 +103,8 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True):
     one row per sample and one column per joint, in radians as the model measures
     them. `start` is one dict per joint with the starting values of `kp`, `kv`,
     `damping`, `friction`, `limit`, `delay` and `armature`; `free` names the values
-    to fit (default: all).
+    to fit (default: all). `window`, in seconds, cuts longer logs into pieces that are
+    fitted in parallel: use about 10 for teleoperated episodes.
 
     Returns a dict with `joints` (name, fitted values and standard errors of every
     joint), `rmse` per joint in radians, `converged`, and `mujoco_xml`, the joint and
@@ -116,6 +122,8 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True):
         as_list(*(free or _SERVO)),
         tie_armature,
         hold,
+        float(window),
+        int(iterations),
     )
     joints = [
         {"name": str(name), "values": {f: float(getattr(servo, f)) for f in _SERVO}, "stderr": {f: float(getattr(error, f)) for f in _SERVO}}
@@ -151,3 +159,21 @@ class DelayedCommands:
         self.history.append(np.array(command, dtype=float))
         del self.history[: -(max(self.steps) + 1)]
         return np.array([self.history[max(len(self.history) - 1 - steps, 0)][i] for i, steps in enumerate(self.steps)])
+
+
+_simulate_arm = jl.seval("""
+function (path, servos, t, commands, angles0, hold)
+    arm, _ = load_arm(path)
+    servos = [JointServo(; (Symbol(k) => Float64(v) for (k, v) in joint)...) for joint in servos]
+    return simulate_arm(arm, servos, collect(Float64, t), Matrix{Float64}(commands); angles0 = collect(Float64, angles0), hold, solver = :semi_implicit)
+end
+""")
+
+
+def simulate_arm(arm_toml, joints, t, commands, angles0=None, hold=True):
+    """Angles of all joints for the given commands. `joints` is `fit_arm(...)["joints"]`, or one dict of values per joint."""
+    values = [joint.get("values", joint) for joint in joints]
+    as_list = jl.seval("(items...) -> collect(Any, items)")
+    commands = np.asarray(commands, float)
+    start = commands[0] if angles0 is None else np.asarray(angles0, float)
+    return np.asarray(_simulate_arm(str(arm_toml), as_list(*[jl.Dict(v) for v in values]), np.asarray(t, float), commands, start, hold))

@@ -40,3 +40,14 @@ MuJoCo has no actuator delay, so the fitted delay has to be applied to the comma
 delayed = actuatorid.DelayedCommands([j["values"]["delay"] for j in result["joints"]], model.opt.timestep)
 data.ctrl[:] = delayed(action)   # once per simulation step
 ```
+
+## From a LeRobot dataset
+
+```
+pip install "actuatorid[lerobot]"
+actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out so101_actuators
+```
+
+Fits all episodes in the file but the last, predicts the last, prints the error per
+joint and writes `so101_actuators.xml` for the MuJoCo model. The arm is an SO-100 or
+SO-101 unless `--arm` and `--start` say otherwise.

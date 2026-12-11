@@ -368,3 +368,33 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
     end
     return ArmFitResult(servos, stderr, free, rmse, converged)
 end
+
+
+"""
+    fit_payload(arm, logs, held, masses; link = length(arm), at = arm.links[link].com, kwargs...)
+
+Estimate the mass of a payload nobody weighed. `logs` are of the empty arm, `held` of
+the arm holding the payload at the point `at` of `link`. Every mass in `masses` is
+tried with [`fit_arm`](@ref) on all the logs together (`kwargs` go to it), and the one
+that leaves the smallest error is refined on a parabola through its neighbours.
+
+Returns the mass, the fit at the best mass tried, and the error left for every mass
+(rad RMS over all joints). Only the product of mass and distance shows in the logs,
+so the mass is as good as `at` is; and a flat error curve means the logs do not tell.
+"""
+function fit_payload(arm::Arm, logs, held, masses; link = length(arm), at = arm.links[link].com, kwargs...)
+    fits = map(masses) do mass
+        loaded = with_payload(arm, mass; link, at)
+        fit_arm(arm, vcat(collect(logs), [(; t = log.t, commands = log.commands, angles = log.angles, arm = loaded) for log in held]); kwargs...)
+    end
+    errors = [sqrt(sum(abs2, result.rmse) / length(result.rmse)) for result in fits]
+    best = argmin(errors)
+    mass = float(masses[best])
+    if 1 < best < length(masses)
+        (a, b, c), (ea, eb, ec) = masses[best-1:best+1], errors[best-1:best+1]
+        bend = (ea - eb) / ((a - b) * (a - c)) + (ec - eb) / ((c - b) * (c - a))     # second difference of the parabola
+        slope = (ec - ea) / (c - a) - bend * ((c + a) / 2 - b)                        # its slope at b
+        bend > 0 && (mass = clamp(b - slope / (2 * bend), a, c))
+    end
+    return (; mass, result = fits[best], errors)
+end
