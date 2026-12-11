@@ -65,6 +65,15 @@
         logs = [(; t, commands, angles = exact), (; t, commands = 0.5 .* commands, angles = simulate_arm(arm, servos, t, 0.5 .* commands; tol = 1e-9))]
         result = fit_arm(arm, logs; start = servos, free = (:kp, :damping), solver = :semi_implicit, step = 0.0005, iterations = 10)
         @test all(isapprox(s.kp, 17.8; rtol = 0.05) for s in result.servos)
+
+        # a log cut into windows: pieces cover every sample once, start at the measured
+        # speed, and the fit gives the same answer as on the whole log
+        pieces = ActuatorID.windows(logs[1], 0.4)
+        @test length(pieces) == 3 && pieces[1].velocities0 === nothing
+        @test sum(length(piece.t) for piece in pieces) == length(t) + 2      # neighbours share their edge sample
+        @test isapprox(pieces[2].velocities0[1], 0.2 * 2pi * 0.8 * cos(2pi * 0.8 * pieces[2].t[1] + 1); atol = 0.15)
+        cut = fit_arm(arm, logs; start = servos, free = (:kp, :damping), solver = :semi_implicit, step = 0.0005, iterations = 10, window = 0.4)
+        @test all(isapprox(s.kp, 17.8; rtol = 0.08) for s in cut.servos)
     end
 end
 

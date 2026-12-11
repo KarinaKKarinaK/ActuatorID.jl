@@ -80,17 +80,18 @@ velocity terms implicitly, as physics engines do (Todorov et al. 2012). It stays
 stable however stiff the damping is and is several times faster; its error shrinks
 in proportion to `step`.
 """
-function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], tol = 1e-7, hold = false,
-        solver = :adaptive, step = 0.001)
+function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], velocities0 = nothing, tol = 1e-7,
+        hold = false, solver = :adaptive, step = 0.001)
     n = length(arm)
     size(commands) == (length(t), n) ||
         throw(ArgumentError("commands must have one row per sample and one column per joint"))
     length(servos) == n || throw(ArgumentError("need one JointServo per joint"))
     T = promote_type(typeof(servos[1].kp), eltype(commands), eltype(angles0), Float64)
     ramp = hold ? HOLD_RAMP : 1.0
-    solver === :semi_implicit && return semi_implicit(arm, servos, t, commands, T.(angles0), ramp, step)
+    v0 = velocities0 === nothing ? zeros(T, n) : T.(velocities0)
+    solver === :semi_implicit && return semi_implicit(arm, servos, t, commands, T.(angles0), v0, ramp, step)
     solver === :adaptive || throw(ArgumentError("solver must be :adaptive or :semi_implicit, got $solver"))
-    x0 = vcat(T.(angles0), zeros(T, n))
+    x0 = vcat(T.(angles0), v0)
     problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands, ramp))
     solution = quiet_solve(problem, t, tol)
     solution === nothing && return nothing
@@ -99,10 +100,9 @@ end
 
 # Fixed steps with the speed-dependent forces taken at the end of the step: joint
 # damping always, and the motor's velocity gain while the motor is below its limit.
-function semi_implicit(arm, servos, t, commands, q, ramp, step)
+function semi_implicit(arm, servos, t, commands, q, v, ramp, step)
     n = length(arm)
     T = eltype(q)
-    v = zeros(T, n)
     angles = Matrix{T}(undef, length(t), n)
     angles[1, :] .= q
     columns = [view(commands, :, i) for i in 1:n]
@@ -253,23 +253,48 @@ one rotor inertia is then fitted for all of them, which gives those joints their
 Set `hold = true` if every command was kept until the next sample, as servos do.
 `solver` and `step` are passed to [`simulate_arm`](@ref); `solver = :semi_implicit`
 is several times faster and the one to use for stiff motors.
+
+`window`, in seconds, cuts every longer log into pieces that start from the measured
+angles and speed. The pieces are simulated in parallel (start Julia with `-t auto`), so
+a minute of teleoperation fits about as fast per second as a short test move, and an
+error early in a log cannot grow over the rest of it.
 """
+# A log cut into pieces of at most `window` seconds. Every piece starts from the measured
+# angles, and from the speed the measured angles show around its first sample, so a
+# long log costs no more per second than a short one and its pieces fit in parallel.
+function windows(log, window)
+    t = log.t
+    n = size(log.angles, 2)
+    isfinite(window) && t[end] - t[1] > window || return [(; t, commands = log.commands, angles = log.angles, velocities0 = nothing)]
+    count = ceil(Int, (t[end] - t[1]) / window)
+    edges = [searchsortedfirst(t, t[1] + k * (t[end] - t[1]) / count) for k in 0:count]
+    edges[end] = length(t)
+    return map(1:count) do k
+        a, b = edges[k], edges[k+1]
+        before, after = max(a - 4, 1), min(a + 4, length(t))
+        speed = k == 1 ? nothing : [(log.angles[after, i] - log.angles[before, i]) / (t[after] - t[before]) for i in 1:n]
+        (; t = t[a:b], commands = log.commands[a:b, :], angles = log.angles[a:b, :], velocities0 = speed)
+    end
+end
+
 function fit_arm(arm::Arm, t, commands, angles; kwargs...)
     return fit_arm(arm, [(; t, commands, angles)]; kwargs...)
 end
 
 function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptive, step = 0.001,
         start = first_guess(arm, logs[1].t, logs[1].commands, logs[1].angles; hold),
-        free = SERVO_FIELDS, tie_armature = false, max_delay = 0.2, iterations = 50)
+        free = SERVO_FIELDS, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf)
     n = length(arm)
     for log in logs
         size(log.commands) == size(log.angles) == (length(log.t), n) ||
             throw(ArgumentError("commands and angles must have one row per sample and one column per joint"))
     end
-    # all joint angles of all logs, simulated with the given servos; `nothing` if any log fails
+    logs = reduce(vcat, [windows(log, window) for log in logs])
+    # all joint angles of all logs, simulated with the given servos, one log per thread;
+    # `nothing` if any log fails
     function simulated(servos, tol)
-        models = [simulate_arm(arm, servos, log.t, log.commands; angles0 = log.angles[1, :], tol, hold, solver, step)
-                  for log in logs]
+        models = fetch.([Threads.@spawn simulate_arm(arm, servos, log.t, log.commands; angles0 = log.angles[1, :],
+                             velocities0 = log.velocities0, tol, hold, solver, step) for log in logs])
         return any(isnothing, models) ? nothing : models
     end
     measured = reduce(vcat, [vec(log.angles) for log in logs])

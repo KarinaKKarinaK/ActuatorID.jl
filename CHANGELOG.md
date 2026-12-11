@@ -5,6 +5,8 @@
 - Second day on the real SO-101: 21 whole-arm logs in three poses with telemetry (`hardware/logs_arm`). The calibration of the first day, not refitted, is 8.2 mrad from the real arm on them, the official model 50.1 and the values `mujoco.sysid` fitted to the same data 12.9 (`hardware/second_day.sh`).
 - A second set of 21 whole-arm logs with new random moves (`hardware/logs_arm2`) gives the same picture: 8.0 to 8.9 mrad per pose with the calibration of the first day, 13.1 to 13.6 with the `mujoco.sysid` values, 51 to 52 with the official model.
 - Stricter head-to-head: `mujoco.sysid` given the delays fitted here before it fits the rest comes to 9.1 mrad on the 42 unseen logs, against 8.2 here and 13.1 without the delays. Most of the difference between the two tools is the delay.
+- `fit_arm(...; window = 10.0)` cuts long logs into pieces that start from the measured angles and speed, and all logs and pieces are simulated in parallel. Two step logs and one minute of teleoperation of the real arm fit in 82 s against 158 s, with the same result.
+- `simulate_arm` takes `velocities0`.
 - `hardware/teleoperate.py` records a follower copying a leader moved by hand; three runs are in `hardware/logs_teleop`. Two short logs with a 66 to 70 g payload are in `hardware/logs_payload`.
 - Fixed: a starting guess far from any sensible servo could overflow inside the search and stop the whole fit with an error. The search now takes a smaller step.
 - Both loggers take `--stay`, to end in the pose with the motors on, for an arm that does not hold a pose with the motors off (an SO-101 leader). `hardware/campaign_leader.sh` records a leader arm.
