@@ -26,7 +26,7 @@ delay, backlash and rotor inertia of every joint, with error bars, ready for MuJ
 | **34 ms** | to fit one joint: faster than the same fit in JAX (51 ms) and 500 times faster than SciPy (18 s) |
 | **3.6 to 1.0 mrad** | error on a joint with sticky friction, once a small neural network learns what the physics misses |
 
-> **Status.** Tested on a real SO-101 on 2026-12-10 and 2026-12-11, all six joints, 133 logs in the
+> **Status.** Tested on a real SO-101 on 2026-12-10 and 2026-12-11, all six joints, 141 logs in the
 > repository. The fitted model predicts moves it never saw to 3 to 6 mrad on five of
 > six joints, where a simulator without an actuator model is off by 110 to 215 mrad.
 > The other numbers on this page come from robot models running in MuJoCo and are
@@ -140,7 +140,7 @@ No log yet? `julia --project examples/quickstart.jl` makes one with known values
 
 ## Results on a real arm
 
-A real SO-101 follower (Feetech STS3215 servos at 7.4 V), logged at 170 Hz. 133 logs are
+A real SO-101 follower (Feetech STS3215 servos at 7.4 V), logged at 170 Hz. 141 logs are
 in the repository: every joint moved in turn with the others held (`hardware/logs`), the
 same again with the servo's own speed, load and current (`hardware/logs_telemetry`),
 and the whole arm moving at once (`hardware/logs_arm` and `hardware/logs_arm2` hold the 42 of the second day,
@@ -207,6 +207,27 @@ Most of the difference to `mujoco.sysid` is the command delay, which it cannot f
 when it is handed the delays fitted here and fits the rest (last column,
 `hardware/sysid_so101.py` with a third argument), it comes to 9.1 mrad against 8.2.
 Without a delay the values fitted here would be worse than its own (17.0 mrad).
+
+**Natural motion.** A leader arm moved by hand, the follower copying it
+(`hardware/teleoperate.py`): five runs of 60 s that are in no fit, the kind of motion a
+LeRobot recording holds ([results](hardware/results/so101_natural_motion.md),
+`sh hardware/natural_motion.sh so101_new_calib.xml`). "Mixed" fits use two step logs
+and a sixth such run. Mean error, all joints, mrad RMS:
+
+| Values from | Natural motion, 5 runs | Step moves, 38 unseen logs |
+|---|---|---|
+| Official model | 40.5 | 50.9 |
+| ActuatorID.jl, step logs | 7.4 | 8.3 |
+| ActuatorID.jl, mixed | 6.2 | 8.6 |
+| `mujoco.sysid`, step logs | 9.4 | 13.2 |
+| `mujoco.sysid`, step logs, given our delays | 7.2 | 9.1 |
+| `mujoco.sysid`, mixed | 8.0 | 12.9 |
+| `mujoco.sysid`, mixed, given our delays | 10.2 | 11.6 |
+
+A minute of ordinary teleoperation in the fit improves natural motion by a sixth and
+costs little on step moves. With a 66 to 70 g object in the gripper and no change to
+the simulation, the joints that carry it are 40 to 80% further off (elbow 8 to 11 mrad
+without, 13 to 18 with; `hardware/logs_payload`).
 
 The elbow stays the weakest joint. The servo's own telemetry shows why this model form
 has a floor there: at rest the motor drive follows the position error at 3.4 to 6.2 per
