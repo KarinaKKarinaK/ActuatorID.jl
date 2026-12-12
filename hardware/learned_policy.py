@@ -79,7 +79,8 @@ class Policy:
 
 def load_policy(path, seed=0, duration=12.0):
     """A trained policy from its file, for `hardware/log_feetech_arm.py --signal policy:PATH`."""
-    return Policy(np.load(path)["weights"], seed, duration)
+    weights = np.loadtxt(path, delimiter=",") if str(path).endswith(".csv") else np.load(path)["weights"]
+    return Policy(weights, seed, duration)
 
 
 def build(xml, fitted):
@@ -184,7 +185,7 @@ def main():
         print("mrad RMS (`hardware/learned_policy.py score`).\n")
         print("| Policy trained in | " + " | ".join(NAMES) + " | all joints |")
         print("|---|" + "---|" * (len(NAMES) + 1))
-        for name in ["none", *SETS]:
+        for name in ["none", *SETS, "gradient_so101_calibrated_mixed"]:
             runs = sorted(FOLDER.glob(f"real_learned_{name}_*.csv"))
             if not runs:
                 continue

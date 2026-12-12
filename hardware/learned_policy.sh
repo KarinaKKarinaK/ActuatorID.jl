@@ -13,8 +13,10 @@ set -eu
 pose=3:2500,2:1400,1:2047,4:2047,5:2047,6:2047
 names=shoulder_pan,shoulder_lift,elbow_flex,wrist_flex,wrist_roll,gripper
 for run in 1 2 3; do
-    for policy in none official actuatorid actuatorid_mixed; do
+    for policy in none official actuatorid actuatorid_mixed gradient_so101_calibrated_mixed; do
+        file=hardware/policy/learned_$policy.npz
+        [ -f "$file" ] || file=hardware/policy/learned_$policy.csv  # trained in Julia, hardware/gradient_policy.jl
         python3 hardware/log_feetech_arm.py --pose $pose --names $names --move --amplitude 0.3 --rate 50 \
-            --duration 12 --signal policy:hardware/policy/learned_$policy.npz:$run --out hardware/policy/real_learned_${policy}_$run.csv
+            --duration 12 --signal policy:$file:$run --out hardware/policy/real_learned_${policy}_$run.csv
     done
 done
