@@ -20,12 +20,23 @@ import numpy as np
 SO101_VALUES = Path(__file__).parent / "so101_calibrated.toml"
 
 
+PRESETS = Path(__file__).parent / "presets"
+
+
+def presets():
+    """Names of the shipped presets: other people's arms, fitted on their public LeRobot datasets."""
+    return sorted(f.stem for f in PRESETS.glob("*.toml"))
+
+
 def load_values(values=SO101_VALUES):
-    """Fitted values per joint name, from a file written by `actuatorid-lerobot` or `save_servos`.
+    """Fitted values per joint name, from a file written by `actuatorid-lerobot` or `save_servos`,
+    or from a preset name such as "so101_rebeldot" (see `presets()`).
 
     The default is a real SO-101 follower (Feetech STS3215 at 7.4 V), fitted on two step
     logs and one minute of teleoperation; see hardware/results in the repository.
     """
+    if isinstance(values, str) and not Path(values).exists() and (PRESETS / f"{values}.toml").exists():
+        values = PRESETS / f"{values}.toml"
     with open(values, "rb") as file:
         return {joint["name"]: joint for joint in tomllib.load(file)["joint"]}
 

@@ -47,6 +47,10 @@ delayed = DelayedCommands(delays, model.opt.timestep)       # the servo delay Mu
 data.ctrl[:] = delayed(action)                              # every mj_step
 ```
 
+Six more arms ship as presets, fitted on other people's public LeRobot datasets:
+`calibrated_model(xml, "so101_rebeldot")`, and `presets()` lists them
+([how well each fits](hardware/results/presets.md)).
+
 **Have your own arm, or a LeRobot dataset of it?** Fit its values in one command. The
 first fit installs Julia, about five minutes once:
 

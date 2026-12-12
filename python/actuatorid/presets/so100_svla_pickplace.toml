@@ -1,0 +1,76 @@
+# SO-100 of the LeRobot team, dataset lerobot/svla_so100_pickplace.
+# Fitted by hardware/presets.sh; held-out errors in hardware/results/presets.md.
+# Angles in degrees, older LeRobot calibration (zero not the model zero). Arm description: so101.toml.
+
+[[joint]]
+name = "shoulder_pan"
+kp = 63.29966178
+kv = 3.597441241
+damping = 0.1505354003
+friction = 0.3432908526
+limit = 0.5448752301
+delay = 0.02154302676
+armature = 0.0004509483271
+kp_load = 0
+heldout_mrad = 3.644498767
+
+[[joint]]
+name = "shoulder_lift"
+kp = 14.28828887
+kv = 0.6373278893
+damping = 0.3078770583
+friction = 0.1527637576
+limit = 0.6922144905
+delay = 0.01793264247
+armature = 0.0004509483271
+kp_load = 0
+heldout_mrad = 5.886362874
+
+[[joint]]
+name = "elbow_flex"
+kp = 17.68452026
+kv = 0.4688160969
+damping = 0.4694321197
+friction = 0.4652844891
+limit = 1.318214215
+delay = 1.431701565e-12
+armature = 0.0004509483271
+kp_load = 0
+heldout_mrad = 9.375752164
+
+[[joint]]
+name = "wrist_flex"
+kp = 11.76939357
+kv = 0.5798551342
+damping = 0.2541025685
+friction = 0.08692846444
+limit = 0.3237054127
+delay = 0.01092782398
+armature = 0.0004509483271
+kp_load = 0
+heldout_mrad = 2.554713272
+
+[[joint]]
+name = "wrist_roll"
+kp = 98.07766781
+kv = 4.706234265
+damping = 3.682587709e-08
+friction = 0.8632026518
+limit = 0.8691907796
+delay = 0.02309333468
+armature = 0.0004509483271
+kp_load = 0
+heldout_mrad = 3.425072391
+
+[[joint]]
+name = "gripper"
+kp = 11.93383765
+kv = 0.04767093528
+damping = 6.996174513e-14
+friction = 1.08656823
+limit = 1.099385648
+delay = 9.299827257e-15
+armature = 0.0004509483271
+kp_load = 0
+heldout_mrad = 55.97397426
+

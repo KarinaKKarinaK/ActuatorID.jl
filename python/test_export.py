@@ -40,4 +40,8 @@ for name, joint in load_ranges().items():
 source = isaaclab(dt=0.005)
 assert compile(source, "cfg", "exec") and source.count("DelayedPDActuatorCfg(") == len(values)
 assert f"min_delay={round(values['elbow_flex']['delay'] / 0.005)}," in source
+# presets load by name
+from actuatorid.sim import presets
+assert "so101_rebeldot" in presets() and load_values("so101_rebeldot")["shoulder_lift"]["kp"] > 0
+
 print("export: set_values, ranges and the Isaac Lab configs check out")

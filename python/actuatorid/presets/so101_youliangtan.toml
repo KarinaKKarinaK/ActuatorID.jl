@@ -1,0 +1,70 @@
+# SO-101 of Hugging Face user youliangtan, dataset youliangtan/so101-table-cleanup.
+# Fitted by hardware/presets.sh; held-out errors in hardware/results/presets.md.
+# Angles were stored normalized, so they are nominal (200 degree range assumed). Arm description: so101.toml.
+
+[[joint]]
+name = "shoulder_pan"
+kp = 59.01692994
+kv = 2.873351302
+damping = 0.1605842495
+friction = 0.2829591112
+limit = 0.4434653165
+delay = 0.03141721447
+armature = 0.01422618728
+kp_load = 0
+
+[[joint]]
+name = "shoulder_lift"
+kp = 16.5369705
+kv = 1.330529479
+damping = 0.1877462383
+friction = 0.2514900643
+limit = 1.281555112
+delay = 0.006333316322
+armature = 0.01422618728
+kp_load = 0
+
+[[joint]]
+name = "elbow_flex"
+kp = 14.57729727
+kv = 0.6034354258
+damping = 0.6683759596
+friction = 0.2103023712
+limit = 1.812312005
+delay = 0.01144971244
+armature = 0.01422618728
+kp_load = 0
+
+[[joint]]
+name = "wrist_flex"
+kp = 15.86166034
+kv = 1.105366083
+damping = 0.2102080941
+friction = 0.04314111403
+limit = 0.6727730414
+delay = 0.02389345437
+armature = 0.01422618728
+kp_load = 0
+
+[[joint]]
+name = "wrist_roll"
+kp = 134.3592913
+kv = 10.3294149
+damping = 0.04895759445
+friction = 0.2556127839
+limit = 0.3660545837
+delay = 0.01999895459
+armature = 0.01422618728
+kp_load = 0
+
+[[joint]]
+name = "gripper"
+kp = 37.98265918
+kv = 0.8300323827
+damping = 0.5550797117
+friction = 4.347623121
+limit = 5.790127664
+delay = 1.583514168e-14
+armature = 0.01422618728
+kp_load = 0
+

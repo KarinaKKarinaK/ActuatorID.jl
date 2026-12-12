@@ -1,0 +1,76 @@
+# SO-101 of Hugging Face user RoboColosseum, dataset RoboColosseum/so101-upright-bottle.
+# Fitted by hardware/presets.sh; held-out errors in hardware/results/presets.md.
+# Angles were stored normalized, so they are nominal (200 degree range assumed). Arm description: so101.toml.
+
+[[joint]]
+name = "shoulder_pan"
+kp = 50.05456397
+kv = 1.545177876
+damping = 4.06240592e-09
+friction = 0.8555362057
+limit = 0.8935595138
+delay = 0.03060997679
+armature = 0.001015559435
+kp_load = 0
+heldout_mrad = 4.052667029
+
+[[joint]]
+name = "shoulder_lift"
+kp = 14.23122315
+kv = 0.7395137095
+damping = 0.3511029922
+friction = 0.5257701502
+limit = 1.479973754
+delay = 5.245082928e-10
+armature = 0.001015559435
+kp_load = 0
+heldout_mrad = 20.49001274
+
+[[joint]]
+name = "elbow_flex"
+kp = 17.00037651
+kv = 0.6811840616
+damping = 0.4338345259
+friction = 0.2934839151
+limit = 1.382158629
+delay = 0.01814227547
+armature = 0.001015559435
+kp_load = 0
+heldout_mrad = 18.17498236
+
+[[joint]]
+name = "wrist_flex"
+kp = 15.15298354
+kv = 1.218191294
+damping = 0.2471082395
+friction = 0.1184441154
+limit = 0.9086718478
+delay = 0.01199950556
+armature = 0.001015559435
+kp_load = 0
+heldout_mrad = 13.82254508
+
+[[joint]]
+name = "wrist_roll"
+kp = 102.7496735
+kv = 9.773240427
+damping = 0.05475745946
+friction = 0.3172579438
+limit = 0.4621190767
+delay = 0.001106631782
+armature = 0.001015559435
+kp_load = 0
+heldout_mrad = 8.234152892
+
+[[joint]]
+name = "gripper"
+kp = 7.107999466
+kv = 0.4454143125
+damping = 8.024230723e-16
+friction = 2.532625142
+limit = 2.588361539
+delay = 1.031397309e-15
+armature = 0.001015559435
+kp_load = 0
+heldout_mrad = 354.4336645
+

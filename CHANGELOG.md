@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Presets: values of five other SO-101s and one SO-100, fitted on their public LeRobot
+  datasets (`hardware/presets.sh`, `hardware/results/presets.md`). Load one by name:
+  `calibrated_model(xml, "so101_rebeldot")`; `actuatorid.sim.presets()` lists them. Two
+  SO-100 fits and a Koch fit are reported but not shipped: their values are not physical.
 - Load-dependent position gain, off by default: `JointServo` has `kp_load`, the gain in use is
   `kp * exp(-kp_load * |gravity torque|)`, fitted only when `free` names it. Python
   `actuatorid.sim.LoadDependentGain` applies it in MuJoCo each step. On the SO-101 fitted with
