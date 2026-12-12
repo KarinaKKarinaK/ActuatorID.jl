@@ -32,12 +32,14 @@ SETS = {
     "mujoco_sysid_delays": "so101_sysid_delay",
     "actuatorid": "so101_calibrated",
     "actuatorid_mixed": "so101_calibrated_mixed",
-    "actuatorid_ramp": "so101_calibrated_mixed_ramp",  # with the servos' acceleration limit, 39 rad/s^2
+    "actuatorid_ramp": "so101_calibrated_mixed_ramp",
+    "actuatorid_6logs": "so101_calibrated_6logs_ramp",  # six logs over three poses (hardware/more_logs.jl)  # with the servos' acceleration limit, 39 rad/s^2
 }
 if os.environ.get("ARM") == "leader":  # the SO-101 leader arm: its own fits, its own folder
     suffix = os.environ.get("SUFFIX", "")  # e.g. _3logs: the fits on three logs
     FOLDER = FOLDER / f"leader{suffix}"
-    SETS = {"plain": None, "official": "", "mujoco_sysid": f"so101leader_sysid_fitdelay{suffix}", "actuatorid": f"so101leader_calibrated{suffix}"}
+    SETS = {"plain": None, "official": "", "mujoco_sysid": f"so101leader_sysid_fitdelay{suffix}", "actuatorid": f"so101leader_calibrated{suffix}",
+            "actuatorid_6logs": "so101leader_calibrated_6logs"}
 ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # the servos' acceleration limit, about 39 rad/s^2
 
 

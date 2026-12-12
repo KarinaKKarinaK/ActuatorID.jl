@@ -25,6 +25,10 @@ Final real-arm session on the SO-101 follower, 2026-12-12. Every run pinned the 
 | actuatorid (3 runs) | 4.3 | 5.4 | 7.5 | 6.5 | 3.7 | 3.1 | 5.3 |
 | actuatorid_mixed (3 runs) | 4.7 | 5.2 | 7.6 | 10.0 | 3.9 | 4.3 | 6.3 |
 | actuatorid_ramp (3 runs) | 2.8 | 3.7 | 2.6 | 4.5 | 4.0 | 2.9 | 3.5 |
+| actuatorid_6logs (3 runs, added later) | 3.3 | 3.5 | 4.5 | 4.6 | 3.9 | 2.9 | 3.8 |
+
+`actuatorid_6logs` is the fit `actuatorid-calibrate` makes from six logs over three poses
+(`hardware/more_logs.jl`), no hand tuning.
 
 ## What it shows
 

@@ -7,4 +7,4 @@ Fits on 3 and on 6 logs, scored on the same held-out logs (`hardware/more_logs.j
 
 The six logs add the other two poses and a random move. More varied data helps both arms
 (31% and 13%), and it is what `actuatorid-calibrate` records. Values:
-`so101_calibrated_6logs.toml`, `so101leader_calibrated_6logs.toml`.
+`so101_calibrated_6logs_ramp.toml`, `so101leader_calibrated_6logs.toml`.

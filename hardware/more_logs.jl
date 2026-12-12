@@ -42,7 +42,7 @@ for (label, acc, three, more, test) in arms
     held = absolute.(test)
     cells = map((three, six)) do files
         r = fit_arm(arm, absolute.(files); start, hold = true, solver = :semi_implicit, tie_armature = true, iterations = 100, window = 10.0, acceleration = acc)
-        save_servos(joinpath(root, "hardware", "results", "$(label == "leader" ? "so101leader" : "so101")_calibrated_$(length(files))logs.toml"), names, r.servos)
+        save_servos(joinpath(root, "hardware", "results", "$(label == "leader" ? "so101leader" : "so101")_calibrated_$(length(files))logs$(acc === nothing ? "" : "_ramp").toml"), names, r.servos)
         sq, n = 0.0, 0
         for log in held
             m = simulate_arm(arm, r.servos, log.t, log.commands; angles0 = log.angles[1, :], hold = true, solver = :semi_implicit, acceleration = acc)

@@ -130,7 +130,8 @@ kept out of every fit:
 **Control on the real arm** ([session](hardware/results/so101_final_session.md)). Commands
 designed in MuJoCo with each set of values, played on the real SO-101, error to the
 reference path in mrad: stock model 16.9, `mujoco.sysid` 6.1 (5.1 given our delays),
-ActuatorID.jl with the servos' acceleration limit **3.5**. A feedback policy trained in the
+ActuatorID.jl with the servos' acceleration limit **3.5**, and **3.8** with the fit
+`actuatorid-calibrate` makes from six logs, no hand tuning. A feedback policy trained in the
 calibrated model tracks to 6.3 on the real arm, against 25.6 trained in the stock model. A
 policy trained on six other people's arms oscillated on ours; `hardware/check_policy.py`
 flags such policies in simulation before they reach the arm.

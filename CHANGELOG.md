@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
 
+- Real arm: commands designed with the six-log fit track to 3.8 mrad (3 runs), against 5.1
+  for `mujoco.sysid` and 16.9 stock. `RUNS` and `SETS` for `hardware/sim_to_real_policy.sh`.
 - `actuatorid-calibrate`: one command from recorded logs (LeRobot or CSV) to the values, the
   MuJoCo actuators, Isaac Lab and mjlab configs and a calibrated model, with the acceleration
   limit chosen on the fitted logs and a score on a log kept out. Leader arm: 59.0 to 9.6 mrad.
