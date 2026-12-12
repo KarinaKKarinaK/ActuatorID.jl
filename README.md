@@ -381,6 +381,10 @@ usually 30 frames per second, which is slow for motor gains.
   timesteps.
 - **Backlash, deadband, load-dependent friction and the motion profile are checked on
   synthetic logs only.** MuJoCo has none of them to compare with.
+- **Error bars are the noise of one recording, not how the arm varies.** Fits of the same
+  arm on other moves or with a payload land 2 to 9 standard errors away (to cover 95% of
+  them takes ±9, not ±2), so randomization ranges come from several fits, not from one
+  fit's error bars.
 - **Whole-arm fits take link masses as known.** Where gravity is too weak to give the
   torque scale, the rotor inertia has to be given, as on the Koch arm.
 - **Joint limits are not modelled.** Keep test moves away from them.

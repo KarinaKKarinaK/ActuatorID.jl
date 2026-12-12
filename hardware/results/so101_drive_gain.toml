@@ -1,0 +1,32 @@
+# drive gain, 1/rad: -load = gain * (command `delay` ago - angle) + offset, below full drive
+# fitted by hardware/drive_gain.py on logs_arm/so101_mid_small, mid_big and logs_teleop/so101_teleop1
+[[joint]]
+name = "shoulder_pan"
+drive_gain = 2.03521
+r2 = 0.735
+
+[[joint]]
+name = "shoulder_lift"
+drive_gain = 3.44096
+r2 = 0.648
+
+[[joint]]
+name = "elbow_flex"
+drive_gain = 3.17863
+r2 = 0.644
+
+[[joint]]
+name = "wrist_flex"
+drive_gain = 1.77569
+r2 = 0.769
+
+[[joint]]
+name = "wrist_roll"
+drive_gain = 1.64858
+r2 = 0.691
+
+[[joint]]
+name = "gripper"
+drive_gain = 1.83626
+r2 = 0.753
+

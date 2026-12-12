@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `hardware/gradient_policy.jl`: the feedback policy trained by exact gradients through the
+  Julia arm model (Levenberg-Marquardt, ForwardDiff), 33 s on a laptop. In MuJoCo it follows
+  the targets to 1.7 mrad against 5.5 for random search (4.98 with three times the rounds).
+- `hardware/design_arm.jl`: predicted error bars of every value for a candidate test move,
+  from the exact sensitivities; a 20 s sweep of the shoulder pan
+  (`hardware/design/pan_sweep.csv`) should pin its gain about twice as well as the best log.
+- `drive_gain` in `simulate_arm`/`fit_arm`: a hobby servo's motor, drive capped and back-EMF on
+  top, with the gain read off the logged load (`hardware/drive_gain.py`). On the SO-101 it
+  fits worse than one torque limit (`hardware/results/so101_drive.md`).
+- README: error bars are the noise of one recording; other fits of the same arm fall 2 to 9
+  standard errors away, so randomization ranges come from several fits.
+
 ## 0.13.0 (2026-12-12)
 
 - Exports: `actuatorid-export mjlab` writes one mjlab `BuiltinPositionActuatorCfg` per

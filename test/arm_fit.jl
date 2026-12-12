@@ -83,6 +83,14 @@ end
         @test occursin("""<joint name="shoulder_pan" armature="0.028" damping="0.6" frictionloss="0.052"/>""", xml)
         @test occursin("""<position name="shoulder_pan" joint="shoulder_pan" kp="17.8" kv="0.1" forcerange="-3.35 3.35" delay="0.004" nsample="3"/>""", xml)
         @test occursin("""nsample="5"/>""", mujoco_xml(names, servos; timestep = 0.001))
+        # the servo motor option: below full drive the same as kp * error, then capped at kp / drive_gain
+        arm1, _ = load_arm(joinpath(@__DIR__, "..", "validation", "data", "arm", "arm.toml"))
+        t1 = collect(0:0.01:0.5)
+        c1 = repeat(zeros(6)', length(t1)); c1[t1 .>= 0.1, 2] .= 0.2
+        s1 = fill(JointServo(; kp = 20.0, kv = 0.5, damping = 0.1, limit = 2.0, armature = 0.03), 6)
+        a1 = simulate_arm(arm1, s1, t1, c1; solver = :semi_implicit, drive_gain = fill(2.0, 6))
+        @test a1 !== nothing && all(isfinite, a1)
+        @test_throws ArgumentError simulate_arm(arm1, s1, t1, c1; drive_gain = fill(2.0, 6))
         # a joint without a torque limit gets no force range
         @test occursin("""<position name="wrist_roll" joint="wrist_roll" kp="20" kv="0"/>""", xml)
         urdf = urdf_xml(names, servos)

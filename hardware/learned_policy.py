@@ -157,6 +157,9 @@ def main():
         sims = {name: build(sys.argv[2], fitted) for name, fitted in SETS.items()}
         policies = {"none (command = target)": np.zeros((len(NAMES), len(SCALE)))}
         policies |= {f"trained in {name}": np.load(FOLDER / f"learned_{name}.npz")["weights"] for name in SETS}
+        # trained by exact gradients through the Julia arm model (hardware/gradient_policy.jl)
+        policies |= {f"gradients in Julia, {f.stem.removeprefix('learned_gradient_')}": np.loadtxt(f, delimiter=",")
+                     for f in sorted(FOLDER.glob("learned_gradient_*.csv"))}
         print("Each policy run in each model on five held-out target sequences of 12 s: error to the targets,")
         print("mrad RMS (`hardware/learned_policy.py sim`). The fitted models stand in for the real arm here.\n")
         print("| Policy | " + " | ".join(f"run in {name}" for name in SETS) + " |")

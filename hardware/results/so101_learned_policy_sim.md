@@ -7,6 +7,7 @@ mrad RMS (`hardware/learned_policy.py sim`). The fitted models stand in for the 
 | trained in official | 5.5 | 31.2 | 32.3 |
 | trained in actuatorid | 64.6 | 6.3 | 6.9 |
 | trained in actuatorid_mixed | 50.3 | 5.8 | 5.5 |
+| gradients in Julia, so101_calibrated_mixed | 22.7 | 2.3 | 1.7 |
 
 The official model follows the moving targets to 5.5 mrad with no policy at all, so
 training there finds nothing to change: the best policy it finds is to send the target
@@ -19,3 +20,13 @@ fitted model leads too much for the official model (50 to 65 mrad).
 These are predictions. `sh hardware/learned_policy.sh` runs the same policies, the same
 code, on the real arm, and `hardware/learned_policy.py score` writes
 `so101_learned_policy.md`.
+
+**Exact gradients instead of random search.** `hardware/gradient_policy.jl` trains the same
+policy (same inputs, scaling and limits) through the Julia arm model with the
+`so101_calibrated_mixed` values: Levenberg-Marquardt on the tracking error, the Jacobian
+from ForwardDiff, six training sequences of 4 s, 33 s on a laptop. Scored here in MuJoCo, a
+different simulator from the one it trained in, it follows the targets to 1.7 mrad in the
+mixed model and 2.3 in the other fitted one, against 5.5 and 5.8 for random search (100
+rounds, about 2.5 minutes). Given three times the rounds (300, about 8 minutes), random
+search reaches 4.98. The gradient policy also suffers less in the official model (22.7
+against 50.3), so it relies less on one exact delay.

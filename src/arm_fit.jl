@@ -98,9 +98,17 @@ in proportion to `step`.
 friction, as MuJoCo and BAM do: a joint whose push is below the friction stops dead
 instead of creeping. With `hold = true` each command acts through the whole step, as
 in MuJoCo. Values meant for MuJoCo, from logs of a gearbox that sticks, fit it more closely.
+
+`drive_gain`, one value per joint in 1/rad (fixed-step solvers only), switches to the
+motor of a hobby servo: the firmware's drive is `drive_gain * (target - angle)`, at most
+full, and the back-EMF acts on top of it, so the torque is
+`clamp(kp * (target - angle), ±kp / drive_gain) - kv * speed` and `limit` is not used.
+The servo reports that drive as its load, so `drive_gain` can be read off a log.
+On the SO-101 it fits worse than one torque limit (hardware/results/so101_drive.md): the
+limit there is a current limit, not full drive.
 """
 function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], velocities0 = nothing, tol = 1e-7,
-        hold = false, solver = :adaptive, step = 0.001)
+        hold = false, solver = :adaptive, step = 0.001, drive_gain = nothing)
     n = length(arm)
     size(commands) == (length(t), n) ||
         throw(ArgumentError("commands must have one row per sample and one column per joint"))
@@ -109,7 +117,8 @@ function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], v
     ramp = hold ? HOLD_RAMP : 1.0
     v0 = velocities0 === nothing ? zeros(T, n) : T.(velocities0)
     solver in (:semi_implicit, :stick_slip) &&
-        return semi_implicit(arm, servos, t, commands, T.(angles0), v0, ramp, step, solver === :stick_slip)
+        return semi_implicit(arm, servos, t, commands, T.(angles0), v0, ramp, step, solver === :stick_slip, drive_gain)
+    drive_gain === nothing || throw(ArgumentError("drive_gain needs solver = :semi_implicit or :stick_slip"))
     solver === :adaptive || throw(ArgumentError("solver must be :adaptive, :semi_implicit or :stick_slip, got $solver"))
     x0 = vcat(T.(angles0), v0)
     problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands, ramp))
@@ -120,7 +129,7 @@ end
 
 # Fixed steps with the speed-dependent forces taken at the end of the step: joint
 # damping always, and the motor's velocity gain while the motor is below its limit.
-function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false)
+function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false, drive_gain = nothing)
     n = length(arm)
     T = eltype(q)
     angles = Matrix{T}(undef, length(t), n)
@@ -135,9 +144,17 @@ function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false
             gravity = gravity_torques(arm, servos, q)
             for i in 1:n
                 s = servos[i]
-                wanted = kp_at(s, gravity, i) * (command_at(t, columns[i], time - s.delay + (stick ? h / 2 : zero(h)), ramp) - q[i]) - s.kv * v[i]
-                free = abs(wanted) < s.limit
-                drive[i] = clamp(wanted, -s.limit, s.limit) - s.damping * v[i]
+                push = kp_at(s, gravity, i) * (command_at(t, columns[i], time - s.delay + (stick ? h / 2 : zero(h)), ramp) - q[i])
+                if drive_gain === nothing
+                    wanted = push - s.kv * v[i]
+                    free = abs(wanted) < s.limit
+                    drive[i] = clamp(wanted, -s.limit, s.limit) - s.damping * v[i]
+                else
+                    # a servo's motor: the drive saturates, the back-EMF always acts
+                    cap = s.kp / drive_gain[i]
+                    free = true
+                    drive[i] = clamp(push, -cap, cap) - (s.kv + s.damping) * v[i]
+                end
                 stick || (drive[i] -= s.friction * tanh(v[i] / COULOMB_SMOOTHING))
                 # friction changes steeply around zero speed, so its slope is taken implicitly
                 # too; without that a light joint with strong friction is unstable
@@ -323,7 +340,7 @@ end
 
 function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptive, step = 0.001,
         start = first_guess(arm, logs[1].t, logs[1].commands, logs[1].angles; hold),
-        free = DEFAULT_FREE, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf)
+        free = DEFAULT_FREE, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf, drive_gain = nothing)
     n = length(arm)
     for log in logs
         size(log.commands) == size(log.angles) == (length(log.t), n) ||
@@ -334,11 +351,12 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
     # `nothing` if any log fails
     function simulated(servos, tol)
         models = fetch.([Threads.@spawn simulate_arm(something(log.arm, arm), servos, log.t, log.commands; angles0 = log.angles[1, :],
-                             velocities0 = log.velocities0, tol, hold, solver, step) for log in logs])
+                             velocities0 = log.velocities0, tol, hold, solver, step, drive_gain) for log in logs])
         return any(isnothing, models) ? nothing : models
     end
     measured = reduce(vcat, [vec(log.angles) for log in logs])
     free = collect(Symbol, free)
+    drive_gain === nothing || filter!(!=(:limit), free)  # the drive gain sets the limit
     all(in(SERVO_FIELDS), free) || throw(ArgumentError("free must name fields of JointServo, got $free"))
     tied = tie_armature && :armature in free
     own = tied ? filter(!=(:armature), free) : free   # values every joint has for itself
