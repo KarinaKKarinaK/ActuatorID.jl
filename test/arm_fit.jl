@@ -81,7 +81,8 @@ end
     @testset "MuJoCo and URDF text" begin
         xml = mujoco_xml(names, servos)
         @test occursin("""<joint name="shoulder_pan" armature="0.028" damping="0.6" frictionloss="0.052"/>""", xml)
-        @test occursin("""<position name="shoulder_pan" joint="shoulder_pan" kp="17.8" kv="0.1" forcerange="-3.35 3.35"/>""", xml)
+        @test occursin("""<position name="shoulder_pan" joint="shoulder_pan" kp="17.8" kv="0.1" forcerange="-3.35 3.35" delay="0.004" nsample="3"/>""", xml)
+        @test occursin("""nsample="5"/>""", mujoco_xml(names, servos; timestep = 0.001))
         # a joint without a torque limit gets no force range
         @test occursin("""<position name="wrist_roll" joint="wrist_roll" kp="20" kv="0"/>""", xml)
         urdf = urdf_xml(names, servos)

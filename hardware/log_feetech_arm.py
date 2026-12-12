@@ -73,7 +73,7 @@ def main() -> None:
     parser.add_argument("--amplitude", type=float, default=0.2, help="largest move from the pose, rad")
     parser.add_argument("--duration", type=float, default=10.0, help="length of the log, s")
     parser.add_argument("--rate", type=float, default=200.0, help="target samples per second")
-    parser.add_argument("--signal", default="steps", help="steps (default), random:SEED or file:PATH")
+    parser.add_argument("--signal", default="steps", help="steps (default), random:SEED, file:PATH or policy:PATH:SEED")
     parser.add_argument("--full", action="store_true", help="also record speed, load, voltage and current of every servo")
     parser.add_argument("--stay", action="store_true", help="end in the pose with the motors on, for an arm that does not hold a pose with the motors off")
     args = parser.parse_args()
@@ -105,8 +105,14 @@ def main() -> None:
         import numpy as np
         table = np.genfromtxt(args.signal[5:], delimiter=",", names=True)
         signals = [lambda now, c=table[f"command_{n}"]: float(np.interp(now, table["t"], c)) for n in names]
+    elif args.signal.startswith("policy:"):
+        # a feedback policy from hardware/learned_policy.py: commands from the angles just read
+        from learned_policy import load_policy
+        path, seed = args.signal[7:].rsplit(":", 1)
+        policy = load_policy(path, int(seed), args.duration)
     else:
-        sys.exit("signal must be steps, random:SEED or file:PATH")
+        sys.exit("signal must be steps, random:SEED, file:PATH or policy:PATH:SEED")
+    closed_loop = args.signal.startswith("policy:")
 
     def travel(servo: int, origin: int, target: int) -> None:
         """Move slowly, 0.3 rad/s, and give up if the servo is held back on the way."""
@@ -145,6 +151,19 @@ def main() -> None:
             time.sleep(1.0)  # come to rest before the log starts
         began = time.perf_counter()
         while (now := time.perf_counter() - began) <= args.duration:
+            if closed_loop:
+                positions = read_positions(port, servos)
+                if None in positions:
+                    missed += 1  # keep the last commands until the next good read
+                else:
+                    angles = [(p - c) * to_rad for p, c in zip(positions, centre)]
+                    commands = [float(c) for c in policy(now, angles)] if args.move else [0.0] * len(servos)
+                    rows.append((now, commands, angles))
+                    if args.move:
+                        write_goals(port, servos, [c + max(-reach, min(reach, round(u / to_rad))) for c, u in zip(centre, commands)])
+                # on a fixed grid of ticks, as in the simulation the policy learned in; a late tick is not made up
+                time.sleep(max(0.0, (int(now * args.rate) + 1) / args.rate - (time.perf_counter() - began)))
+                continue
             commands = [signal(now) if args.move else 0.0 for signal in signals]
             if args.move:
                 write_goals(port, servos, [c + max(-reach, min(reach, round(u / to_rad))) for c, u in zip(centre, commands)])

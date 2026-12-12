@@ -40,12 +40,16 @@ pip install "actuatorid[mujoco]"
 ```
 
 ```python
-from actuatorid.sim import calibrated_model, DelayedCommands
+import mujoco
+from actuatorid.sim import calibrated_model, prime
 
-model, delays = calibrated_model("so101_new_calib.xml")     # the official model, real-arm actuator values
-delayed = DelayedCommands(delays, model.opt.timestep)       # the servo delay MuJoCo does not have
-data.ctrl[:] = delayed(action)                              # every mj_step
+model, _ = calibrated_model("so101_new_calib.xml")   # the official model, real-arm actuator values and delays
+data = mujoco.MjData(model)
+prime(model, data)                                   # after every reset: fill the delay buffers
 ```
+
+The delay goes in as MuJoCo's own actuator `delay` (MuJoCo 3.5 and newer). On older
+versions `calibrated_model` returns the delays for `DelayedCommands` instead.
 
 Six more arms ship as presets, fitted on other people's public LeRobot datasets:
 `calibrated_model(xml, "so101_rebeldot")`, and `presets()` lists them
@@ -97,19 +101,22 @@ A real SO-101 following a leader arm moved by hand, replayed in MuJoCo: the 8 se
 Error of the simulated arm against the real one in MuJoCo, all joints, mrad RMS, on logs
 kept out of every fit:
 
-| Test on a real SO-101 | Official model | ActuatorID.jl | `mujoco.sysid` | `mujoco.sysid`, given our delays |
-|---|---|---|---|---|
-| Step moves, 38 logs, three poses, a day after the fit | 50.9 | 8.3 | 12.9 | 9.1 |
-| Leader arm moved by hand, 5 runs | 40.5 | 6.2 | 8.0 | 7.2 |
-| 250 g in the gripper, 3 logs, both fitted with payload logs | 35.7 | 8.6 | not run | 10.5 |
+| Test on a real SO-101 | Official model | ActuatorID.jl | `mujoco.sysid` | `mujoco.sysid`, fitting its own delay | `mujoco.sysid`, given our delays |
+|---|---|---|---|---|---|
+| Step moves, 38 logs, three poses, a day after the fit | 50.9 | 8.3 | 12.9 | 9.1 | 9.1 |
+| Leader arm moved by hand, 5 runs | 40.5 | 6.2 | 8.0 | 7.3 | 7.2 |
+| 250 g in the gripper, 3 logs, both fitted with payload logs | 35.7 | 8.6 | not run | 11.4 | 10.5 |
 
 - Each tool gets the same training logs and the same start, and is scored by the same
   MuJoCo replay. Each tool's column shows its best variant on that row (fitted on step
   logs only, or with a teleoperation run added). One set of values for both rows gives
   8.6 and 6.2 here, 12.9 and 8.0 for `mujoco.sysid`, 11.6 and 10.2 given our delays.
-- Most of the difference to `mujoco.sysid` is the command delay, which it cannot fit
-  and MuJoCo does not have. Handed the delays fitted here, it comes within about 1 mrad
-  on the empty arm and 2 mrad with the payload.
+- Most of the difference to `mujoco.sysid` is the command delay. Set up as usual it fits
+  none; its `SignalTransform` can fit one on the predicted angles (`hardware/sysid_so101.py
+  ... fit`), and then it comes within about 1 mrad on the empty arm and 3 mrad with the
+  payload. Its delays come out longer than ours on the shoulder lift and elbow (60 to 66
+  against 35 to 37 ms, and 43 against 21 to 32 ms). Handed the delays fitted here instead, it is
+  about as close.
 - Log by log ([table](hardware/results/so101_paired.md)): on the 42 step logs of the
   second day ours is closer than `mujoco.sysid` on every log, and closer than
   `mujoco.sysid` given our delays on 35 of 42, by 0.8 mrad (95% interval 0.5 to 1.1).
@@ -338,8 +345,11 @@ usually 30 frames per second, which is slow for motor gains.
   the time constant, the torque or acceleration limit, the delay and the deadband can be
   measured, not gain and damping separately. See [More arms](docs/RESULTS_SIM.md#more-arms).
 - **Not yet shown that a controller or policy trained on these values works better on
-  the real arm.** The test is ready (`hardware/sim_to_real_policy.py`) and needs an
-  afternoon with the arm.
+  the real arm.** Two tests are ready and need an afternoon with the arm: commands
+  designed in MuJoCo (`hardware/sim_to_real_policy.py`) and a small feedback policy
+  trained in MuJoCo and run closed loop (`hardware/learned_policy.py`). In simulation the
+  fitted models predict 31 mrad for the policy trained in the official model and 6 for
+  one trained with fitted values ([prediction](hardware/results/so101_learned_policy_sim.md)).
 - **One follower and one leader arm measured directly**, five more through public
   datasets at 20 to 30 frames per second with nominal angles. A real servo also has a voltage-dependent
   torque limit and temperature effects that are not in the model.
@@ -353,8 +363,12 @@ usually 30 frames per second, which is slow for motor gains.
   ([results](hardware/results/so101_load_gain.md)).
 - **The Isaac Lab export is not tried inside Isaac Lab here.** It is checked to be valid
   Python with the field names of Isaac Lab 2.x; PhysX and MuJoCo also step differently.
-- **The delay has to be applied by the user.** MuJoCo has no actuator delay; in Python
-  `actuatorid.DelayedCommands` holds each command back by the fitted delay.
+- **The delay buffer has to be primed after a reset.** MuJoCo 3.5 and newer delay the
+  command themselves, but fill the buffer with zeros, so for the length of the delay the
+  arm is driven toward zero. `actuatorid.sim.prime` fills it with the current command;
+  replayed on the real logs this matches the delay applied by hand to within 0.04 mrad,
+  and without it the error is 0.3 mrad higher. MuJoCo rounds the delay up to whole
+  timesteps.
 - **Backlash, deadband, load-dependent friction and the motion profile are checked on
   synthetic logs only.** MuJoCo has none of them to compare with.
 - **Whole-arm fits take link masses as known.** Where gravity is too weak to give the

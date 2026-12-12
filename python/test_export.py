@@ -7,7 +7,7 @@ import mujoco
 import numpy as np
 
 from actuatorid.export import isaaclab, load_ranges, ranges_from, sample, save_ranges, set_values
-from actuatorid.sim import SO101_VALUES, apply_values, load_values, save_values
+from actuatorid.sim import SO101_VALUES, DelayedCommands, apply_values, load_values, prime, save_values
 
 XML = """<mujoco><worldbody><body><joint name="elbow_flex" axis="0 1 0"/><geom size="0.05" mass="0.2"/>
 <body pos="0 0 0.1"><joint name="unfitted" axis="0 1 0"/><geom size="0.05" mass="0.1"/></body></body></worldbody>
@@ -15,12 +15,34 @@ XML = """<mujoco><worldbody><body><joint name="elbow_flex" axis="0 1 0"/><geom s
 
 # set_values on a compiled model gives the same model as apply_values on the spec
 values = load_values()
+delay = values["elbow_flex"]["delay"]
 spec = mujoco.MjSpec.from_string(XML)
-expected_delays = apply_values(spec, values)
+assert apply_values(spec, values) == [0.0, 0.0]  # the delay is in the spec now
 expected, model = spec.compile(), mujoco.MjModel.from_xml_string(XML)
-assert set_values(model, values) == expected_delays
+assert set_values(model, values) == [delay, 0.0]  # no delay buffer in this one: left to DelayedCommands
 for field in ("dof_armature", "dof_damping", "dof_frictionloss", "actuator_gainprm", "actuator_biasprm", "actuator_forcerange", "actuator_forcelimited"):
     assert np.allclose(getattr(model, field), getattr(expected, field)), field
+assert np.isclose(expected.actuator_delay[0], delay) and expected.actuator_history[0, 0] > 0
+assert set_values(expected, values) == [0.0, 0.0]
+
+# MuJoCo's own delay, primed, moves the arm as DelayedCommands does, to within 0.1 mrad
+def run(m, delays):
+    data = mujoco.MjData(m)
+    data.ctrl[:] = [0.3, 0.0]
+    prime(m, data)
+    delayed, out = DelayedCommands(delays, m.opt.timestep), []
+    for step in range(200):
+        data.ctrl[:] = delayed([0.3 if step < 50 else -0.4, 0.1])
+        mujoco.mj_step(m, data)
+        out.append(data.qpos.copy())
+    return np.array(out)
+assert np.allclose(run(expected, [0.0, 0.0]), run(model, [delay, 0.0]), atol=1e-4)
+short = mujoco.MjModel.from_xml_string(XML.replace('kp="5"/>', f'kp="5" delay="{delay}" nsample="2"/>', 1))
+try:
+    prime(short, mujoco.MjData(short))
+    raise AssertionError("a buffer too short for its delay should raise")
+except ValueError:
+    pass
 
 # ranges: two fits span every value, a draw stays inside, the file round-trips
 with tempfile.TemporaryDirectory() as folder:
@@ -44,4 +66,4 @@ assert f"min_delay={round(values['elbow_flex']['delay'] / 0.005)}," in source
 from actuatorid.sim import presets
 assert "so101_rebeldot" in presets() and load_values("so101_rebeldot")["shoulder_lift"]["kp"] > 0
 
-print("export: set_values, ranges and the Isaac Lab configs check out")
+print("export: delays, set_values, ranges and the Isaac Lab configs check out")

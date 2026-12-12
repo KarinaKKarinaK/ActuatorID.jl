@@ -43,9 +43,10 @@ The calibrated values are in [hardware/results/so101_calibrated.xml](../hardware
 ready to paste into the model, and as a table with error bars in
 [so101_calibration.md](../hardware/results/so101_calibration.md). The official model
 moves much faster than the real servo: it has a position gain of 998 N m/rad where
-the arm behaves like 40 to 90, and no delay where the arm has 11 to 34 ms. MuJoCo has
-no actuator delay, so the replay delays each command itself
-(`hardware/replay_mujoco.py`); a policy trained in simulation needs the same.
+the arm behaves like 40 to 90, and no delay where the arm has 11 to 34 ms. The replay
+delays each command itself (`hardware/replay_mujoco.py`); MuJoCo's own actuator delay
+(MuJoCo 3.5 and newer, which `actuatorid.sim` now uses) gives the same errors to within
+0.04 mrad once its buffer is primed with the first command.
 `sh hardware/sim_to_real.sh so101_new_calib.xml` reproduces the table. The values are
 from one arm at 7.4 V with the pose range of these logs; another arm, supply or
 firmware setting will differ, which is what the tool is for.
@@ -65,9 +66,11 @@ steps as well as the steps above ([results](../hardware/results/so101_second_day
 | gripper | 49.6 | 4.1 | 8.6 | 4.1 |
 | all joints | 50.7 | 8.2 | 13.1 | 9.1 |
 
-Most of the difference to `mujoco.sysid` is the command delay, which it cannot fit:
-when it is handed the delays fitted here and fits the rest (last column,
-`hardware/sysid_so101.py` with a third argument), it comes to 9.1 mrad against 8.2.
+Most of the difference to `mujoco.sysid` is the command delay, which it fits only when
+asked to: set up without one it comes to 13.1 mrad. With its `SignalTransform` fitting a
+delay on the predicted angles (`hardware/sysid_so101.py ... fit`) it comes to 10.0, and
+handed the delays fitted here (last column, a values file as third argument) to 9.1,
+against 8.2.
 Without a delay the values fitted here would be worse than its own (17.0 mrad).
 
 **Natural motion.** A leader arm moved by hand, the follower copying it
@@ -85,6 +88,8 @@ and a sixth such run. Mean error, all joints, mrad RMS:
 | `mujoco.sysid`, step logs, given our delays | 7.2 | 9.1 |
 | `mujoco.sysid`, mixed | 8.0 | 12.9 |
 | `mujoco.sysid`, mixed, given our delays | 10.2 | 11.6 |
+| `mujoco.sysid`, step logs, fitting its own delay | 7.9 | 10.0 |
+| `mujoco.sysid`, mixed, fitting its own delay | 7.3 | 9.1 |
 
 A minute of ordinary teleoperation in the fit improves natural motion by a sixth and
 costs little on step moves. With a 66 to 70 g object in the gripper and no change to
@@ -110,7 +115,7 @@ In MuJoCo, with the payload placed in the jaws (`hardware/replay_mujoco.py --pay
 the same logs give 8.6 mrad at 250 g and 7.4 at 66 to 70 g, against 15.5 and 8.4 for
 the values fitted on the empty arm and 13.9 and 8.8 for those of `mujoco.sysid` given
 our delays and fitted on the empty arm. Fitted on the same payload logs, `mujoco.sysid`
-given our delays comes to 10.5 at 250 g; fitted on the empty arm only, it is better
+given our delays comes to 10.5 at 250 g, and 11.4 fitting its own delay; fitted on the empty arm only, it is better
 than ActuatorID.jl ([table](../hardware/results/so101_loads.md#like-for-like-with-mujocosysid-in-mujoco)). The payload does not have to be weighed: `fit_payload` tries a range of
 masses and found 302 g for the object its owner put at about 250 g, with an error
 curve that is flat from 280 to 400 g.

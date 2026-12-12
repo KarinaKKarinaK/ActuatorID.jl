@@ -17,12 +17,18 @@ pip install "actuatorid[mujoco]"
 ```
 
 ```python
-from actuatorid.sim import calibrated_model, DelayedCommands
+import mujoco
+from actuatorid.sim import calibrated_model, prime
 
-model, delays = calibrated_model("so101_new_calib.xml")   # the official model with values of a real SO-101
-delayed = DelayedCommands(delays, model.opt.timestep)
-data.ctrl[:] = delayed(action)                            # every mj_step
+model, _ = calibrated_model("so101_new_calib.xml")   # the official model with values of a real SO-101
+data = mujoco.MjData(model)
+prime(model, data)                                   # after every reset: fill the delay buffers
 ```
+
+The command delay goes in as MuJoCo's actuator `delay` (MuJoCo 3.5 and newer), sized for
+the model's timestep, so change the timestep in the file, not after loading. On older
+MuJoCo, `calibrated_model` returns the delays and `DelayedCommands(delays, model.opt.timestep)`
+applies them: `data.ctrl[:] = delayed(action)` every step.
 
 `calibrated_model(xml, "my_arm.toml")` takes your own fitted values instead, and
 `python -m actuatorid.sim so101_new_calib.xml so101_calibrated.xml` writes a calibrated
@@ -37,10 +43,15 @@ actuatorid-export ranges fit_a.toml fit_b.toml fit_c.toml --margin 0.1 --out ran
 
 ```python
 from actuatorid.export import load_ranges, sample, set_values
+from actuatorid.sim import prime
 
 delays = set_values(model, sample(load_ranges(), rng))    # at each reset, on a compiled MjModel
-delayed = DelayedCommands(delays, model.opt.timestep)
+prime(model, data)
 ```
+
+`set_values` puts the drawn delay into MuJoCo's actuator delay when the model's buffer is
+long enough, so compile the model from `apply_values` with values at the top of the delay
+range. Any delay that does not fit comes back for `DelayedCommands`.
 
 `load_ranges()` without a file gives the span of three fits of a real SO-101: step
 moves, teleoperation and a 250 g payload. The Isaac Lab field names are those of Isaac

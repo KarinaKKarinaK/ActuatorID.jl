@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- The command delay now goes into MuJoCo as its own actuator `delay` (MuJoCo 3.5 and
+  newer): `apply_values`, `calibrated_model`, `write_calibrated`, `export.set_values` and
+  Julia's `mujoco_xml` (new `timestep` keyword) write `delay` and `nsample`. The earlier
+  docs said MuJoCo has no actuator delay; that was out of date. On older MuJoCo the
+  delays still come back for `DelayedCommands`. New `actuatorid.sim.prime` fills the
+  delay buffers after a reset, without which the arm is driven toward zero for the length
+  of the delay (0.3 mrad worse on the real logs; primed, within 0.04 mrad of the delay
+  applied by hand).
+- `mujoco.sysid` fitting its own delay: `hardware/sysid_so101.py ... fit` uses its
+  `SignalTransform` delay on the predicted angles. The docs said it cannot fit a delay;
+  it can, and the comparison tables now have that column.
+- `hardware/learned_policy.py`: a small feedback policy trained in MuJoCo (random
+  search, linear per joint) in the official and the calibrated model, scored in every
+  model and, through `hardware/log_feetech_arm.py --signal policy:PATH:SEED`, on the real arm.
+
 ## 0.12.0 (2026-12-12)
 
 - The 189 real SO-101 logs and fitted values as a Hugging Face dataset:

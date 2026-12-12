@@ -55,7 +55,9 @@ and edit them. `PORT`, `PREFIX`, `OUT` and `FULL=--full` are taken from the envi
 | `fit_so101.jl` | fits every joint and scores the fits on logs kept out |
 | `calibrate_so101.jl` | fits the actuators of the official MuJoCo model to whole-arm logs |
 | `replay_mujoco.py`, `sim_to_real.sh` | replay the logs in MuJoCo, before and after calibration |
-| `sysid_so101.py` | the same calibration with `mujoco.sysid`, for comparison |
+| `sysid_so101.py` | the same calibration with `mujoco.sysid`, for comparison; `fit` as third argument lets it fit a delay too |
+| `sim_to_real_policy.py`, `.sh` | commands designed in MuJoCo with each set of values, played on the arm |
+| `learned_policy.py`, `.sh` | a feedback policy trained in MuJoCo with each set of values, run closed loop on the arm |
 | `telemetry_summary.py` | top speed, load, current and voltage the servos reported |
 
 Results of the arm recorded on 2026-12-10 are in `results/`.

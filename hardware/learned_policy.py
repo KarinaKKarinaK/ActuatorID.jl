@@ -1,0 +1,186 @@
+"""Sim-to-real test of a learned feedback policy: trained in MuJoCo, run on the real arm.
+
+A small policy reads the joint angles 50 times a second and sets the position commands
+so that every joint follows a moving target, a sum of slow and fast waves (0.2 to 1.2 Hz). It is
+linear per joint, trained by random search (Mania et al., 2018), once in the official
+model and once with each set of fitted values. Following a moving target on a servo with
+10 to 40 ms of delay and a soft gain is where timing matters: the policy has to command
+ahead of the target by the right amount, and one that learned in a model without the
+delay or with the wrong gain leads by the wrong amount on the real arm.
+
+    python hardware/learned_policy.py train so101_new_calib.xml     # writes hardware/policy/learned_*.npz
+    python hardware/learned_policy.py sim so101_new_calib.xml       # every policy in every model
+    sh hardware/learned_policy.sh                                   # the real arm runs each policy
+    python hardware/learned_policy.py score > hardware/results/so101_learned_policy.md
+
+The delay is MuJoCo's own actuator delay (MuJoCo 3.5 or newer), put in by
+`actuatorid.sim.apply_values`. Angles and commands are relative to the mid pose, as the
+loggers write them. Needs mujoco and numpy.
+"""
+import sys
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+ROOT = Path(__file__).parent
+sys.path.insert(0, str(ROOT.parent / "python"))
+from actuatorid.sim import apply_values, prime  # noqa: E402
+
+NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+POSE = np.array([2047, 1400, 2500, 2047, 2047, 2047])
+ZERO = np.array([2048, 2048, 2048, 2048, 2048, 1426])
+OFFSET = (POSE - ZERO) * 2 * np.pi / 4096
+RATE, TIMESTEP, AMPLITUDE, REACH = 50, 0.001, 0.2, 0.3
+SCALE = np.array([0.2, 2.0, 0.2, 0.2, 1.0, 1.0])  # typical size of each input: error, speed, last action, angle, target speed, 1
+FOLDER = ROOT / "policy"
+SETS = {"official": None, "actuatorid": "so101_calibrated", "actuatorid_mixed": "so101_calibrated_mixed"}
+
+
+def targets(seed, duration):
+    """Times and per-joint targets: three waves of 0.2 to 1.2 Hz each, at most AMPLITUDE, from 0."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(0, duration, 1 / RATE)
+    path = np.zeros((len(t), len(NAMES)))
+    for j in range(len(NAMES)):
+        frequency, phase = rng.uniform(0.2, 1.2, 3), rng.uniform(0, 2 * np.pi, 3)
+        wave = np.sum(np.sin(2 * np.pi * frequency * t[:, None] + phase) - np.sin(phase), axis=1)
+        path[:, j] = AMPLITUDE * wave / np.max(np.abs(wave)) * np.clip(t / 1.0, 0, 1)  # eased in over the first second
+    return t, path
+
+
+class Policy:
+    """Commands from angles, the same code in simulation and on the arm.
+
+    Per joint the command is the target plus `weights . inputs`, the inputs being the
+    error to the target, the speed, the last such addition, the angle, the target's speed
+    and 1, each scaled to about one. The addition is held within REACH.
+    """
+
+    def __init__(self, weights, seed=0, duration=12.0):
+        self.weights = np.asarray(weights, dtype=float)
+        self.t, self.path = targets(seed, duration)
+        self.rate = np.gradient(self.path, 1 / RATE, axis=0)
+        self.last_angles, self.last_time, self.last_action = None, None, np.zeros(len(NAMES))
+
+    def target(self, now):
+        return self.path[min(int(now * RATE + 1e-9), len(self.path) - 1)]
+
+    def __call__(self, now, angles):
+        angles = np.asarray(angles, dtype=float)
+        speed = np.zeros(len(NAMES)) if self.last_angles is None else (angles - self.last_angles) / max(now - self.last_time, 1e-3)
+        target, rate = self.target(now), self.rate[min(int(now * RATE + 1e-9), len(self.path) - 1)]
+        inputs = np.stack([target - angles, speed, self.last_action, angles, rate, np.ones(len(NAMES))], axis=1) / SCALE
+        action = np.clip(np.sum(self.weights * inputs, axis=1), -REACH, REACH)
+        self.last_angles, self.last_time, self.last_action = angles, now, action
+        return np.clip(target + action, -REACH, REACH)
+
+
+def load_policy(path, seed=0, duration=12.0):
+    """A trained policy from its file, for `hardware/log_feetech_arm.py --signal policy:PATH`."""
+    return Policy(np.load(path)["weights"], seed, duration)
+
+
+def build(xml, fitted):
+    """The official model, with fitted values and delays in place if given."""
+    spec = mujoco.MjSpec.from_file(str(xml))
+    spec.option.timestep = TIMESTEP
+    spec.option.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
+    if fitted:
+        apply_values(spec, ROOT / "results" / f"{fitted}.toml")
+    model = spec.compile()
+    return model, [model.jnt_qposadr[model.joint(n).id] for n in NAMES], [model.actuator(n).id for n in NAMES]
+
+
+def rollout(sim, weights, seed, duration):
+    """Run the policy in the model. Returns the angles and targets at every tick."""
+    model, address, motor = sim
+    data = mujoco.MjData(model)
+    data.qpos[address] = OFFSET
+    data.ctrl[motor] = OFFSET
+    mujoco.mj_forward(model, data)
+    prime(model, data)
+    policy = Policy(weights, seed, duration)
+    angles, wanted, actions = [], [], []
+    for k in range(len(policy.t)):
+        q = data.qpos[address] - OFFSET
+        data.ctrl[motor] = policy(k / RATE, q) + OFFSET
+        angles.append(q.copy()); wanted.append(policy.target(k / RATE)); actions.append(policy.last_action)
+        mujoco.mj_step(model, data, nstep=round(1 / (RATE * TIMESTEP)))
+    return np.array(angles), np.array(wanted), np.array(actions)
+
+
+def reward(sim, weights, seed, duration=4.0):
+    angles, wanted, actions = rollout(sim, weights, seed, duration)
+    return -1000 * (np.mean((angles - wanted) ** 2) + 0.05 * np.mean(np.diff(actions, axis=0) ** 2))
+
+
+def train(sim, rounds=100, directions=16, best=8, step=0.02, noise=0.03, seed=0):
+    """Augmented random search, version V1-t: try +/- random changes, keep the best directions."""
+    rng = np.random.default_rng(seed)
+    weights = np.zeros((len(NAMES), len(SCALE)))
+    check = lambda w: np.mean([reward(sim, w, 500 + k) for k in range(3)])  # fixed sequences, none used in training
+    best_weights, best_score = weights, check(weights)
+    for round_ in range(rounds):
+        deltas = rng.standard_normal((directions, *weights.shape))
+        episode = 1000 * seed + round_
+        plus = np.array([reward(sim, weights + noise * d, episode) for d in deltas])
+        minus = np.array([reward(sim, weights - noise * d, episode) for d in deltas])
+        keep = np.argsort(-np.maximum(plus, minus))[:best]
+        spread = np.std(np.concatenate([plus[keep], minus[keep]])) or 1.0
+        weights = weights + step / (best * spread) * np.einsum("k,kij->ij", plus[keep] - minus[keep], deltas[keep])
+        if round_ % 5 == 4 and (score := check(weights)) > best_score:
+            best_weights, best_score = weights, score
+    return best_weights  # the best seen on the check sequences, so training never ends worse than it began
+
+
+def tracking(sim, weights, seeds=range(100, 105), duration=12.0):
+    """Error to the targets, mrad RMS over the held-out target sequences."""
+    errors = [rollout(sim, weights, seed, duration)[:2] for seed in seeds]
+    return 1000 * np.sqrt(np.mean(np.concatenate([a - w for a, w in errors]) ** 2))
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    if mode == "train":
+        FOLDER.mkdir(exist_ok=True)
+        np.savez(FOLDER / "learned_none.npz", weights=np.zeros((len(NAMES), len(SCALE))))  # command = target
+        for name, fitted in SETS.items():
+            sim = build(sys.argv[2], fitted)
+            weights = train(sim)
+            np.savez(FOLDER / f"learned_{name}.npz", weights=weights)
+            print(f"{name}: {tracking(sim, weights):.1f} mrad in its own model, {tracking(sim, np.zeros_like(weights)):.1f} with no policy")
+    elif mode == "sim":
+        sims = {name: build(sys.argv[2], fitted) for name, fitted in SETS.items()}
+        policies = {"none (command = target)": np.zeros((len(NAMES), len(SCALE)))}
+        policies |= {f"trained in {name}": np.load(FOLDER / f"learned_{name}.npz")["weights"] for name in SETS}
+        print("Each policy run in each model on five held-out target sequences of 12 s: error to the targets,")
+        print("mrad RMS (`hardware/learned_policy.py sim`). The fitted models stand in for the real arm here.\n")
+        print("| Policy | " + " | ".join(f"run in {name}" for name in SETS) + " |")
+        print("|---|" + "---|" * len(SETS))
+        for label, weights in policies.items():
+            print(f"| {label} | " + " | ".join(f"{tracking(sim, weights):.1f}" for sim in sims.values()) + " |")
+    elif mode == "score":
+        print("Policies trained in MuJoCo, run on the real arm. Error of the real arm to the targets,")
+        print("mrad RMS (`hardware/learned_policy.py score`).\n")
+        print("| Policy trained in | " + " | ".join(NAMES) + " | all joints |")
+        print("|---|" + "---|" * (len(NAMES) + 1))
+        for name in ["none", *SETS]:
+            runs = sorted(FOLDER.glob(f"real_learned_{name}_*.csv"))
+            if not runs:
+                continue
+            errors = []
+            for run in runs:
+                log = np.genfromtxt(run, delimiter=",", names=True)
+                angles = np.column_stack([log[f"angle_{n}"] for n in NAMES])
+                policy = Policy(np.zeros((len(NAMES), len(SCALE))), seed=int(run.stem.split("_")[-1]))
+                errors.append(1000 * (angles - np.array([policy.target(now) for now in log["t"]])))
+            e = np.concatenate(errors)
+            cells = " | ".join(f"{np.sqrt(np.mean(e[:, j] ** 2)):.1f}" for j in range(len(NAMES)))
+            print(f"| {name} ({len(runs)} runs) | {cells} | {np.sqrt(np.mean(e ** 2)):.1f} |")
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

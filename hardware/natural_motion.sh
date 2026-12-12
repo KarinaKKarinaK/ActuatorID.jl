@@ -21,3 +21,5 @@ table "mujoco.sysid, fitted on the same two step logs of the first day" --fitted
 table "mujoco.sysid, the same, given the delays fitted here" --fitted hardware/results/so101_sysid_delay.toml
 table "mujoco.sysid, mixed fit" --fitted hardware/results/so101_sysid_mixed.toml
 table "mujoco.sysid, mixed fit, given the delays of the mixed fit here" --fitted hardware/results/so101_sysid_mixed_delay.toml
+table "mujoco.sysid, fitting its own delay (hardware/sysid_so101.py ... fit)" --fitted hardware/results/so101_sysid_fitdelay.toml
+table "mujoco.sysid, mixed fit, fitting its own delay" --fitted hardware/results/so101_sysid_mixed_fitdelay.toml

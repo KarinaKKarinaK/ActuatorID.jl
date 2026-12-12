@@ -103,8 +103,10 @@ def sample(ranges, rng=None):
 def set_values(model, values):
     """Put values into a compiled `MjModel` in place, cheap enough for every reset.
 
-    Same fields as `sim.apply_values`, which works on a spec before compiling. Returns
-    the delay of every actuator in order, for `DelayedCommands`.
+    Same fields as `sim.apply_values`, which works on a spec before compiling. The delay
+    goes into MuJoCo's actuator delay when the model was compiled with a buffer long enough
+    for it (from `apply_values` with the largest delay you will draw); call `sim.prime`
+    after the reset. Returns the delay each actuator still needs from `DelayedCommands`.
     """
     import mujoco
 
@@ -121,7 +123,12 @@ def set_values(model, values):
         model.actuator_biasprm[i, 1], model.actuator_biasprm[i, 2] = -joint["kp"], -joint["kv"]
         model.actuator_forcerange[i] = (-joint["limit"], joint["limit"])
         model.actuator_forcelimited[i] = 1
-        delays.append(joint["delay"])
+        samples = model.actuator_history[i, 0] if hasattr(model, "actuator_history") else 0
+        if samples and (samples - 1) * model.opt.timestep >= joint["delay"] - 1e-9:
+            model.actuator_delay[i] = joint["delay"]
+            delays.append(0.0)
+        else:
+            delays.append(joint["delay"])
     return delays
 
 

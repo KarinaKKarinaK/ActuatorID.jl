@@ -2,15 +2,19 @@
 
     from actuatorid.sim import calibrated_model, DelayedCommands
 
-    model, delays = calibrated_model("so101_new_calib.xml")       # the SO-101 values shipped here
-    delayed = DelayedCommands(delays, model.opt.timestep)
-    data.ctrl[:] = delayed(action)                                 # once per mj_step
+    model, _ = calibrated_model("so101_new_calib.xml")   # the SO-101 values shipped here, delay included
+    data = mujoco.MjData(model)
+    prime(model, data)                                   # after every reset
+
+The command delay goes into the model as MuJoCo's actuator `delay` (MuJoCo 3.5 and
+newer). On older versions it comes back from `calibrated_model` for `DelayedCommands`.
 
 Or write a calibrated copy of the model file, for tools that load an XML:
 
     python -m actuatorid.sim so101_new_calib.xml so101_calibrated.xml
 """
 
+import math
 import sys
 import tomllib
 from pathlib import Path
@@ -51,9 +55,11 @@ def save_values(joints, path):
 def apply_values(spec, values=SO101_VALUES):
     """Put fitted values into a `mujoco.MjSpec` whose joints and position actuators have the joint names.
 
-    Sets armature, damping and friction loss of each joint, and gain, velocity gain and
-    force range of its actuator. Returns the delay of every actuator in the spec's order,
-    in seconds, for `DelayedCommands`: MuJoCo has no actuator delay.
+    Sets armature, damping and friction loss of each joint, and gain, velocity gain, force
+    range and command delay of its actuator. The delay uses MuJoCo's actuator `delay`, with a
+    history buffer sized for the spec's timestep, so set the timestep first. Call `prime`
+    after each reset. Returns the delay each actuator still needs from `DelayedCommands`,
+    in the spec's order: zero, except on MuJoCo older than 3.5, which has no actuator delay.
     """
     table = load_values(values) if isinstance(values, (str, Path)) else values
     delays = []
@@ -69,12 +75,17 @@ def apply_values(spec, values=SO101_VALUES):
         gain[0], bias[1], bias[2] = joint["kp"], -joint["kp"], -joint["kv"]
         actuator.gainprm, actuator.biasprm = gain, bias
         actuator.forcerange, actuator.forcelimited = [-joint["limit"], joint["limit"]], True
-        delays.append(joint["delay"])
+        if hasattr(actuator, "delay") and joint["delay"] > 0:
+            actuator.delay, actuator.nsample = joint["delay"], math.ceil(joint["delay"] / spec.option.timestep) + 1
+            delays.append(0.0)
+        else:
+            delays.append(joint["delay"])
     return delays
 
 
 def calibrated_model(xml, values=SO101_VALUES):
-    """Load a MuJoCo model with fitted values in place. Returns the `MjModel` and the actuator delays."""
+    """Load a MuJoCo model with fitted values in place. Returns the `MjModel` and the delays
+    still to apply with `DelayedCommands` (zeros on MuJoCo 3.5 and newer, see `apply_values`)."""
     import mujoco
 
     spec = mujoco.MjSpec.from_file(str(xml))
@@ -82,10 +93,30 @@ def calibrated_model(xml, values=SO101_VALUES):
     return spec.compile(), delays
 
 
+def prime(model, data, ctrl=None):
+    """Fill each actuator's delay buffer with its current command (or `ctrl`). Call after every reset.
+
+    Without this MuJoCo feeds a delayed actuator zeros until its first real command is old
+    enough, and the arm drops toward zero for the length of the delay. Raises if a buffer
+    is too short for its delay, which happens when the timestep is lowered after compiling.
+    """
+    import mujoco
+
+    ctrl = data.ctrl if ctrl is None else np.asarray(ctrl, dtype=float)
+    for i in range(model.nu):
+        samples = model.actuator_history[i, 0] if hasattr(model, "actuator_history") else 0
+        if not samples:
+            continue
+        if (samples - 1) * model.opt.timestep < model.actuator_delay[i] - 1e-9:
+            raise ValueError(f"actuator {i}: {samples} samples at {model.opt.timestep} s cannot hold a {model.actuator_delay[i]} s delay; set the timestep before compiling")
+        mujoco.mj_initCtrlHistory(model, data, i, None, np.full(samples, ctrl[i]))
+
+
 def write_calibrated(xml, out, values=SO101_VALUES):
     """Write a copy of a MuJoCo model file with fitted values in place, next to the original's meshes.
 
-    Returns the delays, which the file cannot hold. The copy is written in the folder of the
+    The file holds the delays on MuJoCo 3.5 and newer; returns the delays it could not hold,
+    as `apply_values` does. The copy is written in the folder of the
     original unless `out` names another folder, in which case mesh paths may need adjusting.
     """
     import mujoco
@@ -99,8 +130,8 @@ def write_calibrated(xml, out, values=SO101_VALUES):
 class DelayedCommands:
     """Hold back each actuator's command by its fitted delay.
 
-    MuJoCo has no actuator delay, and a real servo reacts 10 to 35 ms after a command
-    is sent. Without the delay a simulation is several mrad further from the real arm,
+    For MuJoCo older than 3.5, which has no actuator delay, and for delays that change
+    per episode. A real servo reacts 10 to 35 ms after a command is sent. Without the delay a simulation is several mrad further from the real arm,
     and a policy trained in it never meets the lag it will have on the robot.
 
         delayed = DelayedCommands(delays, model.opt.timestep)
@@ -129,7 +160,10 @@ if __name__ == "__main__":
     if len(sys.argv) not in (3, 4):
         sys.exit("usage: python -m actuatorid.sim model.xml out.xml [values.toml]")
     found = write_calibrated(sys.argv[1], sys.argv[2], *sys.argv[3:])
-    print(f"wrote {sys.argv[2]}; apply these delays to the commands, in actuator order (s): {[round(d, 4) for d in found]}")
+    if any(found):
+        print(f"wrote {sys.argv[2]}; this MuJoCo has no actuator delay, so apply these to the commands, in actuator order (s): {[round(d, 4) for d in found]}")
+    else:
+        print(f"wrote {sys.argv[2]}, command delays included (MuJoCo 3.5 or newer)")
 
 
 class LoadDependentGain:

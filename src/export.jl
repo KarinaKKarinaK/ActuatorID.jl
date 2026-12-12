@@ -16,16 +16,20 @@ end
 number(value) = @sprintf("%.6g", value)
 
 """
-    mujoco_xml(names, servos)
+    mujoco_xml(names, servos; timestep = 0.002)
 
 MuJoCo XML for fitted joints: the `armature`, `damping` and `frictionloss` attributes
-of each joint, and a position actuator with the fitted gains and force range. Copy
-the attributes onto the joints of your model and the actuators into its `<actuator>`
-block. The command delay has no MuJoCo attribute; it is listed in a comment.
-A load-dependent gain (`kp_load`) has none either: `kp` is the gain with no gravity
-load, and `kp_load` is listed in the comment for `actuatorid.sim.LoadDependentGain`.
+of each joint, and a position actuator with the fitted gains, force range and command
+delay. Copy the attributes onto the joints of your model and the actuators into its
+`<actuator>` block. The delay uses MuJoCo's `delay` and `nsample` attributes (MuJoCo 3.5
+and newer), with a buffer sized for `timestep`, your model's timestep in seconds; on
+older versions remove both and delay the commands yourself. After a reset, fill the
+buffer with the current command (`actuatorid.sim.prime` in Python), or the arm sees
+zeros for the length of the delay. A load-dependent gain (`kp_load`) has no MuJoCo
+attribute: `kp` is the gain with no gravity load, and `kp_load` is listed in a comment
+for `actuatorid.sim.LoadDependentGain`.
 """
-function mujoco_xml(names, servos)
+function mujoco_xml(names, servos; timestep = 0.002)
     io = IOBuffer()
     println(io, "<!-- joint attributes -->")
     for (name, s) in zip(names, servos)
@@ -34,7 +38,9 @@ function mujoco_xml(names, servos)
     println(io, "<actuator>")
     for (name, s) in zip(names, servos)
         range = isfinite(s.limit) ? """ forcerange="-$(number(s.limit)) $(number(s.limit))\"""" : ""
-        println(io, """  <position name="$name" joint="$name" kp="$(number(s.kp))" kv="$(number(s.kv))"$range/>  <!-- command delay $(number(s.delay)) s$(iszero(s.kp_load) ? "" : ", kp_load $(number(s.kp_load)) 1/(N m), not a MuJoCo attribute") -->""")
+        delay = s.delay > 0 ? """ delay="$(number(s.delay))" nsample="$(ceil(Int, s.delay / timestep - 1e-9) + 1)\"""" : ""
+        load = iszero(s.kp_load) ? "" : "  <!-- kp_load $(number(s.kp_load)) 1/(N m), not a MuJoCo attribute -->"
+        println(io, """  <position name="$name" joint="$name" kp="$(number(s.kp))" kv="$(number(s.kv))"$range$delay/>$load""")
     end
     println(io, "</actuator>")
     return String(take!(io))

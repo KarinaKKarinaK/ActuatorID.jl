@@ -4,9 +4,11 @@ Fits the actuators of the official SO-101 model with `mujoco.sysid` on the two r
 whole-arm logs that `hardware/calibrate_so101.jl` uses, from the same starting
 values, and writes the result in the same format, so that
 `hardware/replay_mujoco.py --fitted` scores both on the logs kept out of the fit.
-`mujoco.sysid` fits no command delay here; MuJoCo has none.
+With a third argument `fit`, `mujoco.sysid` also fits a delay per joint, as a delay on
+the predicted joint angle (its `SignalTransform`); without it, it fits none.
 
     python hardware/sysid_so101.py so101_new_calib.xml hardware/results/so101_sysid.toml
+    python hardware/sysid_so101.py so101_new_calib.xml hardware/results/so101_sysid_fitdelay.toml fit
 
 Needs `mujoco` 3.10 or newer and `numpy`.
 """
@@ -83,7 +85,14 @@ def main():
     # an optional third argument: a file of fitted values whose delays are given to
     # mujoco.sysid, which cannot fit a delay itself. Each command is shifted by it.
     delays = dict.fromkeys(NAMES, 0.0)
-    if len(sys.argv) > 3:
+    fit_delay = len(sys.argv) > 3 and sys.argv[3] == "fit"
+    transform = None
+    if fit_delay:
+        transform = sysid.SignalTransform()
+        for name in NAMES:
+            params.add(sysid.Parameter(f"{name}_delay", nominal=0.02, min_value=0.0, max_value=0.1))
+            transform.delay(f"{name}_pos", params[f"{name}_delay"])
+    elif len(sys.argv) > 3 and sys.argv[3]:
         import tomllib
         with open(sys.argv[3], "rb") as file:
             delays = {joint["name"]: joint["delay"] for joint in tomllib.load(file)["joint"]}
@@ -115,10 +124,13 @@ def main():
         body = held.body(hand).add_body(name="payload", pos=[0.0, 0.0, -0.08])
         body.add_geom(type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.01, 0, 0], mass=0.25, contype=0, conaffinity=0)
         groups.append(sequences("held", held, held.compile(), sys.argv[5].split(",")))
-    residual_fn = sysid.build_residual_fn(models_sequences=groups)
+    residual_fn = sysid.build_residual_fn(models_sequences=groups, modify_residual=transform.apply if transform else None)
     began = time.perf_counter()
     fitted, _ = sysid.optimize(initial_params=params, residual_fn=residual_fn, optimizer="mujoco", verbose=False)
     print(f"mujoco.sysid: {time.perf_counter() - began:.0f} s")
+    if fit_delay:
+        delays = {name: float(fitted[f"{name}_delay"].value[0]) for name in NAMES}
+        print("delays (ms):", {name: round(1000 * d, 1) for name, d in delays.items()})
 
     with open(sys.argv[2], "w") as file:
         for name in NAMES:
