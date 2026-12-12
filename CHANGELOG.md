@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `fit_acceleration` and `actuatorid-lerobot --acceleration fit`: the acceleration limit chosen
+  per arm on the fitted logs. 40 rad/s^2 on the SO-101 here, none on all six public datasets
+  behind the presets (`hardware/results/presets_acceleration.md`), so the presets are unchanged.
+- Drift test (`hardware/drift.sh`, `hardware/results/so101_drift.md`): 12 minutes of motion move
+  the error by 0.3 mrad.
+
 - Final real-arm session (`hardware/results/so101_final_session.md`): designed commands
   3.5 mrad with the acceleration limit against 5.1 for the best `mujoco.sysid` variant and 16.9
   stock; a calibrated policy 6.3 against 25.6 stock. Negative results kept: the refit round

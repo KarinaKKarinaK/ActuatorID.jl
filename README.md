@@ -415,8 +415,11 @@ usually 30 frames per second, which is slow for motor gains.
   arm on other moves or with a payload land 2 to 9 standard errors away (to cover 95% of
   them takes ±9, not ±2), so randomization ranges come from several fits, not from one
   fit's error bars.
-- **The acceleration limit is measured on one SO-101.** Other servos or firmware may differ;
-  fit it on your arm if the error stays high. A policy trained without the ramp fails with it: in MuJoCo the
+- **A multithreaded fit from Python can crash inside Julia** (seen on one dataset, twice).
+  Set `PYTHON_JULIACALL_THREADS=1` if it does; the fit is slower but finishes.
+- **The acceleration limit is measured on one SO-101.** On six public LeRobot datasets
+  (teleoperated, 30 Hz) it never shows, so fit it (`fit_acceleration`, `--acceleration fit`)
+  rather than assume it ([table](hardware/results/presets_acceleration.md)). A policy trained without the ramp fails with it: in MuJoCo the
   best one goes from 2.3 to 59 mrad. Train with it (`learned_policy.py lm ... VALUES^39.0`).
 - **Whole-arm fits take link masses as known.** Where gravity is too weak to give the
   torque scale, the rotor inertia has to be given, as on the Koch arm.
