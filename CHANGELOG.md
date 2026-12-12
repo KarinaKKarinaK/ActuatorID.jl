@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Load-dependent position gain, off by default: `JointServo` has `kp_load`, the gain in use is
+  `kp * exp(-kp_load * |gravity torque|)`, fitted only when `free` names it. Python
+  `actuatorid.sim.LoadDependentGain` applies it in MuJoCo each step. On the SO-101 fitted with
+  250 g logs it cuts the 250 g error from 8.6 to 7.5 mrad and empty step moves from 10.9 to
+  9.9 mrad in MuJoCo; it needs payload logs (hardware/results/so101_load_gain.md).
+- `actuatorid-export isaaclab`: fitted values as Isaac Lab `DelayedPDActuatorCfg`s, one per
+  joint, delay in physics steps. Checked to be valid Python, not run inside Isaac Lab here.
+- Domain randomization: `actuatorid.export` makes ranges from several fits (`ranges`),
+  draws from them (`sample`) and puts a draw into a compiled MuJoCo model at each reset
+  (`set_values`). SO-101 ranges from three fits of the real arm ship with the package.
+- `actuatorid-lerobot --check values.toml`: replays new episodes with saved values and flags
+  joints whose error grew more than 1.5 times. Fits now store each joint's held-out error.
+
 ## 0.11.0 (2026-12-11)
 
 - Python: `actuatorid.sim` uses fitted values in MuJoCo without Julia: `calibrated_model`,

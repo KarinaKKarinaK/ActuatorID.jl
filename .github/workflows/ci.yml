@@ -38,7 +38,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e python
+      - run: pip install -e "python[mujoco]"
+      - run: python python/test_export.py
       - run: python python/test_actuatorid.py
         env:
           ACTUATORID_JL_PATH: ${{ github.workspace }}

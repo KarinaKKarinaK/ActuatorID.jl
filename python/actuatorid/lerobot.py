@@ -10,6 +10,11 @@ Writes `<out>.xml`, the joint and actuator lines to paste into the MuJoCo model,
 `<out>.toml` with the same values. With `--model so101_new_calib.xml` it also writes a
 calibrated copy of that model file, ready to load.
 
+With `--check values.toml` nothing is fitted: every chosen episode is replayed with
+saved values and each joint's error is set against the error it had when the values
+were fitted. A joint that is now much worse has a worn servo, a loose horn or a changed
+calibration. Run it on each new recording session to catch that early.
+
 The arm is an SO-100 or SO-101 unless `--arm` names another description (as
 `validation/mujoco_arm.py` of ActuatorID.jl writes it) and `--start` its starting values.
 
@@ -57,6 +62,35 @@ def episodes(parquet, units="degrees", range_deg=None, chosen=None):
     return logs
 
 
+def check(arm, values_file, logs, tolerance):
+    """Replay `logs` with saved values; print each joint's error against the one at fit time."""
+    import actuatorid
+    from actuatorid.core import _SERVO
+
+    from .sim import load_values
+
+    table = load_values(values_file)
+    joints = [{k: joint[k] for k in _SERVO if k in joint} for joint in table.values()]
+    squares = np.zeros(len(joints))
+    samples = 0
+    for log in logs:
+        model = actuatorid.simulate_arm(arm, joints, log["t"], log["commands"], log["angles"][0])
+        squares += np.sum((model - log["angles"]) ** 2, axis=0)
+        samples += len(log["t"])
+    worse = []
+    print(f"replayed {len(logs)} episodes with {values_file}, mrad RMS")
+    print("| Joint | At fit time | Now | |")
+    print("|---|---|---|---|")
+    for (name, joint), square in zip(table.items(), squares):
+        now, before = 1000 * float(np.sqrt(square / samples)), joint.get("heldout_mrad")
+        # ponytail: 1 mrad floor so a joint fitted to near zero is not flagged for noise
+        flag = before is not None and now > tolerance * max(before, 1.0)
+        worse += [name] if flag else []
+        print(f"| {name} | {'' if before is None else f'{before:.1f}'} | {now:.1f} | {'CHECK' if flag else ''} |")
+    print(f"worse than {tolerance} times the fit: {', '.join(worse)}; refit or check those servos" if worse else "no joint got worse")
+    return 1 if worse else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("parquet", help="episode or chunk file of the dataset")
@@ -66,6 +100,8 @@ def main():
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="calibrated range of the joints, for normalized data")
     parser.add_argument("--arm", default=HERE / "so101.toml", help="description of the links (default: SO-101)")
     parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: fitted on a real SO-101)")
+    parser.add_argument("--check", default=None, help="values file written by an earlier fit: replay with it, fit nothing, flag joints that got worse")
+    parser.add_argument("--tolerance", type=float, default=1.5, help="with --check, flag a joint whose error grew by more than this factor")
     parser.add_argument("--model", default=None, help="MuJoCo model file of the arm: also write a calibrated copy of it, in its folder so the meshes are found")
     args = parser.parse_args()
     if args.units == "normalized" and args.range_deg is None:
@@ -74,6 +110,8 @@ def main():
     import actuatorid  # starts Julia, so only after the arguments are checked
 
     logs = episodes(args.parquet, args.units, args.range_deg, args.episodes)
+    if args.check:
+        return check(args.arm, args.check, logs, args.tolerance)
     if len(logs) < 2:
         parser.error("need at least two episodes: one to fit, one to test")
     with open(args.start, "rb") as file:
@@ -87,7 +125,9 @@ def main():
     print("| Joint | No model | Fitted | kp | delay, ms |")
     print("|---|---|---|---|---|")
     for i, joint in enumerate(result["joints"]):
-        print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {rms(model[:, i] - test['angles'][:, i]):.1f} | "
+        error = rms(model[:, i] - test["angles"][:, i])
+        joint["values"]["heldout_mrad"] = error  # for --check later; the fit ignores it
+        print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {error:.1f} | "
               f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
     Path(f"{args.out}.xml").write_text(result["mujoco_xml"])
     from .sim import save_values
@@ -104,4 +144,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

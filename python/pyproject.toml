@@ -24,9 +24,10 @@ mujoco = ["mujoco>=3.2"]
 
 [project.scripts]
 actuatorid-lerobot = "actuatorid.lerobot:main"
+actuatorid-export = "actuatorid.export:main"
 
 [project.urls]
 Homepage = "https://github.com/KarinaKKarinaK/ActuatorID.jl"
 
 [tool.setuptools.package-data]
-actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml", "so101_calibrated.toml"]
+actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml", "so101_calibrated.toml", "so101_ranges.toml", "presets/*.toml"]

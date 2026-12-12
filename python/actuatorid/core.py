@@ -81,6 +81,7 @@ def simulate(result, t, command, angle0=None, hold=True):
 
 
 _SERVO = [str(name) for name in jl.seval("fieldnames(JointServo)")]
+_DEFAULT_FREE = [name for name in _SERVO if name != "kp_load"]  # the load-dependent gain is fitted only when asked for
 _fit_arm = jl.seval("""
 function (path, ts, commands, angles, start, free, tie_armature, hold, window, iterations)
     arm, joints = load_arm(path)
@@ -100,8 +101,8 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
     MuJoCo model). Each log is a dict with `t` and the arrays `commands` and `angles`,
     one row per sample and one column per joint, in radians as the model measures
     them. `start` is one dict per joint with the starting values of `kp`, `kv`,
-    `damping`, `friction`, `limit`, `delay` and `armature`; `free` names the values
-    to fit (default: all). `window`, in seconds, cuts longer logs into pieces that are
+    `damping`, `friction`, `limit`, `delay` and `armature` (and optionally `kp_load`);
+    `free` names the values to fit (default: all but `kp_load`, the load-dependent gain). `window`, in seconds, cuts longer logs into pieces that are
     fitted in parallel: use about 10 for teleoperated episodes.
 
     Returns a dict with `joints` (name, fitted values and standard errors of every
@@ -116,8 +117,8 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
         as_list(*[np.asarray(log["t"], float) for log in logs]),
         as_list(*[np.asarray(log["commands"], float) for log in logs]),
         as_list(*[np.asarray(log["angles"], float) for log in logs]),
-        as_list(*[jl.Dict(joint) for joint in start]),
-        as_list(*(free or _SERVO)),
+        as_list(*[jl.Dict({k: v for k, v in joint.items() if k in _SERVO}) for joint in start]),  # files may hold names and notes
+        as_list(*(free or _DEFAULT_FREE)),
         tie_armature,
         hold,
         float(window),
@@ -141,7 +142,7 @@ end
 
 def simulate_arm(arm_toml, joints, t, commands, angles0=None, hold=True):
     """Angles of all joints for the given commands. `joints` is `fit_arm(...)["joints"]`, or one dict of values per joint."""
-    values = [joint.get("values", joint) for joint in joints]
+    values = [{k: v for k, v in joint.get("values", joint).items() if k in _SERVO} for joint in joints]
     as_list = jl.seval("(items...) -> collect(Any, items)")
     commands = np.asarray(commands, float)
     start = commands[0] if angles0 is None else np.asarray(angles0, float)

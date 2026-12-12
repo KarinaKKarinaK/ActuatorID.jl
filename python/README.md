@@ -28,6 +28,30 @@ data.ctrl[:] = delayed(action)                            # every mj_step
 `python -m actuatorid.sim so101_new_calib.xml so101_calibrated.xml` writes a calibrated
 copy of the model file for tools that load one.
 
+## Isaac Lab and domain randomization, no Julia
+
+```sh
+actuatorid-export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py      # Isaac Lab DelayedPDActuatorCfg per joint
+actuatorid-export ranges fit_a.toml fit_b.toml fit_c.toml --margin 0.1 --out ranges.toml
+```
+
+```python
+from actuatorid.export import load_ranges, sample, set_values
+
+delays = set_values(model, sample(load_ranges(), rng))    # at each reset, on a compiled MjModel
+delayed = DelayedCommands(delays, model.opt.timestep)
+```
+
+`load_ranges()` without a file gives the span of three fits of a real SO-101: step
+moves, teleoperation and a 250 g payload. The Isaac Lab field names are those of Isaac
+Lab 2.x; the export is checked to be valid Python but not run inside Isaac Lab here.
+
+## Checking an arm later
+
+`actuatorid-lerobot new.parquet --units normalized --range-deg 200 --out x --check my_arm.toml`
+replays new episodes with saved values and flags joints whose error grew more than
+1.5 times (`--tolerance`). It exits with 1 when one did, so it can run in a script.
+
 ## Fitting
 
 ```python

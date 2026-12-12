@@ -22,6 +22,8 @@ MuJoCo XML for fitted joints: the `armature`, `damping` and `frictionloss` attri
 of each joint, and a position actuator with the fitted gains and force range. Copy
 the attributes onto the joints of your model and the actuators into its `<actuator>`
 block. The command delay has no MuJoCo attribute; it is listed in a comment.
+A load-dependent gain (`kp_load`) has none either: `kp` is the gain with no gravity
+load, and `kp_load` is listed in the comment for `actuatorid.sim.LoadDependentGain`.
 """
 function mujoco_xml(names, servos)
     io = IOBuffer()
@@ -32,7 +34,7 @@ function mujoco_xml(names, servos)
     println(io, "<actuator>")
     for (name, s) in zip(names, servos)
         range = isfinite(s.limit) ? """ forcerange="-$(number(s.limit)) $(number(s.limit))\"""" : ""
-        println(io, """  <position name="$name" joint="$name" kp="$(number(s.kp))" kv="$(number(s.kv))"$range/>  <!-- command delay $(number(s.delay)) s -->""")
+        println(io, """  <position name="$name" joint="$name" kp="$(number(s.kp))" kv="$(number(s.kv))"$range/>  <!-- command delay $(number(s.delay)) s$(iszero(s.kp_load) ? "" : ", kp_load $(number(s.kp_load)) 1/(N m), not a MuJoCo attribute") -->""")
     end
     println(io, "</actuator>")
     return String(take!(io))
@@ -81,6 +83,8 @@ Read joint names and values written by [`save_servos`](@ref).
 """
 function load_servos(path)
     joints = TOML.parsefile(path)["joint"]
-    servos = [JointServo((Float64(joint[String(field)]) for field in fieldnames(JointServo))...) for joint in joints]
+    # files written before kp_load existed have no such key: zero, one gain for every load
+    servos = [JointServo((Float64(field === :kp_load ? get(joint, "kp_load", 0.0) : joint[String(field)]) for field in fieldnames(JointServo))...)
+              for joint in joints]
     return [joint["name"] for joint in joints], servos
 end

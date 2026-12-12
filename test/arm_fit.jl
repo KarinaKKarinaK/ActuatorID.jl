@@ -126,3 +126,31 @@ end
         @test s.delay ≈ 0.01 atol = 5e-4
     end
 end
+
+@testset "load-dependent gain" begin
+    # the BAM-style pendulum: its gravity torque swings with the angle, and so does the gain
+    rig = Arm([Link("servo", 0, zero(ActuatorID.SVector{3}), ActuatorID.SMatrix{3,3}(1.0I), ActuatorID.SVector(0.0, 1, 0), 0.5,
+                    ActuatorID.SVector(0.0, 0, -0.2), ActuatorID.SMatrix{3,3}(1e-8I))], ActuatorID.SVector(0.0, 0, -9.81))
+    truth = [JointServo(; kp = 17.8, damping = 0.6, friction = 0.052, limit = 3.35, delay = 0.01, armature = 0.028, kp_load = 0.4)]
+    t = collect(0:0.005:6)
+    commands = reshape(0.9 .* sign.(sin.(1.3 .* t)) .+ 0.2 .* sin.(4 .* t), :, 1)
+    angles = simulate_arm(rig, truth, t, commands; angles0 = [0.0], hold = true, solver = :semi_implicit)
+    one_gain = [JointServo(; kp = 17.8, damping = 0.6, friction = 0.052, limit = 3.35, delay = 0.01, armature = 0.028)]
+
+    @testset "it is off unless asked for" begin
+        @test JointServo(; kp = 1.0).kp_load == 0
+        @test JointServo(1.0, 0, 0, 0, Inf, 0, 0).kp_load == 0
+        @test !(:kp_load in fit_arm(rig, t, commands, angles; start = one_gain, hold = true, solver = :semi_implicit, iterations = 1).free)
+        path = tempname() * ".toml"
+        save_servos(path, ["servo"], truth)
+        @test load_servos(path)[2] == truth
+        @test occursin("kp_load 0.4", mujoco_xml(["servo"], truth))
+    end
+
+    @testset "fitting kp and kp_load recovers both" begin
+        result = fit_arm(rig, t, commands, angles; start = one_gain, hold = true, solver = :semi_implicit, free = (:kp, :kp_load))
+        @test result.servos[1].kp ≈ 17.8 rtol = 0.01
+        @test result.servos[1].kp_load ≈ 0.4 rtol = 0.02
+        @test maximum(result.rmse) < 1e-5
+    end
+end

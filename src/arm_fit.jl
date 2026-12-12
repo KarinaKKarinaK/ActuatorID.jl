@@ -1,5 +1,5 @@
 """
-    JointServo(; kp, kv = 0, damping = 0, friction = 0, limit = Inf, delay = 0, armature = 0)
+    JointServo(; kp, kv = 0, damping = 0, friction = 0, limit = Inf, delay = 0, armature = 0, kp_load = 0)
 
 Motor and friction values of one joint of an arm, in physical units.
 
@@ -10,6 +10,11 @@ Motor and friction values of one joint of an arm, in physical units.
 - `limit`: torque limit of the motor, N m
 - `delay`: time between a command and the motor acting on it, s
 - `armature`: inertia of the rotor seen at the joint, kg m²
+- `kp_load`: how fast the position gain falls with the gravity torque on the joint,
+  1/(N m). The gain in use is `kp * exp(-kp_load * |gravity torque|)`, the gravity
+  torque taken at the current pose with the arm at rest. Zero (the default) keeps one
+  gain for every load. It is fitted only when `free` names it, and MuJoCo's position
+  actuator cannot hold it: see `actuatorid.sim.LoadDependentGain` in Python.
 """
 struct JointServo{T<:Real}
     kp::T
@@ -19,13 +24,22 @@ struct JointServo{T<:Real}
     limit::T
     delay::T
     armature::T
+    kp_load::T
 end
 
-JointServo(values::Vararg{Real,7}) = JointServo(promote(values...)...)
+JointServo(values::Vararg{Real,8}) = JointServo(promote(values...)...)
+JointServo(values::Vararg{Real,7}) = JointServo(values..., zero(values[1]))
 
-function JointServo(; kp, kv = 0.0, damping = 0.0, friction = 0.0, limit = Inf, delay = 0.0, armature = 0.0)
-    return JointServo(kp, kv, damping, friction, limit, delay, armature)
+function JointServo(; kp, kv = 0.0, damping = 0.0, friction = 0.0, limit = Inf, delay = 0.0, armature = 0.0, kp_load = 0.0)
+    return JointServo(kp, kv, damping, friction, limit, delay, armature, kp_load)
 end
+
+# Position gain at a gravity torque `g` on the joint, N m.
+effective_kp(s::JointServo, g) = iszero(s.kp_load) ? s.kp : s.kp * exp(-s.kp_load * abs(g))
+
+# Gravity torque on every joint at the angles `q`, or `nothing` if no gain depends on it.
+gravity_torques(arm, servos, q) = all(s -> iszero(s.kp_load), servos) ? nothing : bias_forces(arm, q, zero(q))
+kp_at(s, gravity, i) = gravity === nothing ? s.kp : effective_kp(s, gravity[i])
 
 """
     load_log_matrix(path, names)
@@ -53,10 +67,11 @@ end
 function arm!(dx, x, (arm, servos, t, commands, ramp), τ)
     n = length(arm)
     q, qd = view(x, 1:n), view(x, n+1:2n)
+    gravity = gravity_torques(arm, servos, collect(q))
     drive = map(1:n) do i
         s = servos[i]
         target = command_at(t, view(commands, :, i), τ - s.delay, ramp)
-        motor = clamp(s.kp * (target - q[i]) - s.kv * qd[i], -s.limit, s.limit)
+        motor = clamp(kp_at(s, gravity, i) * (target - q[i]) - s.kv * qd[i], -s.limit, s.limit)
         motor - s.damping * qd[i] - s.friction * tanh(qd[i] / COULOMB_SMOOTHING)
     end
     inertia = mass_matrix(arm, q) + Diagonal([s.armature for s in servos])
@@ -117,9 +132,10 @@ function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false
         h = (t[sample+1] - t[sample]) / substeps
         for k in 0:substeps-1
             time = t[sample] + k * h
+            gravity = gravity_torques(arm, servos, q)
             for i in 1:n
                 s = servos[i]
-                wanted = s.kp * (command_at(t, columns[i], time - s.delay + (stick ? h / 2 : zero(h)), ramp) - q[i]) - s.kv * v[i]
+                wanted = kp_at(s, gravity, i) * (command_at(t, columns[i], time - s.delay + (stick ? h / 2 : zero(h)), ramp) - q[i]) - s.kv * v[i]
                 free = abs(wanted) < s.limit
                 drive[i] = clamp(wanted, -s.limit, s.limit) - s.damping * v[i]
                 stick || (drive[i] -= s.friction * tanh(v[i] / COULOMB_SMOOTHING))
@@ -166,11 +182,15 @@ struct ArmFitResult
 end
 
 const SERVO_FIELDS = fieldnames(JointServo)
+# what `fit_arm` fits unless told otherwise: the load-dependent gain is opt-in
+const DEFAULT_FREE = filter(!=(:kp_load), SERVO_FIELDS)
 
 # Same idea as for one joint: logs keep values positive, a logistic bounds the delay.
-arm_decode(name, x, max_delay) = name === :delay ? max_delay / (1 + exp(-x)) : exp(x)
+# `kp_load` starts at zero and may take either sign, so it is fitted as it is.
+arm_decode(name, x, max_delay) = name === :delay ? max_delay / (1 + exp(-x)) : name === :kp_load ? x : exp(x)
 
 function arm_encode(name, value, max_delay)
+    name === :kp_load && return value
     name === :delay || return log(max(value, 1e-9))
     share = clamp(value / max_delay, 1e-4, 1 - 1e-4)
     return log(share / (1 - share))
@@ -250,7 +270,7 @@ end
 
 """
     fit_arm(arm, t, commands, angles; start = first_guess(arm, t, commands, angles),
-            free = fieldnames(JointServo), tie_armature = false, max_delay = 0.2, iterations = 50)
+            free = (all fields but kp_load), tie_armature = false, max_delay = 0.2, iterations = 50)
 
 Fit the motors of all joints together, with the rigid body dynamics of the arm
 coupling them. `commands` and `angles` have one row per sample and one column per
@@ -303,7 +323,7 @@ end
 
 function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptive, step = 0.001,
         start = first_guess(arm, logs[1].t, logs[1].commands, logs[1].angles; hold),
-        free = SERVO_FIELDS, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf)
+        free = DEFAULT_FREE, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf)
     n = length(arm)
     for log in logs
         size(log.commands) == size(log.angles) == (length(log.t), n) ||
@@ -329,7 +349,7 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
         servos = servos_from(start, own, x, max_delay)
         tied || return servos
         shared = exp(x[end])
-        return [JointServo(s.kp, s.kv, s.damping, s.friction, s.limit, s.delay, shared) for s in servos]
+        return [JointServo(s.kp, s.kv, s.damping, s.friction, s.limit, s.delay, shared, s.kp_load) for s in servos]
     end
     # servos from the values themselves, for the error bars
     function from_values(q)

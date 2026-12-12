@@ -119,3 +119,59 @@ if __name__ == "__main__":
         sys.exit("usage: python -m actuatorid.sim model.xml out.xml [values.toml]")
     found = write_calibrated(sys.argv[1], sys.argv[2], *sys.argv[3:])
     print(f"wrote {sys.argv[2]}; apply these delays to the commands, in actuator order (s): {[round(d, 4) for d in found]}")
+
+
+class LoadDependentGain:
+    """Position gain that falls with the gravity torque on each joint, applied every step.
+
+    For values fitted with `kp_load` (see `JointServo` in Julia): the gain in use is
+    `kp * exp(-kp_load * |gravity torque|)`, the gravity torque taken at the current pose
+    with the arm at rest. MuJoCo's position actuator has one fixed gain, so call this
+    before each `mj_step`; it rewrites `actuator_gainprm` and `actuator_biasprm` in place.
+
+        gain = LoadDependentGain(model, "values.toml")
+        while running:
+            gain(model, data)
+            data.ctrl[:] = delayed(action)
+            mujoco.mj_step(model, data)
+
+    Joints without `kp_load` (or with zero) are left alone. A payload has to be in the
+    model for its weight to count.
+    """
+
+    def __init__(self, model, values=SO101_VALUES):
+        import mujoco
+
+        table = load_values(values) if isinstance(values, (str, Path)) else values
+        self.motors = []  # (actuator, dof, kp, kp_load)
+        for i in range(model.nu):
+            if model.actuator_trntype[i] != mujoco.mjtTrn.mjTRN_JOINT:
+                continue
+            joint = model.actuator_trnid[i, 0]
+            row = table.get(model.joint(joint).name)
+            if row is not None and row.get("kp_load", 0.0):
+                self.motors.append((i, model.jnt_dofadr[joint], row["kp"], row["kp_load"]))
+        self.scratch = mujoco.MjData(model)
+        self.torque = np.zeros(model.nv)
+
+    def gravity(self, model, data):
+        """Gravity torque on every degree of freedom at the pose of `data`, arm at rest."""
+        import mujoco
+
+        s = self.scratch
+        s.qpos[:] = data.qpos
+        s.qvel[:] = 0.0
+        mujoco.mj_kinematics(model, s)
+        mujoco.mj_comPos(model, s)
+        mujoco.mj_comVel(model, s)
+        mujoco.mj_rne(model, s, 0, self.torque)
+        return self.torque
+
+    def __call__(self, model, data):
+        if not self.motors:
+            return
+        torque = self.gravity(model, data)
+        for actuator, dof, kp, kp_load in self.motors:
+            gain = kp * np.exp(-kp_load * abs(torque[dof]))
+            model.actuator_gainprm[actuator, 0] = gain
+            model.actuator_biasprm[actuator, 1] = -gain

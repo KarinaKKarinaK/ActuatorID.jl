@@ -59,6 +59,25 @@ It fits all episodes but the last, prints the error on the last one, and writes
 `my_arm_model.xml`, a calibrated copy of the model, plus the delays to apply.
 [Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes.
 
+**Training in Isaac Lab, or with domain randomization?** The same values, without Julia:
+
+```sh
+actuatorid-export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py   # one DelayedPDActuatorCfg per joint
+```
+
+```python
+from actuatorid.export import load_ranges, sample, set_values
+delays = set_values(model, sample(load_ranges(), rng))   # at each reset: a draw from the range real SO-101 fits span
+```
+
+The shipped ranges span three fits of one real arm: step moves, teleoperation and a
+250 g payload. `actuatorid-export ranges a.toml b.toml ...` makes them from your own fits.
+
+**Recording again weeks later?** `actuatorid-lerobot new.parquet ... --check my_arm.toml`
+replays the new episodes with the saved values and flags any joint whose error grew by
+more than half: a worn servo, a loose horn or a changed calibration. Given values from
+another user's arm, it flagged three of five joints at 3 to 24 times their error.
+
 **Who it is for:** people training policies or controllers in simulation for low-cost
 arms (SO-100, SO-101, Koch) who need them to work on the real arm; researchers who
 need measured actuator values with error bars; builders who want to check their servos.
@@ -320,8 +339,13 @@ usually 30 frames per second, which is slow for motor gains.
 - **One gain and one force range per joint do not cover every load.** Values fitted on
   the empty arm are too stiff under a payload, values fitted with a payload are worse
   on step moves of the empty arm, and neither predicts the servo's own drive signal.
-  A gain that depends on the load might cover both, but MuJoCo's position actuator
-  cannot express one, so it would not survive the export and is not fitted.
+  An optional gain that falls with the gravity torque (`kp_load`) helps by about 1 mrad
+  on 250 g and on empty step moves, but only when payload logs are in the fit, and it
+  still does not match empty-arm values on the empty arm. MuJoCo's position actuator
+  cannot hold it, so `actuatorid.sim.LoadDependentGain` has to set the gain every step
+  ([results](hardware/results/so101_load_gain.md)).
+- **The Isaac Lab export is not tried inside Isaac Lab here.** It is checked to be valid
+  Python with the field names of Isaac Lab 2.x; PhysX and MuJoCo also step differently.
 - **The delay has to be applied by the user.** MuJoCo has no actuator delay; in Python
   `actuatorid.DelayedCommands` holds each command back by the fitted delay.
 - **Backlash, deadband, load-dependent friction and the motion profile are checked on
