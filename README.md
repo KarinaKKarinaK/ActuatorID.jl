@@ -110,6 +110,14 @@ kept out of every fit:
 | Leader arm moved by hand, 5 runs | 40.5 | 6.2 | 8.0 | 7.3 | 7.2 |
 | 250 g in the gripper, 3 logs, both fitted with payload logs | 35.7 | 8.6 | not run | 11.4 | 10.5 |
 
+**Control on the real arm** ([session](hardware/results/so101_final_session.md)). Commands
+designed in MuJoCo with each set of values, played on the real SO-101, error to the
+reference path in mrad: stock model 16.9, `mujoco.sysid` 6.1 (5.1 given our delays),
+ActuatorID.jl with the servos' acceleration limit **3.5**. A feedback policy trained in the
+calibrated model tracks to 6.3 on the real arm, against 25.6 trained in the stock model. A
+policy trained on six other people's arms oscillated on ours; `hardware/check_policy.py`
+flags such policies in simulation before they reach the arm.
+
 **With the servos' acceleration limit.** The SO-101's servos do not jump to a new command:
 they ramp toward it at about 39 rad/s². Put in front of the motors (`acceleration = 39.0` in
 `fit_arm` and `simulate_arm`, `FirmwareRamp` in Python), it is the largest single gain since

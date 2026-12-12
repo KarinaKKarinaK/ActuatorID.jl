@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Final real-arm session (`hardware/results/so101_final_session.md`): designed commands
+  3.5 mrad with the acceleration limit against 5.1 for the best `mujoco.sysid` variant and 16.9
+  stock; a calibrated policy 6.3 against 25.6 stock. Negative results kept: the refit round
+  and the designed pan sweep did not help on the real arm.
+- `hardware/check_policy.py`: runs a policy in every model of the arm and in perturbed ones,
+  and fails it if it tracks worse than no policy or sits at its limit. It flagged both
+  policies that oscillated on the real arm and passed the three stable ones.
+
 - **The servos' acceleration limit**: `firmware_ramp` and `acceleration` in
   `simulate_arm`/`fit_arm`, `FirmwareRamp` and `SO101_ACCELERATION` (39 rad/s², measured) in Python.
   Confirmed on a fresh recording in no fit: 7.5 to 4.9 mrad. The servos' Acceleration register
