@@ -123,7 +123,10 @@ way on two of its logs, scored on the other 19 in MuJoCo, mrad: stock model 44.4
 `mujoco.sysid` with its own delay 17.3, ActuatorID.jl **13.7**. The follower's values on the
 leader give 41.4, so every arm needs its own fit. On the leader `fit_acceleration` finds
 no acceleration limit ([fit](hardware/results/so101leader_fit.md),
-[comparison](hardware/results/so101leader_compare.md)).
+[comparison](hardware/results/so101leader_compare.md)). Fitted on three logs both tools improve
+(12.8 against 15.3). Designed commands on the leader are a draw: its elbow cannot follow the
+test path at all, and two short logs gave our fit implausible values that cost it
+([control](hardware/results/so101leader_control.md)).
 
 **With the servos' acceleration limit.** The SO-101's servos do not jump to a new command:
 they ramp toward it at about 39 rad/s². Put in front of the motors (`acceleration = 39.0` in

@@ -14,7 +14,10 @@ root = joinpath(@__DIR__, "..")
 names = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 offset = ([2047, 1400, 2500, 2047, 2047, 2047] .- [2048, 2048, 2048, 2048, 2048, 1426]) .* (2pi / 4096)
 arm, _ = load_arm(joinpath(root, "validation", "data", "arm", "arm.toml"))
-logs = map(["small", "big"]) do move
+# LOGS=small,big,random1 SUFFIX=_3logs fits on more of the leader's mid-pose logs
+moves = split(get(ENV, "LOGS", "small,big"), ",")
+suffix = get(ENV, "SUFFIX", "")
+logs = map(moves) do move
     log = load_log_matrix(joinpath(root, "hardware", "logs_leader", "so101leader_mid_$move.csv"), names)
     (; t = log.t, commands = log.commands .+ offset', angles = log.angles .+ offset')
 end
@@ -22,8 +25,8 @@ _, start = load_servos(joinpath(root, "hardware", "results", "so101_calibrated.t
 seconds = @elapsed chosen, r, tried = fit_acceleration(arm, logs; start, hold = true, solver = :semi_implicit, tie_armature = true, iterations = 100)
 @printf("leader fit: %.0f s, %s; acceleration limit tried: %s -> %s\n", seconds, r.converged ? "converged" : "not converged",
         join([string(something(a, "none"), ": ", round(1000e; digits = 1), " mrad") for (a, e) in tried], ", "), something(chosen, "none"))
-save_servos(joinpath(root, "hardware", "results", "so101leader_calibrated.toml"), names, r.servos)
-open(joinpath(root, "hardware", "results", "so101leader_acceleration.txt"), "w") do io
+save_servos(joinpath(root, "hardware", "results", "so101leader_calibrated$suffix.toml"), names, r.servos)
+open(joinpath(root, "hardware", "results", "so101leader_acceleration$suffix.txt"), "w") do io
     println(io, something(chosen, 0))
 end
 println("| Joint | kp | kv | damping | frictionloss | forcerange | delay, ms | armature |\n|---|---|---|---|---|---|---|---|")

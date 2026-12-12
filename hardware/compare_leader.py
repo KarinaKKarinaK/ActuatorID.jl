@@ -16,13 +16,17 @@ sys.path.insert(0, str(R))
 import replay_mujoco as rm  # noqa: E402
 
 POSES = {"mid": "2047,1400,2500,2047,2047,2047", "high": "2047,1700,2200,2047,2047,2047", "side": "2500,1400,2500,2300,2047,2047"}
-logs = [p for p in sorted(glob.glob(str(R / "logs_leader" / "so101leader_*.csv"))) if not p.endswith(("mid_small.csv", "mid_big.csv"))]
-acc = float((R / "results" / "so101leader_acceleration.txt").read_text()) or None
+# LOGS and SUFFIX as for calibrate_leader.jl: the training logs are left out of the scoring
+import os
+train = tuple(f"mid_{m}.csv" for m in os.environ.get("LOGS", "small,big").split(","))
+suffix = os.environ.get("SUFFIX", "")
+logs = [p for p in sorted(glob.glob(str(R / "logs_leader" / "so101leader_*.csv"))) if not p.endswith(train)]
+acc = float((R / "results" / f"so101leader_acceleration{suffix}.txt").read_text()) or None
 MODELS = {
     "official MuJoCo model": (None, None),
-    "mujoco.sysid, own delay": (R / "results" / "so101leader_sysid_fitdelay.toml", None),
+    "mujoco.sysid, own delay": (R / "results" / f"so101leader_sysid_fitdelay{suffix}.toml", None),
     "the follower's values (ActuatorID, mixed fit)": (R / "results" / "so101_calibrated_mixed.toml", None),
-    "ActuatorID, fitted on the leader": (R / "results" / "so101leader_calibrated.toml", acc),
+    "ActuatorID, fitted on the leader": (R / "results" / f"so101leader_calibrated{suffix}.toml", acc),
 }
 print(f"Leader arm, {len(logs)} logs in no fit, three poses (`hardware/compare_leader.py`). mrad RMS, five joints.\n")
 print("| Values | step moves | random moves | all |\n|---|---|---|---|")

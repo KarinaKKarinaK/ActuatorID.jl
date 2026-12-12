@@ -12,6 +12,7 @@ commands that miss on the real arm. "Plain" sends the reference itself, no model
 
 Commands and angles are relative to the mid pose, as the loggers write them. Needs mujoco and numpy.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -33,6 +34,10 @@ SETS = {
     "actuatorid_mixed": "so101_calibrated_mixed",
     "actuatorid_ramp": "so101_calibrated_mixed_ramp",  # with the servos' acceleration limit, 39 rad/s^2
 }
+if os.environ.get("ARM") == "leader":  # the SO-101 leader arm: its own fits, its own folder
+    suffix = os.environ.get("SUFFIX", "")  # e.g. _3logs: the fits on three logs
+    FOLDER = FOLDER / f"leader{suffix}"
+    SETS = {"plain": None, "official": "", "mujoco_sysid": f"so101leader_sysid_fitdelay{suffix}", "actuatorid": f"so101leader_calibrated{suffix}"}
 ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # the servos' acceleration limit, about 39 rad/s^2
 
 

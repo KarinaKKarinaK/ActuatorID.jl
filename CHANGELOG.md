@@ -6,6 +6,8 @@
   held-out logs: stock 44.4 mrad, `mujoco.sysid` 17.3, ActuatorID.jl 13.7; the follower's values
   41.4. `hardware/calibrate_leader.jl`, `hardware/compare_leader.py`.
 - `fit_acceleration` accepts the logs as any collection.
+- Leader control test (`ARM=leader sh hardware/sim_to_real_policy.sh`): a draw, recorded in
+  `hardware/results/so101leader_control.md` with both training sets.
 
 - `fit_acceleration` and `actuatorid-lerobot --acceleration fit`: the acceleration limit chosen
   per arm on the fitted logs. 40 rad/s^2 on the SO-101 here, none on all six public datasets
