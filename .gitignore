@@ -12,3 +12,4 @@ promo/
 AGENTS.md
 CLAUDE.md
 .claude/
+python/build/
