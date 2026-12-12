@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `actuatorid-calibrate`: one command from recorded logs (LeRobot or CSV) to the values, the
+  MuJoCo actuators, Isaac Lab and mjlab configs and a calibrated model, with the acceleration
+  limit chosen on the fitted logs and a score on a log kept out. Leader arm: 59.0 to 9.6 mrad.
 - Fits on six logs over three poses beat fits on three at one pose, on the same held-out
   logs: follower 7.1 to 4.9 mrad, leader 12.6 to 11.0 (`hardware/more_logs.jl`).
 - Second robot: the SO-101 leader arm (21 logs, `hardware/logs_leader/so101leader_*`). On 19

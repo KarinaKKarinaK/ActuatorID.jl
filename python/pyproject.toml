@@ -25,6 +25,7 @@ mujoco = ["mujoco>=3.2"]
 [project.scripts]
 actuatorid-lerobot = "actuatorid.lerobot:main"
 actuatorid-export = "actuatorid.export:main"
+actuatorid-calibrate = "actuatorid.calibrate:main"
 
 [project.urls]
 Homepage = "https://github.com/KarinaKKarinaK/ActuatorID.jl"

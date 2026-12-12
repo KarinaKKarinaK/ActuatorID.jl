@@ -1,0 +1,119 @@
+"""Calibrate an arm's actuators from a few recorded logs, in one command.
+
+    actuatorid-calibrate LOG [LOG ...] --out my_arm [--model so101_new_calib.xml]
+
+Each LOG is a LeRobot episode file (.parquet; every episode in it is used) or a CSV with the
+columns t, command_<joint> and angle_<joint>, angles in radians from the model's zero. The last
+log is kept out of the fit and scored. The acceleration limit is chosen on the fitted logs.
+
+Writes my_arm.toml (the values), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py and
+my_arm_mjlab.py (actuator configs), and with --model a calibrated copy of the model.
+
+Record varied logs: on our two SO-101s, six logs over three poses cut the held-out error by
+13 to 31% against three logs at one pose (hardware/results/more_logs.md).
+"""
+
+import argparse
+import tomllib
+from pathlib import Path
+
+import numpy as np
+
+from .lerobot import episodes
+
+HERE = Path(__file__).parent
+
+
+def read_logs(paths, names, units="degrees", range_deg=None):
+    """Logs for `fit_arm` from LeRobot parquet files and CSVs, in the order given."""
+    logs = []
+    for path in paths:
+        if str(path).endswith(".parquet"):
+            logs += episodes(path, units, range_deg)
+            continue
+        data = np.genfromtxt(path, delimiter=",", names=True)
+        missing = [f"{kind}_{n}" for kind in ("command", "angle") for n in names if f"{kind}_{n}" not in data.dtype.names]
+        if missing:
+            raise ValueError(f"{path}: no columns {', '.join(missing)}")
+        logs.append({"t": data["t"] - data["t"][0], "commands": np.column_stack([data[f"command_{n}"] for n in names]),
+                     "angles": np.column_stack([data[f"angle_{n}"] for n in names])})
+    return logs
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("logs", nargs="+", help="LeRobot .parquet files or CSVs; the last log is the test")
+    parser.add_argument("--out", required=True, help="path of the files to write, without the ending")
+    parser.add_argument("--model", default=None, help="MuJoCo model of the arm: also write a calibrated copy, next to it")
+    parser.add_argument("--arm", default=HERE / "so101.toml", help="description of the links (default: SO-101)")
+    parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: fitted on a real SO-101)")
+    parser.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, 'none', or 'fit' (default) to choose it on the fitted logs")
+    parser.add_argument("--units", choices=["degrees", "normalized"], default="degrees", help="for LeRobot files")
+    parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints")
+    parser.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab and mjlab simulations, s")
+    args = parser.parse_args(argv)
+    if args.units == "normalized" and args.range_deg is None:
+        parser.error("--units normalized needs --range-deg")
+    if args.model:
+        try:
+            import mujoco  # noqa: F401
+        except ImportError:
+            parser.error("--model needs MuJoCo: pip install 'actuatorid[mujoco]'")
+    with open(args.start, "rb") as file:
+        joints = tomllib.load(file)["joint"]
+    names = [j["name"] for j in joints]
+    start = [{k: v for k, v in j.items() if k != "name"} for j in joints]
+    logs = read_logs(args.logs, names, args.units, args.range_deg)
+    if len(logs) < 2:
+        parser.error("need at least two logs: one to fit, one to test")
+    if len(logs) < 4:
+        print(f"note: {len(logs) - 1} log(s) to fit on; three or more, over several poses, predict the arm better")
+
+    import actuatorid  # starts Julia, so only after the arguments are checked
+
+    fit = lambda a: actuatorid.fit_arm(args.arm, logs[:-1], start, window=10.0, iterations=40, acceleration=a)
+    if args.acceleration == "fit":  # chosen on the fitted logs only, never on the test
+        tries = {a: fit(a) for a in (None, 20.0, 40.0, 80.0)}
+        left = {a: float(np.sqrt(np.mean(np.square(r["rmse"])))) for a, r in tries.items()}
+        acceleration = min(left, key=left.get)
+        print("acceleration limit (rad/s^2: error left on the fitted logs, mrad):",
+              ", ".join(f"{a or 'none'}: {1000 * e:.1f}" for a, e in left.items()), "->", acceleration or "none")
+        result = tries[acceleration]
+    else:
+        acceleration = None if args.acceleration == "none" else float(args.acceleration)
+        result = fit(acceleration)
+
+    test = logs[-1]
+    model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=acceleration)
+    rms = lambda e: 1000 * float(np.sqrt(np.mean(e**2)))
+    print(f"\nfitted on {len(logs) - 1} log(s); error on the log kept out, mrad RMS\n")
+    print("| Joint | No model | Fitted | kp | delay, ms |\n|---|---|---|---|---|")
+    for i, joint in enumerate(result["joints"]):
+        joint["values"]["heldout_mrad"] = rms(model[:, i] - test["angles"][:, i])
+        if acceleration:
+            joint["values"]["acceleration"] = acceleration  # a note: simulate with actuatorid.FirmwareRamp
+        print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {joint['values']['heldout_mrad']:.1f} | "
+              f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
+    print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | | |\n")
+
+    from .export import isaaclab, mjlab
+    from .sim import save_values
+
+    out = Path(args.out)
+    save_values(result["joints"], f"{out}.toml")
+    Path(f"{out}.xml").write_text(result["mujoco_xml"])
+    Path(f"{out}_isaaclab.py").write_text(isaaclab(f"{out}.toml", args.dt))
+    Path(f"{out}_mjlab.py").write_text(mjlab(f"{out}.toml", args.dt))
+    print(f"wrote {out}.toml, {out}.xml, {out}_isaaclab.py, {out}_mjlab.py")
+    if acceleration:
+        print(f"the servos limit their acceleration to {acceleration:g} rad/s^2: in MuJoCo pass commands through actuatorid.FirmwareRamp")
+    if args.model:
+        from .sim import write_calibrated
+
+        copy = Path(args.model).with_name(out.name + "_model.xml")
+        delays = write_calibrated(args.model, copy, f"{out}.toml")
+        print(f"wrote {copy}" + (f"; this MuJoCo has no actuator delay, hold commands back by (s): {[round(d, 4) for d in delays]}" if any(delays) else ", delays included"))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

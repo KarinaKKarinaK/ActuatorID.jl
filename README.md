@@ -22,7 +22,7 @@ with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are in
 |---|---|
 | **51 to 8 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration, on 38 logs in three poses recorded a day after the fit |
 | **39 to 5 mrad** | the same on natural motion: a leader arm moved by hand, five runs in no fit (the fit saw a sixth such run), with the servos' acceleration limit in the model |
-| **One command** | from a LeRobot dataset to the actuator lines of a MuJoCo model: `actuatorid-lerobot file.parquet --out so101` |
+| **One command** | from your logs to calibrated MuJoCo, Isaac Lab and mjlab files: `actuatorid-calibrate *.csv --out my_arm` |
 | **Within 1.1%** | in simulation, where the truth is known: gain, damping, torque limit and rotor inertia of all six SO-101 joints, from two short logs |
 | **13 times faster than BAM** | on BAM's pendulum benchmark, simulated: 4.5 s against 58 s on one core, with the same accuracy, at the 0.44 mrad the encoder's rounding leaves |
 
@@ -67,6 +67,23 @@ actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_
 It fits all episodes but the last, prints the error on the last one, and writes
 `my_arm_model.xml`, a calibrated copy of the model with the delays in it.
 [Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes, no install: paste the name of your own LeRobot dataset into the form to fit your arm.
+
+**Every arm needs its own fit.** Our follower's values on our leader arm, same model, barely
+beat the stock model (41 against 45 mrad). One command does the whole job for your arm, from
+logs you recorded (LeRobot files or CSVs with `t`, `command_<joint>`, `angle_<joint>`):
+
+```sh
+pip install "actuatorid[mujoco]"
+actuatorid-calibrate log1.csv log2.csv log3.csv log4.csv --out my_arm --model so101_new_calib.xml
+```
+
+It picks the servos' acceleration limit on the fitted logs, fits them all but the last,
+scores the last against no model, and writes `my_arm.toml`, `my_arm.xml`,
+`my_arm_isaaclab.py`, `my_arm_mjlab.py` and the calibrated model. On our leader arm, six logs
+over three poses: 59.0 mrad with no model, 9.6 fitted, on a seventh log. Vary the logs: six
+over three poses beat three at one pose by 13 to 31% on both arms
+([table](hardware/results/more_logs.md)). A fit made on a cold arm holds as it warms
+([drift test](hardware/results/so101_drift.md)).
 
 **Training in Isaac Lab, mjlab, or with domain randomization?** The same values, without Julia:
 
