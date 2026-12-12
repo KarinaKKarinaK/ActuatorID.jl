@@ -95,7 +95,8 @@ def main():
         print("| Commands designed with | " + " | ".join(NAMES) + " | all joints |")
         print("|---|" + "---|" * (len(NAMES) + 1))
         for name in SETS:
-            runs = sorted(FOLDER.glob(f"real_{name}_*.csv"))
+            runs = sorted(f for f in FOLDER.glob(f"real_{name}_*.csv") if f.stem == f"real_{name}_{f.stem.rsplit('_', 1)[1]}"
+                          and f.stem.rsplit("_", 1)[1].isdigit())  # not another set whose name starts the same
             if not runs:
                 continue
             errors = []

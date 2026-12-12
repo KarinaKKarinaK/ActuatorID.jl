@@ -237,6 +237,11 @@ def main():
         sims = [model_from(v) for v in sys.argv[3].split(",")]
         start = np.loadtxt(sys.argv[5], delimiter=",") if len(sys.argv) > 5 else None
         began = time.time(); weights = fit_lm(sims, start)
+        if start is not None:
+            before, after = (np.mean([tracking(s, w) for s in sims]) for w in (start, weights))
+            if after >= before:  # e.g. a refit gone wrong: never hand the arm a worse policy
+                print(f"the retrained policy is no better ({after:.1f} against {before:.1f} mrad); keeping the one it started from")
+                weights = start
         np.savetxt(sys.argv[4], weights, delimiter=",", fmt="%.10g")
         print(f"trained in MuJoCo in {time.time() - began:.0f} s; " + ", ".join(f"{tracking(s, weights):.1f}" for s in sims) + " mrad on held-out sequences")
     elif mode == "log":
@@ -268,7 +273,8 @@ def main():
         print("|---|" + "---|" * (len(NAMES) + 1))
         # every policy with runs on the arm: real_learned_<policy>_<seed>.csv
         for name in sorted({f.stem.removeprefix("real_learned_").rsplit("_", 1)[0] for f in FOLDER.glob("real_learned_*.csv")}):
-            runs = sorted(FOLDER.glob(f"real_learned_{name}_*.csv"))
+            runs = sorted(f for f in FOLDER.glob(f"real_learned_{name}_*.csv") if f.stem.rsplit("_", 1)[1].isdigit()
+                          and f.stem.rsplit("_", 1)[0] == f"real_learned_{name}")  # not another policy whose name starts the same
             if not runs:
                 continue
             errors = []

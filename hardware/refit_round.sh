@@ -24,6 +24,8 @@ for seed in 11 12 13; do
         --duration 12 --signal policy:hardware/policy/learned_$policy.csv:$seed --out $out
     logs="$logs $out"
 done
+# check the line this prints: a refit that does not converge or leaves more than about 10 mrad
+# means the logs or the arm are off, and the round should not go on
 julia --project -t 4 hardware/refit_policy.jl hardware/results/so101_refit_r$round.toml $start $logs
 (cd hardware && python3 learned_policy.py lm "$xml" results/so101_refit_r$round.toml^39.0 \
     policy/learned_refit_r$round.csv policy/learned_$policy.csv)
