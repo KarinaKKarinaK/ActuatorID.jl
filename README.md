@@ -22,7 +22,9 @@ with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are in
 |---|---|
 | **51 to 8 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration, on 38 logs in three poses recorded a day after the fit |
 | **39 to 5 mrad** | the same on natural motion: a leader arm moved by hand, five runs in no fit (the fit saw a sixth such run), with the servos' acceleration limit in the model |
-| **One command** | from your logs to calibrated MuJoCo, Isaac Lab and mjlab files: `actuatorid-calibrate *.csv --out my_arm` |
+| **16.9 to 3.8 mrad** | tracking error of a real SO-101 following a path, commands designed in the stock model and in the calibrated one |
+| **Two real arms** | follower and leader, different gearboxes: 3 to 8 times less simulation error than the stock model on both |
+| **One command** | from the arm, or your logs, to calibrated MuJoCo, Isaac Lab and mjlab files: `actuatorid-calibrate --record /dev/ttyACM0 --out my_arm` |
 | **Within 1.1%** | in simulation, where the truth is known: gain, damping, torque limit and rotor inertia of all six SO-101 joints, from two short logs |
 | **13 times faster than BAM** | on BAM's pendulum benchmark, simulated: 4.5 s against 58 s on one core, with the same accuracy, at the 0.44 mrad the encoder's rounding leaves |
 
@@ -32,7 +34,24 @@ with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are in
 
 ## Quick start
 
-**Using an SO-100 or SO-101 in MuJoCo?** Use values measured on a real arm. Plain
+**Calibrate your own SO-100 or SO-101, in one command.** Every arm needs its own fit: our
+follower's values on our leader arm barely beat the stock model (41 against 45 mrad).
+
+```sh
+pip install "actuatorid[arm]"
+actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
+```
+
+The arm moves around three poses for about two minutes (it stays inside each servo's
+stored limits, stops if a joint is held back, and always goes home and switches off). Then
+it fits, scores a log it kept out, and writes `my_arm.toml`, `my_arm_model.xml` (the
+calibrated MuJoCo model), `my_arm_isaaclab.py` and `my_arm_mjlab.py`. The first run
+installs Julia, about five minutes once. Already have logs? `actuatorid-calibrate a.csv b.csv
+... --out my_arm`. Post your before and after numbers in a
+[results issue](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues/new?template=results.yml);
+the [guide](docs/CALIBRATE.md) has the details.
+
+**Using an SO-100 or SO-101 in MuJoCo, nothing to record?** Use values measured on a real arm. Plain
 Python, no Julia, nothing to record:
 
 ```sh
@@ -68,20 +87,10 @@ It fits all episodes but the last, prints the error on the last one, and writes
 `my_arm_model.xml`, a calibrated copy of the model with the delays in it.
 [Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes, no install: paste the name of your own LeRobot dataset into the form to fit your arm.
 
-**Every arm needs its own fit.** Our follower's values on our leader arm, same model, barely
-beat the stock model (41 against 45 mrad). One command does the whole job for your arm, from
-logs you recorded (LeRobot files or CSVs with `t`, `command_<joint>`, `angle_<joint>`):
-
-```sh
-pip install "actuatorid[mujoco]"
-actuatorid-calibrate log1.csv log2.csv log3.csv log4.csv --out my_arm --model so101_new_calib.xml
-```
-
-It picks the servos' acceleration limit on the fitted logs, fits them all but the last,
-scores the last against no model, and writes `my_arm.toml`, `my_arm.xml`,
-`my_arm_isaaclab.py`, `my_arm_mjlab.py` and the calibrated model. On our leader arm, six logs
-over three poses: 59.0 mrad with no model, 9.6 fitted, on a seventh log. Vary the logs: six
-over three poses beat three at one pose by 13 to 31% on both arms
+**How well `actuatorid-calibrate` works.** It picks the servos' acceleration limit on the
+fitted logs, fits all logs but the last and scores the last against no model. On our leader
+arm, six logs over three poses: 59.0 mrad with no model, 9.6 fitted, on a seventh log. Vary
+the logs: six over three poses beat three at one pose by 13 to 31% on both arms
 ([table](hardware/results/more_logs.md)). A fit made on a cold arm holds as it warms
 ([drift test](hardware/results/so101_drift.md)).
 
@@ -129,9 +138,20 @@ kept out of every fit:
 
 **Control on the real arm** ([session](hardware/results/so101_final_session.md)). Commands
 designed in MuJoCo with each set of values, played on the real SO-101, error to the
-reference path in mrad: stock model 16.9, `mujoco.sysid` 6.1 (5.1 given our delays),
-ActuatorID.jl with the servos' acceleration limit **3.5**, and **3.8** with the fit
-`actuatorid-calibrate` makes from six logs, no hand tuning. A feedback policy trained in the
+reference path in mrad, 3 runs each:
+
+| Commands designed with | Fitted on | Real arm |
+|---|---|---|
+| stock model | nothing | 16.9 |
+| `mujoco.sysid`, own delay / given our delays | the same two logs | 6.1 / 5.1 |
+| ActuatorID.jl | the same two logs | 5.3 |
+| ActuatorID.jl with the acceleration limit | more logs (steps, hand moves) | **3.5** |
+| ActuatorID.jl, `actuatorid-calibrate` | six logs over three poses | **3.8** |
+
+Calibration cuts the real arm's tracking error from 16.9 to 3.5 to 3.8 mrad. Against
+`mujoco.sysid` it is a tie on the same two logs; our better numbers use more logs and the
+acceleration limit, and `mujoco.sysid` has not been played on the arm with six logs yet. One
+test path, so read it as one path. A feedback policy trained in the
 calibrated model tracks to 6.3 on the real arm, against 25.6 trained in the stock model. A
 policy trained on six other people's arms oscillated on ours; `hardware/check_policy.py`
 flags such policies in simulation before they reach the arm.
@@ -142,9 +162,10 @@ way on two of its logs, scored on the other 19 in MuJoCo, mrad: stock model 44.4
 leader give 41.4, so every arm needs its own fit. On the leader `fit_acceleration` finds
 no acceleration limit ([fit](hardware/results/so101leader_fit.md),
 [comparison](hardware/results/so101leader_compare.md)). Fitted on three logs both tools improve
-(12.8 against 15.3). Designed commands on the leader are a draw: its elbow cannot follow the
-test path at all, and two short logs gave our fit implausible values that cost it
-([control](hardware/results/so101leader_control.md)).
+(12.8 against 15.3). Real-arm control is not shown on the leader: designed commands from
+every tool, `mujoco.sysid` too, did no better than sending the path itself, because the
+command design failed on its sagging elbow (fixed since, in simulation;
+[control](hardware/results/so101leader_control.md)). The leader cannot carry 50 to 100 g.
 
 **With the servos' acceleration limit.** The SO-101's servos do not jump to a new command:
 they ramp toward it at about 39 rad/s². Put in front of the motors (`acceleration = 39.0` in

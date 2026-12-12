@@ -1,6 +1,7 @@
 """Calibrate an arm's actuators from a few recorded logs, in one command.
 
     actuatorid-calibrate LOG [LOG ...] --out my_arm [--model so101_new_calib.xml]
+    actuatorid-calibrate --record /dev/ttyACM0 --out my_arm      # records the logs first (SO-100, SO-101)
 
 Each LOG is a LeRobot episode file (.parquet; every episode in it is used) or a CSV with the
 columns t, command_<joint> and angle_<joint>, angles in radians from the model's zero. The last
@@ -42,7 +43,9 @@ def read_logs(paths, names, units="degrees", range_deg=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("logs", nargs="+", help="LeRobot .parquet files or CSVs; the last log is the test")
+    parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs; the last log is the test")
+    parser.add_argument("--record", metavar="PORT", default=None, help="record the logs first from a Feetech arm on this serial port (SO-100, SO-101); see actuatorid.record")
+    parser.add_argument("--yes", action="store_true", help="with --record, start moving without asking")
     parser.add_argument("--out", required=True, help="path of the files to write, without the ending")
     parser.add_argument("--model", default=None, help="MuJoCo model of the arm: also write a calibrated copy, next to it")
     parser.add_argument("--arm", default=HERE / "so101.toml", help="description of the links (default: SO-101)")
@@ -63,6 +66,16 @@ def main(argv=None):
         joints = tomllib.load(file)["joint"]
     names = [j["name"] for j in joints]
     start = [{k: v for k, v in j.items() if k != "name"} for j in joints]
+    if bool(args.record) == bool(args.logs):
+        parser.error("give either logs or --record PORT")
+    if args.record:
+        from .record import PLAN, record
+
+        moving = sum(seconds for *_, seconds in PLAN)
+        print(f"the arm on {args.record} will move around three poses for about {moving // 60 + 1} minutes; clear the space around it and stay next to it")
+        if not args.yes and input("start? [y/N] ").strip().lower() != "y":
+            return 1
+        args.logs = [str(p) for p in record(args.record, f"{args.out}_logs")]
     logs = read_logs(args.logs, names, args.units, args.range_deg)
     if len(logs) < 2:
         parser.error("need at least two logs: one to fit, one to test")

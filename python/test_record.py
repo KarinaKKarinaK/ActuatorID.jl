@@ -1,0 +1,90 @@
+"""The recorder against a simulated Feetech bus that answers the real STS3215 packets. No arm needed.
+
+    python python/test_record.py
+"""
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+
+import actuatorid.record as rec
+
+time.sleep = lambda seconds: None  # the simulated servos move at once; no need to wait for them
+
+
+class Bus:
+    """Six servos that go straight to their goal, except a `stuck` one that never moves."""
+
+    def __init__(self, stuck=None, limits=(500, 3600)):
+        self.position = {s: 2048 for s in range(1, 7)}
+        self.torque = {s: 0 for s in range(1, 7)}
+        self.limits, self.stuck, self.out, self.closed = limits, stuck, b"", False
+
+    def reset_input_buffer(self):
+        self.out = b""
+
+    def close(self):
+        self.closed = True
+
+    def read(self, count):
+        data, self.out = self.out[:count], self.out[count:]
+        return data
+
+    def status(self, servo, data=b""):
+        body = bytes([servo, len(data) + 2, 0]) + data
+        return b"\xff\xff" + body + bytes([(~sum(body)) & 0xFF])
+
+    def goal(self, servo, count):
+        assert self.limits[0] <= count <= self.limits[1], f"servo {servo} sent to {count}, outside its limits"
+        if self.torque[servo] and servo != self.stuck:
+            self.position[servo] = count
+
+    def write(self, frame):
+        assert frame[:2] == b"\xff\xff" and (~sum(frame[2:-1])) & 0xFF == frame[-1], "bad checksum"
+        servo, instruction, params = frame[2], frame[4], frame[5:-1]
+        if instruction == rec.READ:
+            address, size = params
+            value = {rec.PRESENT_POSITION: self.position[servo], rec.MIN_LIMIT: self.limits[0], rec.MAX_LIMIT: self.limits[1]}[address]
+            self.out += self.status(servo, value.to_bytes(size, "little"))
+        elif instruction == rec.WRITE:
+            address, value = params[0], int.from_bytes(params[1:], "little")
+            if address == rec.TORQUE_ENABLE:
+                self.torque[servo] = value
+            elif address == rec.GOAL_POSITION:
+                self.goal(servo, value)
+            self.out += self.status(servo)
+        elif instruction == rec.SYNC_READ:
+            for s in params[2:]:
+                self.out += self.status(s, self.position[s].to_bytes(2, "little"))
+        elif instruction == rec.SYNC_WRITE:
+            for i in range(2, len(params), 3):
+                self.goal(params[i], int.from_bytes(params[i + 1 : i + 3], "little"))
+
+
+plan = [("mid", "steps", 0.3, 0.2), ("high", "random1", 0.25, 0.2), ("side", "random2", 0.25, 0.2)]
+with tempfile.TemporaryDirectory() as folder:
+    bus = Bus()
+    paths = rec.record(None, folder, plan=plan, serial_port=bus)
+    assert [p.name for p in paths] == ["mid_steps.csv", "high_random1.csv", "side_random2.csv"]
+    log = np.genfromtxt(paths[0], delimiter=",", names=True)
+    assert len(log) > 10 and log.dtype.names[1] == "command_shoulder_pan" and log.dtype.names[-1] == "angle_gripper"
+    # angles from the model's zero: the elbow sits near the mid pose, 2500 counts
+    assert abs(np.median(log["angle_elbow_flex"]) - (2500 - 2048) * rec.TO_RAD) < 0.35
+    assert np.allclose(log["command_shoulder_pan"], log["angle_shoulder_pan"])  # these servos follow exactly
+    assert all(t == 0 for t in bus.torque.values()) and all(p == 2048 for p in bus.position.values()) and bus.closed
+
+    # a pose outside a servo's limits is moved inside them, leaving room for the move
+    bus = Bus(limits=(1000, 2400))
+    rec.record(None, folder, plan=plan[:1], serial_port=bus)  # Bus.goal fails on any count outside the limits
+
+    # a joint that is held back stops the recording, and the arm still goes home and switches off
+    bus = Bus(stuck=3)
+    try:
+        rec.record(None, folder, plan=plan, serial_port=bus)
+        raise AssertionError("a stuck servo must stop the recording")
+    except RuntimeError as error:
+        assert "servo 3 is held back" in str(error)
+    assert all(t == 0 for t in bus.torque.values()) and bus.position[2] == 2048 and bus.closed
+
+print("record: plan, limits, a stuck joint, home and power off check out")

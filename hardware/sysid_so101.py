@@ -14,6 +14,7 @@ Needs `mujoco` 3.10 or newer and `numpy`.
 """
 
 import sys
+from pathlib import Path
 import time
 
 import mujoco
@@ -23,6 +24,7 @@ from mujoco import sysid
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 POSE = [2047, 1400, 2500, 2047, 2047, 2047]
 ZERO = [2048, 2048, 2048, 2048, 2048, 1426]
+POSES = {"mid": [2047, 1400, 2500, 2047, 2047, 2047], "high": [2047, 1700, 2200, 2047, 2047, 2047], "side": [2500, 1400, 2500, 2300, 2047, 2047]}
 P_SETTING = [16, 32, 32, 16, 16, 16]
 FIELDS = ("kp", "kv", "damping", "friction", "limit")
 
@@ -100,6 +102,9 @@ def main():
     def sequences(label, spec, model, paths):
         states, controls, sensors = [], [], []
         for path in paths:
+            # the pose from the file name (so101_high_big.csv: high), as hardware/more_logs.jl reads it; teleop runs are at mid
+            pose = "mid" if "teleop" in path else Path(path).stem.split("_")[1]
+            offset = (np.array(POSES.get(pose, POSE)) - np.array(ZERO)) * 2 * np.pi / 4096
             log = np.genfromtxt(path, delimiter=",", names=True)
             commands = np.column_stack([np.interp(log["t"] - delays[name], log["t"], log[f"command_{name}"]) for name in NAMES]) + offset
             angles = np.column_stack([log[f"angle_{name}"] for name in NAMES]) + offset
@@ -108,7 +113,7 @@ def main():
             sensors.append(sysid.TimeSeries.from_names(log["t"], angles, model))
         return sysid.ModelSequences(label, spec, [f"{label}{i}" for i in range(len(paths))], states, controls, sensors)
 
-    # an optional fourth argument: the logs to fit, separated by commas (all in the same pose)
+    # an optional fourth argument: the logs to fit, separated by commas (mid, high or side pose, from the name)
     paths = sys.argv[4].split(",") if len(sys.argv) > 4 else [f"hardware/logs/so101_arm_{move}.csv" for move in ("small", "big")]
     groups = [sequences("so101", spec, model, paths)]
     # an optional fifth argument: logs recorded with 250 g in the gripper, fitted with that

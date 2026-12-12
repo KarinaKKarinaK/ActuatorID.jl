@@ -18,6 +18,7 @@ The delay is MuJoCo's own actuator delay (MuJoCo 3.5 or newer), put in by
 `actuatorid.sim.apply_values`. Angles and commands are relative to the mid pose, as the
 loggers write them. Needs mujoco and numpy.
 """
+import os
 import sys
 import time
 from pathlib import Path
@@ -36,7 +37,8 @@ OFFSET = (POSE - ZERO) * 2 * np.pi / 4096
 RATE, TIMESTEP, AMPLITUDE, REACH = 50, 0.001, 0.2, 0.3
 SCALE = np.array([0.2, 2.0, 0.2, 0.2, 1.0, 1.0])  # typical size of each input: error, speed, last action, angle, target speed, 1
 FOLDER = ROOT / "policy"
-SETS = {"official": None, "actuatorid": "so101_calibrated", "actuatorid_mixed": "so101_calibrated_mixed"}
+SETS = {"official": None, "actuatorid": "so101_calibrated", "actuatorid_mixed": "so101_calibrated_mixed",
+        "mujoco_sysid_mixed": "so101_sysid_mixed_fitdelay"}  # mujoco.sysid on the same logs, its own delay
 
 
 def targets(seed, duration):
@@ -197,7 +199,10 @@ def main():
     if mode == "train":
         FOLDER.mkdir(exist_ok=True)
         np.savez(FOLDER / "learned_none.npz", weights=np.zeros((len(NAMES), len(SCALE))))  # command = target
+        only = os.environ.get("ONLY")  # ONLY=mujoco_sysid_mixed trains just that one, keeping the others
         for name, fitted in SETS.items():
+            if only and name != only:
+                continue
             sim = build(sys.argv[2], fitted)
             weights = train(sim)
             np.savez(FOLDER / f"learned_{name}.npz", weights=weights)

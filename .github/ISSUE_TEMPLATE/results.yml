@@ -1,0 +1,38 @@
+name: Calibration result
+description: Share how actuatorid-calibrate did on your arm
+title: "Result: "
+labels: ["result"]
+body:
+  - type: input
+    id: arm
+    attributes:
+      label: Arm
+      description: Model and anything unusual (gear ratios, follower or leader, modifications)
+      placeholder: SO-101 follower, stock STS3215 servos
+    validations:
+      required: true
+  - type: textarea
+    id: table
+    attributes:
+      label: Result table
+      description: The table actuatorid-calibrate prints at the end
+      render: markdown
+    validations:
+      required: true
+  - type: input
+    id: logs
+    attributes:
+      label: Logs
+      description: --record, or which logs you fitted on (how many, which moves)
+      placeholder: --record
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: pip show actuatorid
+      placeholder: "0.15.0"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Did the calibrated model help in your simulation or policy? Anything odd?
