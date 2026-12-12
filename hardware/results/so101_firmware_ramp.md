@@ -1,4 +1,4 @@
-The servo firmware's acceleration ramp (39.0 rad/s^2, LeRobot's setting) on the SO-101 (`hardware/calibrate_so101_ramp.jl`).
+The servo firmware's acceleration ramp (39 rad/s^2) on the SO-101 (`hardware/calibrate_so101_ramp.jl`).
 - empty arm (3 logs), no ramp: 62 s, converged, error left 6.1 mrad
 - empty arm (3 logs), ramp: 59 s, converged, error left 4.2 mrad
 - with payload logs, no ramp: 46 s, converged, error left 7.1 mrad

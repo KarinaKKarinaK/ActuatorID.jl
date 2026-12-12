@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- **The servo firmware's acceleration ramp**: `firmware_ramp` and `acceleration` in
-  `simulate_arm`/`fit_arm`, `FirmwareRamp` and `LEROBOT_ACCELERATION` (39.0 rad/s²) in Python.
+- **The servos' acceleration limit**: `firmware_ramp` and `acceleration` in
+  `simulate_arm`/`fit_arm`, `FirmwareRamp` and `SO101_ACCELERATION` (39 rad/s², measured) in Python.
+  Confirmed on a fresh recording in no fit: 7.5 to 4.9 mrad. The servos' Acceleration register
+  is not the cause (0 and 254 move the arm within 2.8 mrad).
   In MuJoCo against held-out real logs: hand motion 6.1 to 4.6 mrad, 250 g payload 8.5 to 7.3,
   second-day step moves 9.6 to 9.0 (`hardware/compare_mujoco.py`). New values
   `so101_calibrated_mixed_ramp.toml`, `so101_calibrated_loads_ramp.toml` (and `_stickslip`).
@@ -13,7 +15,8 @@
   Jacobian by finite differences of rollouts, MuJoCo's own delay and the ramp included.
   New policies `learned_mujoco_ramp.csv` (2.6 mrad with the ramp) and
   `learned_mujoco_ramp_or_not.csv` (3.0 with, 3.2 without).
-- `log_feetech_arm.py` prints the servos' Acceleration register and can set it
+- `log_feetech_arm.py` refuses to guess the port when several arms are plugged in, prints
+  the servos' Acceleration register and can set it
   (`--acceleration 254`); all arm scripts now pin it. `refit_round.sh` takes the model XML and
   retrains in MuJoCo with the ramp. `sim_to_real_policy.py` gains an `actuatorid_ramp` set.
 

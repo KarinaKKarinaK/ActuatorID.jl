@@ -110,12 +110,11 @@ kept out of every fit:
 | Leader arm moved by hand, 5 runs | 40.5 | 6.2 | 8.0 | 7.3 | 7.2 |
 | 250 g in the gripper, 3 logs, both fitted with payload logs | 35.7 | 8.6 | not run | 11.4 | 10.5 |
 
-**With the servo firmware's ramp.** LeRobot sets every SO-101 servo's Acceleration
-register to 254, and the firmware then ramps toward each command at 39.0 rad/s² instead of
-jumping. Put in front of the motors (`acceleration = 39.0` in `fit_arm` and `simulate_arm`,
-`FirmwareRamp` in Python), it is the largest single gain since the delay. The real arm
-repeats a move to 2.5 mrad from one day to the next, so nearly all of the error left is
-in the model, not noise. Same logs, same MuJoCo replay
+**With the servos' acceleration limit.** The SO-101's servos do not jump to a new command:
+they ramp toward it at about 39 rad/s². Put in front of the motors (`acceleration = 39.0` in
+`fit_arm` and `simulate_arm`, `FirmwareRamp` in Python), it is the largest single gain since
+the delay. The real arm repeats a move to 2.5 mrad from one day to the next, so nearly all
+of the error left is in the model, not noise. Same logs, same MuJoCo replay
 ([table](hardware/results/so101_compare_mujoco.md), `hardware/compare_mujoco.py`):
 
 | Values | Step moves, 21 logs of the second day | Leader arm moved by hand, 5 runs | 250 g, 3 logs |
@@ -126,9 +125,12 @@ in the model, not noise. Same logs, same MuJoCo replay
 | ActuatorID.jl with the ramp | **9.0** | **4.6** | **7.3** |
 | with the ramp, fitted with `solver = :stick_slip` | 8.0 | 4.5 | 9.1 |
 
-The 39.0 is the datasheet value for 254, not fitted; fitted, it comes out at 40. The ramp is
-not part of `mujoco.sysid`'s model; given ramped commands it would likely gain too (not
-tried). Fits in the package's simulator: [so101_firmware_ramp.md](hardware/results/so101_firmware_ramp.md).
+How 39 was found, in full: a grid of values was scored on the held-out logs above (39 and 40
+came out best), so those logs helped pick it. A recording made afterwards and in no fit
+settles it: replaying one step log on the arm, the ramp takes the error from 7.5 to 4.9 mrad
+([check](hardware/results/so101_ramp_check.md)). The servos' Acceleration register is not
+the cause: at 0 and at 254 the arm moves within 2.8 mrad of itself. `mujoco.sysid` has no
+such ramp; given ramped commands it would likely gain too (not tried). Fits in the package's simulator: [so101_firmware_ramp.md](hardware/results/so101_firmware_ramp.md).
 
 - Each tool gets the same training logs and the same start, and is scored by the same
   MuJoCo replay. Each tool's column shows its best variant on that row (fitted on step
@@ -405,9 +407,8 @@ usually 30 frames per second, which is slow for motor gains.
   arm on other moves or with a payload land 2 to 9 standard errors away (to cover 95% of
   them takes ±9, not ±2), so randomization ranges come from several fits, not from one
   fit's error bars.
-- **The firmware ramp assumes the servos' Acceleration register is 254**, LeRobot's
-  setting. `hardware/log_feetech_arm.py` prints the register at the start of every run, and
-  `--acceleration` sets it. A policy trained without the ramp fails with it: in MuJoCo the
+- **The acceleration limit is measured on one SO-101.** Other servos or firmware may differ;
+  fit it on your arm if the error stays high. A policy trained without the ramp fails with it: in MuJoCo the
   best one goes from 2.3 to 59 mrad. Train with it (`learned_policy.py lm ... VALUES^39.0`).
 - **Whole-arm fits take link masses as known.** Where gravity is too weak to give the
   torque scale, the rotor inertia has to be given, as on the Koch arm.

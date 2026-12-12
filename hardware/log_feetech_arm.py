@@ -74,7 +74,7 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=10.0, help="length of the log, s")
     parser.add_argument("--rate", type=float, default=200.0, help="target samples per second")
     parser.add_argument("--signal", default="steps", help="steps (default), random:SEED, file:PATH or policy:PATH:SEED")
-    parser.add_argument("--acceleration", type=int, default=None, help="set the servos' Acceleration register first (254 = LeRobot's setting, 0 = no ramp)")
+    parser.add_argument("--acceleration", type=int, default=None, help="set the servos' Acceleration register first (LeRobot writes 254; on the SO-101 it changes little)")
     parser.add_argument("--full", action="store_true", help="also record speed, load, voltage and current of every servo")
     parser.add_argument("--stay", action="store_true", help="end in the pose with the motors on, for an arm that does not hold a pose with the motors off")
     args = parser.parse_args()
@@ -89,6 +89,8 @@ def main() -> None:
         sys.exit("need one name per servo")
 
     found = glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*") + glob.glob("/dev/ttyUSB*")
+    if args.port is None and len(found) > 1:  # e.g. leader and follower both plugged in: never guess
+        sys.exit(f"several serial ports found ({', '.join(sorted(found))}), pass --port")
     name = args.port or (found[0] if found else None)
     if name is None:
         sys.exit("no serial port found, pass --port")
@@ -142,7 +144,7 @@ def main() -> None:
     interrupts.signal(interrupts.SIGHUP, stop)
     finished = False
     # the firmware ramps toward every command at this acceleration (100 counts/s^2 per unit,
-    # 254 = 39.0 rad/s^2, LeRobot's setting; 0 = no ramp); the models need to know which
+    # 254 is what LeRobot writes; at 0 and 254 the SO-101 moves within 2.8 mrad); pinned for repeatability
     if args.acceleration is not None:
         for servo in servos:
             write(port, servo, ACCELERATION, args.acceleration, 1)

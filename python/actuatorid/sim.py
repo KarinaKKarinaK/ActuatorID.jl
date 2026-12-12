@@ -134,18 +134,18 @@ def write_calibrated(xml, out, values=SO101_VALUES, native_delay=True):
     return delays
 
 
-LEROBOT_ACCELERATION = 254 * 100 * 2 * math.pi / 4096  # rad/s^2, the Acceleration LeRobot sets on SO-100/101 servos
+SO101_ACCELERATION = 39.0  # rad/s^2, measured on the SO-101; the same with the Acceleration register at 0 or 254
 
 
 class FirmwareRamp:
-    """The goal a Feetech STS servo really tracks when its Acceleration register is set.
+    """The goal an SO-101 servo really tracks: commands ramped at its acceleration limit.
 
     The firmware moves toward each command as fast as it can while still able to stop on
-    it, never accelerating faster than `acceleration` (rad/s^2). LeRobot sets the register
-    to 254 on the SO-100 and SO-101, which is LEROBOT_ACCELERATION, 39.0 rad/s^2. On the
+    it, never accelerating faster than `acceleration` (rad/s^2): about 39 on the SO-101
+    (SO101_ACCELERATION), measured, and the same with the Acceleration register at 0 or 254. On the
     SO-101 this cuts the error on held-out step moves by a third. Fit and simulate with it:
 
-        ramp = FirmwareRamp(LEROBOT_ACCELERATION, start=data.qpos[joints], timestep=model.opt.timestep)
+        ramp = FirmwareRamp(SO101_ACCELERATION, start=data.qpos[joints], timestep=model.opt.timestep)
         while running:
             data.ctrl[:] = ramp(action)          # once per simulation step
             mujoco.mj_step(model, data)

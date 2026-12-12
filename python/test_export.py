@@ -114,10 +114,10 @@ from actuatorid.sim import presets
 assert "so101_rebeldot" in presets() and load_values("so101_rebeldot")["shoulder_lift"]["kp"] > 0
 
 # the firmware ramp: a step turns into a move that never accelerates faster than allowed, and settles
-from actuatorid import LEROBOT_ACCELERATION, FirmwareRamp
-assert abs(LEROBOT_ACCELERATION - 39.0) < 0.05
-ramp = FirmwareRamp(LEROBOT_ACCELERATION, start=[0.0, 0.0], timestep=0.001)
+from actuatorid import SO101_ACCELERATION, FirmwareRamp
+assert abs(SO101_ACCELERATION - 39.0) < 0.05
+ramp = FirmwareRamp(SO101_ACCELERATION, start=[0.0, 0.0], timestep=0.001)
 goals = np.array([ramp([0.2, 0.0]) for _ in range(500)])
 assert abs(goals[-1, 0] - 0.2) < 1e-9 and np.all(goals[:, 1] == 0)
-assert np.max(np.abs(np.diff(goals[:, 0], 2))) / 0.001**2 <= LEROBOT_ACCELERATION * 1.0001
+assert np.max(np.abs(np.diff(goals[:, 0], 2))) / 0.001**2 <= SO101_ACCELERATION * 1.0001
 print("export: delays, set_values, ranges, the Isaac Lab and mjlab configs check out")

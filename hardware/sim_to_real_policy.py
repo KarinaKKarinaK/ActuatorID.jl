@@ -33,7 +33,7 @@ SETS = {
     "actuatorid_mixed": "so101_calibrated_mixed",
     "actuatorid_ramp": "so101_calibrated_mixed_ramp",  # with the servo firmware's ramp, 39.0 rad/s^2
 }
-ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # LeRobot's Acceleration setting; the arm runs pin it
+ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # the servos' acceleration limit, about 39 rad/s^2
 
 
 def reference():

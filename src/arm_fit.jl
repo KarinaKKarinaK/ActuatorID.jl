@@ -86,8 +86,8 @@ end
 The goal a servo firmware with an acceleration limit actually tracks: it moves toward each
 command as fast as it can while still able to stop on it, never speeding up or slowing down
 faster than `acceleration` (rad/s², one number or one per joint), starting at `angles0` at
-rest. Feetech STS servos do this when their Acceleration register is set; LeRobot sets it
-to 254 on the SO-100 and SO-101, 254 * 100 counts/s², which is 39.0 rad/s².
+rest. The SO-101's servos do this at about 39 rad/s², measured, whether their Acceleration
+register is 0 or 254 (hardware/results/so101_firmware_ramp.md).
 """
 function firmware_ramp(t, commands, angles0, acceleration; step = 0.001)
     out = similar(commands, Float64)
@@ -130,7 +130,7 @@ instead of creeping. With `hold = true` each command acts through the whole step
 in MuJoCo. Values meant for MuJoCo, from logs of a gearbox that sticks, fit it more closely.
 
 `acceleration` (rad/s²) puts the servo firmware's own ramp ([`firmware_ramp`](@ref)) between
-the commands and the motors. On the SO-101 with LeRobot's settings (39.0 rad/s²) it cuts the
+the commands and the motors. On the SO-101 (39 rad/s²) it cuts the
 error on held-out step moves by a third (hardware/results/so101_firmware_ramp.md).
 
 `drive_gain`, one value per joint in 1/rad (fixed-step solvers only), switches to the

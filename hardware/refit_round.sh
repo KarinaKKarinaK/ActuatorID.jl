@@ -11,6 +11,7 @@
 # In simulation (hardware/results/so101_refit.md) one round took a policy trained on this
 # arm from 14.1 to 5.9 mrad on another arm, and more rounds changed nothing.
 set -eu
+# PORT=/dev/cu.usbmodem... picks the follower when more than one arm is plugged in
 xml=$1
 round=$2
 pose=3:2500,2:1400,1:2047,4:2047,5:2047,6:2047
@@ -20,7 +21,7 @@ else policy=refit_r$((round - 1)); start=hardware/results/so101_refit_r$((round 
 logs=""
 for seed in 11 12 13; do
     out=hardware/policy/real_learned_${policy}_$seed.csv
-    python3 hardware/log_feetech_arm.py --pose $pose --names $names --move --amplitude 0.3 --rate 50 --acceleration 254 \
+    python3 hardware/log_feetech_arm.py ${PORT:+--port $PORT} --pose $pose --names $names --move --amplitude 0.3 --rate 50 --acceleration 254 \
         --duration 12 --signal policy:hardware/policy/learned_$policy.csv:$seed --out $out
     logs="$logs $out"
 done

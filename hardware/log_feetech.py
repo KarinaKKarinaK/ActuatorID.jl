@@ -130,6 +130,8 @@ def main() -> None:
         sys.exit("amplitude must be between 0 and 0.6 rad")
 
     found = glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*") + glob.glob("/dev/ttyUSB*")
+    if args.port is None and len(found) > 1:  # e.g. leader and follower both plugged in: never guess
+        sys.exit(f"several serial ports found ({', '.join(sorted(found))}), pass --port")
     name = args.port or (found[0] if found else None)
     if name is None:
         sys.exit("no serial port found, pass --port")

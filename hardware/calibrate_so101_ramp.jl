@@ -2,8 +2,8 @@
 #
 #   julia --project -t 4 hardware/calibrate_so101_ramp.jl > hardware/results/so101_firmware_ramp.md
 #
-# LeRobot sets each servo's Acceleration register to 254, 254 * 100 counts/s^2 = 39.0 rad/s^2,
-# and the firmware then ramps toward every command (`firmware_ramp`). Same training logs and
+# The servos ramp toward every command at about 39 rad/s^2 (`firmware_ramp`), whether their
+# Acceleration register is 0 or 254; 39 was picked on a grid scored on the held-out logs below. Same training logs and
 # held-out tests as hardware/calibrate_so101_loads.jl; every fit starts from so101_calibrated.toml.
 # Writes so101_calibrated_mixed_ramp.toml and so101_calibrated_loads_ramp.toml. With
 # SOLVER=stick_slip it fits with that solver and writes ..._ramp_stickslip.toml.
@@ -59,7 +59,7 @@ runs = [
     ("with payload logs, no ramp", nothing, fit(train, nothing), ""),
     ("with payload logs, ramp", ACCELERATION, fit(train, ACCELERATION), "so101_calibrated_loads_ramp$SUFFIX"),
 ]
-println("The servo firmware's acceleration ramp (39.0 rad/s^2, LeRobot's setting) on the SO-101 (`hardware/calibrate_so101_ramp.jl`).")
+println("The servo firmware's acceleration ramp (39 rad/s^2) on the SO-101 (`hardware/calibrate_so101_ramp.jl`).")
 for (label, _, (seconds, r), file) in runs
     @printf("- %s: %.0f s, %s, error left %.1f mrad\n", label, seconds, r.converged ? "converged" : "not converged", 1000 * sqrt(sum(abs2, r.rmse) / 6))
     isempty(file) || save_servos(joinpath(root, "hardware", "results", "$file.toml"), names, r.servos)

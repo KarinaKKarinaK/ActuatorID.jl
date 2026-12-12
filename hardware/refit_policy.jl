@@ -18,7 +18,7 @@ logs = map(ARGS[3:end]) do path
     log = load_log_matrix(path, names)
     (; t = log.t, commands = log.commands .+ offset', angles = log.angles .+ offset')
 end
-# the servo firmware's ramp, LeRobot's setting unless ACCELERATION says otherwise (0: none)
+# the servos' acceleration limit, 39 rad/s^2 on the SO-101 unless ACCELERATION says otherwise (0: none)
 acceleration = parse(Float64, get(ENV, "ACCELERATION", string(254 * 100 * 2pi / 4096)))
 seconds = @elapsed r = fit_arm(arm, logs; start = first, hold = true, solver = :semi_implicit, tie_armature = true,
                                iterations = 50, window = 6.0, acceleration = acceleration > 0 ? acceleration : nothing)

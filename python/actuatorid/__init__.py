@@ -13,7 +13,7 @@ Fitting runs in Julia (ActuatorID.jl), which is installed on the first fit:
     arm = actuatorid.fit_arm("arm.toml", [log], start)           # a whole arm; arm["mujoco_xml"]
 """
 
-from .sim import LEROBOT_ACCELERATION, DelayedCommands, FirmwareRamp, apply_values, calibrated_model, load_values, prime, save_values, write_calibrated  # noqa: F401
+from .sim import SO101_ACCELERATION, DelayedCommands, FirmwareRamp, apply_values, calibrated_model, load_values, prime, save_values, write_calibrated  # noqa: F401
 
 _JULIA = ("load_log", "fit", "simulate", "fit_arm", "simulate_arm", "jl")
 
