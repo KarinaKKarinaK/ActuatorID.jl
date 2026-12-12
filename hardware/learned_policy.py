@@ -86,7 +86,7 @@ def load_policy(path, seed=0, duration=12.0):
 
 def build(xml, fitted, payload=0.0, acceleration=None):
     """The official model, with fitted values and delays in place if given, holding `payload` kg,
-    the servo firmware's ramp in front of the motors if `acceleration` (rad/s^2) is given."""
+    the servos' acceleration limit (a ramp) in front of the motors if `acceleration` (rad/s^2) is given."""
     spec = mujoco.MjSpec.from_file(str(xml))
     if payload:  # as in replay_mujoco.py: a sphere 8 cm out from the wrist, touching nothing
         hand = spec.compile().body(spec.compile().jnt_bodyid[spec.compile().joint("wrist_roll").id]).name

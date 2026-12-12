@@ -5,7 +5,7 @@
 #   sh hardware/refit_round.sh XML 1     # runs learned_mujoco_ramp, writes learned_refit_r1
 #   sh hardware/refit_round.sh XML 2     # runs learned_refit_r1, writes learned_refit_r2
 # XML is the official so101_new_calib.xml. The policy is trained again in MuJoCo, with the
-# servo firmware's ramp (Acceleration 254, which the runs set).
+# servos' acceleration limit, 39 rad/s^2.
 #   python hardware/learned_policy.py score
 #
 # In simulation (hardware/results/so101_refit.md) one round took a policy trained on this

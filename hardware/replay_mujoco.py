@@ -61,7 +61,7 @@ def load_model(xml, fitted=None, payload=0.0, payload_at=(0.0, 0.0, -0.08)):
 
 def replay(model, delay, t, commands, angles0, acceleration=None):
     """Joint angles at the times `t` when each motor sees its command `delay` late, through
-    the servo firmware's ramp if `acceleration` (rad/s^2) is given."""
+    the servos' acceleration limit if `acceleration` (rad/s^2) is given."""
     address = [model.jnt_qposadr[model.joint(name).id] for name in NAMES]
     motor = [model.actuator(name).id for name in NAMES]
     data = mujoco.MjData(model)
