@@ -1,66 +1,66 @@
 [[joint]]
 name = "shoulder_pan"
-kp = 6.098981252
-kv = 0.2658962085
-damping = 0.01147415776
-friction = 0.1674784802
-limit = 0.8320137794
-delay = 7.697429058e-11
-armature = 0.005537828922
+kp = 6.004569062
+kv = 0.2748497417
+damping = 1.293747285e-11
+friction = 0.1600505391
+limit = 0.7875588865
+delay = 1.220393584e-12
+armature = 0.005251193858
 kp_load = 0
 
 [[joint]]
 name = "shoulder_lift"
-kp = 28.50862522
-kv = 0.1709630855
-damping = 0.3515195535
-friction = 1.454660907e-13
-limit = 1.210123333
-delay = 0.0522911913
-armature = 0.005537828922
+kp = 28.1028424
+kv = 0.09676462254
+damping = 0.3736420026
+friction = 1.741934755e-14
+limit = 1.258262285
+delay = 0.05510508041
+armature = 0.005251193858
 kp_load = 0
 
 [[joint]]
 name = "elbow_flex"
-kp = 10.43777769
-kv = 0.1705960023
-damping = 0.1157059106
-friction = 0.3988412985
-limit = 1.308791079
-delay = 0.01031655449
-armature = 0.005537828922
+kp = 10.45078835
+kv = 0.1772290431
+damping = 0.106081879
+friction = 0.3994187501
+limit = 1.29260202
+delay = 0.01104846367
+armature = 0.005251193858
 kp_load = 0
 
 [[joint]]
 name = "wrist_flex"
-kp = 4.802187509
-kv = 0.2113016884
-damping = 1.164149355e-09
-friction = 0.03257808903
-limit = 2.738867596
-delay = 2.392741347e-11
-armature = 0.005537828922
+kp = 4.709125723
+kv = 0.01585621361
+damping = 0.1896661929
+friction = 0.03374345511
+limit = 3.725247271
+delay = 1.711066568e-12
+armature = 0.005251193858
 kp_load = 0
 
 [[joint]]
 name = "wrist_roll"
-kp = 22.06798075
-kv = 0.5812782574
-damping = 6.53042101e-12
-friction = 0.5170269227
-limit = 1.290591223
-delay = 0.003344178113
-armature = 0.005537828922
+kp = 18.77959806
+kv = 0.5117343374
+damping = 6.095651525e-11
+friction = 0.4402428846
+limit = 1.150110088
+delay = 0.002419940551
+armature = 0.005251193858
 kp_load = 0
 
 [[joint]]
 name = "gripper"
-kp = 17.88473075
-kv = 0.470890759
-damping = 0.03621612139
-friction = 0.1517238377
-limit = 0.720530242
-delay = 0.003149992051
-armature = 0.005537828922
+kp = 18.05904847
+kv = 0.4408520366
+damping = 0.05411328313
+friction = 0.1526458069
+limit = 0.7617420724
+delay = 0.004462135941
+armature = 0.005251193858
 kp_load = 0
 

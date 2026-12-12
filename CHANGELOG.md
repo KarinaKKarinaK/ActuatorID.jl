@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fits on six logs over three poses beat fits on three at one pose, on the same held-out
+  logs: follower 7.1 to 4.9 mrad, leader 12.6 to 11.0 (`hardware/more_logs.jl`).
 - Second robot: the SO-101 leader arm (21 logs, `hardware/logs_leader/so101leader_*`). On 19
   held-out logs: stock 44.4 mrad, `mujoco.sysid` 17.3, ActuatorID.jl 13.7; the follower's values
   41.4. `hardware/calibrate_leader.jl`, `hardware/compare_leader.py`.
