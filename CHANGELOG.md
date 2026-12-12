@@ -12,7 +12,9 @@
   `mujoco.sysid` tie (5.3 against 5.1 mrad); 3.5 and 3.8 use more logs.
 - `hardware/learned_policy.py`: a policy trained with `mujoco.sysid`'s values (simulation only
   so far: 8.6 mrad against 5.5 for ours, in the model closest to the real arm).
-- `hardware/sysid_so101.py` fits logs from several poses.
+- `hardware/sysid_so101.py` fits logs from several poses. Both tools on the same six logs
+  (`hardware/compare_6logs.py`): follower 5.2 mrad against 8.0 for `mujoco.sysid`, leader
+  10.5 against 11.0.
 
 ## 0.14.0
 

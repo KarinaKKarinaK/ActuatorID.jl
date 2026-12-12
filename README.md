@@ -87,6 +87,10 @@ It fits all episodes but the last, prints the error on the last one, and writes
 `my_arm_model.xml`, a calibrated copy of the model with the delays in it.
 [Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes, no install: paste the name of your own LeRobot dataset into the form to fit your arm.
 
+**Both tools on the same six logs** ([table](hardware/results/compare_6logs.md)), scored on
+held-out logs in MuJoCo, mrad: follower stock 47.3, `mujoco.sysid` 8.0, ActuatorID.jl **5.2**;
+leader stock 42.3, `mujoco.sysid` 11.0, ActuatorID.jl **10.5**, close to a tie.
+
 **How well `actuatorid-calibrate` works.** It picks the servos' acceleration limit on the
 fitted logs, fits all logs but the last and scores the last against no model. On our leader
 arm, six logs over three poses: 59.0 mrad with no model, 9.6 fitted, on a seventh log. Vary
