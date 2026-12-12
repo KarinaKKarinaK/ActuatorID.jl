@@ -185,7 +185,7 @@ def main():
         print("mrad RMS (`hardware/learned_policy.py score`).\n")
         print("| Policy trained in | " + " | ".join(NAMES) + " | all joints |")
         print("|---|" + "---|" * (len(NAMES) + 1))
-        for name in ["none", *SETS, "gradient_so101_calibrated_mixed"]:
+        for name in ["none", *SETS, "gradient_so101_calibrated_mixed", "gradient_other_six_arms"]:
             runs = sorted(FOLDER.glob(f"real_learned_{name}_*.csv"))
             if not runs:
                 continue

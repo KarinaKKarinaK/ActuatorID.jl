@@ -5,6 +5,9 @@
 - `hardware/gradient_policy.jl`: the feedback policy trained by exact gradients through the
   Julia arm model (Levenberg-Marquardt, ForwardDiff), 33 s on a laptop. In MuJoCo it follows
   the targets to 1.7 mrad against 5.5 for random search (4.98 with three times the rounds).
+- `gradient_policy.jl` trains on several arms at once, from an earlier policy (`START`),
+  on short windows with smoother friction so the search does not stall. A policy trained on
+  six public arms fails on this one (34.8 mrad, no policy 32.3); trained on this arm, 2.3.
 - `hardware/design_arm.jl`: predicted error bars of every value for a candidate test move,
   from the exact sensitivities; a 20 s sweep of the shoulder pan
   (`hardware/design/pan_sweep.csv`) should pin its gain about twice as well as the best log.
