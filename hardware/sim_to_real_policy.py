@@ -24,7 +24,7 @@ from replay_mujoco import NAMES, ZERO, load_model, replay as replay_with  # noqa
 POSE = np.array([2047, 1400, 2500, 2047, 2047, 2047])
 OFFSET = (POSE - np.array([ZERO[n] for n in NAMES])) * 2 * np.pi / 4096
 RATE, DURATION, AMPLITUDE = 100.0, 12.0, 0.2
-SLOW = float(os.environ.get("SLOW", 1))  # SLOW=2: the same targets, each move and hold twice as long
+SLOW = float(os.environ.get("SLOW") or 1)  # SLOW=2: the same targets, each move and hold twice as long
 FOLDER = Path(__file__).parent / "policy"
 SETS = {
     "plain": None,
@@ -41,6 +41,8 @@ if os.environ.get("ARM") == "leader":  # the SO-101 leader arm: its own fits, it
     FOLDER = FOLDER / f"leader{suffix}{'_slow' if SLOW != 1 else ''}"
     SETS = {"plain": None, "official": "", "mujoco_sysid": f"so101leader_sysid_fitdelay{suffix}", "actuatorid": f"so101leader_calibrated{suffix}",
             "actuatorid_6logs": "so101leader_calibrated_6logs"}
+elif os.environ.get("SUFFIX"):  # e.g. _v2: a new round on the follower in its own folder
+    FOLDER = FOLDER.with_name(FOLDER.name + os.environ["SUFFIX"])
 ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # the servos' acceleration limit, about 39 rad/s^2
 
 
@@ -70,14 +72,25 @@ def design(xml, fitted, t, path, rounds=40):
     # each joint's lag in this model: the shift that best lines its response up with the path
     response = replay(model, delay, t, path + OFFSET, OFFSET) - OFFSET
     lead = [1 + min(range(30), key=lambda k: np.mean((response[k:, j] - path[:len(t) - k, j]) ** 2)) for j in range(len(NAMES))]
-    commands = path.copy()
+    # per joint: keep the best commands so far, halve the step when a round makes a joint worse,
+    # so the design never ends worse than sending the path itself (it diverged on the leader's
+    # sagging elbow before)
+    commands, gain = path.copy(), np.full(len(NAMES), 0.5)
+    error = path - (replay(model, delay, t, commands + OFFSET, OFFSET) - OFFSET)
+    best, best_score = commands.copy(), np.sqrt(np.mean(error**2, axis=0))
     for _ in range(rounds):
-        error = path - (replay(model, delay, t, commands + OFFSET, OFFSET) - OFFSET)
+        trial = best.copy()
         for j in range(len(NAMES)):
-            commands[:-lead[j] or None, j] += 0.5 * error[lead[j]:, j]
-        commands = np.clip(commands, -AMPLITUDE - 0.1, AMPLITUDE + 0.1)
-    simulated = replay(model, delay, t, commands + OFFSET, OFFSET) - OFFSET
-    return commands, 1000 * np.sqrt(np.mean((simulated - path) ** 2))
+            trial[:-lead[j] or None, j] += gain[j] * error[lead[j]:, j]
+        trial = np.clip(trial, -AMPLITUDE - 0.1, AMPLITUDE + 0.1)
+        trial_error = path - (replay(model, delay, t, trial + OFFSET, OFFSET) - OFFSET)
+        score = np.sqrt(np.mean(trial_error**2, axis=0))
+        better = score < best_score
+        best[:, better], best_score[better] = trial[:, better], score[better]
+        error[:, better] = trial_error[:, better]
+        gain[~better] /= 2
+    simulated = replay(model, delay, t, best + OFFSET, OFFSET) - OFFSET
+    return best, 1000 * np.sqrt(np.mean((simulated - path) ** 2))
 
 
 def write(path, t, columns):
