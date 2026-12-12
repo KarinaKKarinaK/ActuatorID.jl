@@ -12,7 +12,7 @@ set -eu
 pose=3:2500,2:1400,1:2047,4:2047,5:2047,6:2047
 names=shoulder_pan,shoulder_lift,elbow_flex,wrist_flex,wrist_roll,gripper
 for run in ${RUNS:-1 2 3}; do  # RUNS="2 3" adds runs without redoing the first
-    folder=hardware/policy${ARM:+/$ARM}${SUFFIX:-}
+    folder=hardware/policy${ARM:+/$ARM}${SUFFIX:-}${SLOW:+_slow}
     sets="plain official mujoco_sysid mujoco_sysid_delays actuatorid actuatorid_mixed actuatorid_ramp"
     [ "${ARM:-}" = leader ] && sets="plain official mujoco_sysid actuatorid"
     sets=${SETS:-$sets}  # SETS="plain actuatorid" runs only those

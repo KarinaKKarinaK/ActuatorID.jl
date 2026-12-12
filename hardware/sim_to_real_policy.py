@@ -24,6 +24,7 @@ from replay_mujoco import NAMES, ZERO, load_model, replay as replay_with  # noqa
 POSE = np.array([2047, 1400, 2500, 2047, 2047, 2047])
 OFFSET = (POSE - np.array([ZERO[n] for n in NAMES])) * 2 * np.pi / 4096
 RATE, DURATION, AMPLITUDE = 100.0, 12.0, 0.2
+SLOW = float(os.environ.get("SLOW", 1))  # SLOW=2: the same targets, each move and hold twice as long
 FOLDER = Path(__file__).parent / "policy"
 SETS = {
     "plain": None,
@@ -37,7 +38,7 @@ SETS = {
 }
 if os.environ.get("ARM") == "leader":  # the SO-101 leader arm: its own fits, its own folder
     suffix = os.environ.get("SUFFIX", "")  # e.g. _3logs: the fits on three logs
-    FOLDER = FOLDER / f"leader{suffix}"
+    FOLDER = FOLDER / f"leader{suffix}{'_slow' if SLOW != 1 else ''}"
     SETS = {"plain": None, "official": "", "mujoco_sysid": f"so101leader_sysid_fitdelay{suffix}", "actuatorid": f"so101leader_calibrated{suffix}",
             "actuatorid_6logs": "so101leader_calibrated_6logs"}
 ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # the servos' acceleration limit, about 39 rad/s^2
@@ -53,6 +54,7 @@ def reference():
         while now < DURATION - 1.5:
             target, length = rng.uniform(-AMPLITUDE, AMPLITUDE), rng.uniform(0.25, 0.5)
             hold = rng.uniform(0.8, 1.6)
+            length, hold = length * SLOW, hold * SLOW
             s = np.clip((t - now) / length, 0, 1)
             blend = 10 * s**3 - 15 * s**4 + 6 * s**5
             path[:, j] = np.where(t >= now, value + (target - value) * blend, path[:, j])
