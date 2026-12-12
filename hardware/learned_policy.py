@@ -83,9 +83,13 @@ def load_policy(path, seed=0, duration=12.0):
     return Policy(weights, seed, duration)
 
 
-def build(xml, fitted):
-    """The official model, with fitted values and delays in place if given."""
+def build(xml, fitted, payload=0.0):
+    """The official model, with fitted values and delays in place if given, holding `payload` kg."""
     spec = mujoco.MjSpec.from_file(str(xml))
+    if payload:  # as in replay_mujoco.py: a sphere 8 cm out from the wrist, touching nothing
+        hand = spec.compile().body(spec.compile().jnt_bodyid[spec.compile().joint("wrist_roll").id]).name
+        spec.body(hand).add_body(name="payload", pos=[0.0, 0.0, -0.08]).add_geom(
+            type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.01, 0, 0], mass=payload, contype=0, conaffinity=0)
     spec.option.timestep = TIMESTEP
     spec.option.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
     if fitted:
@@ -180,12 +184,35 @@ def main():
             others = train([s for n, s in arms.items() if n != name], seed=1)
             cells = [tracking(sim, np.zeros_like(ours)), tracking(sim, ours) if name != "this arm (mixed fit)" else float("nan"), tracking(sim, others)]
             print(f"| {name} | " + " | ".join("own arm" if np.isnan(c) else f"{c:.1f}" for c in cells) + " |")
+    elif mode == "log":
+        # stands in for the real arm in a refit round (hardware/refit_round.sh): runs a policy
+        # in a model and writes what the logger would, angles rounded to whole encoder counts
+        #   python hardware/learned_policy.py log XML VALUES[@kg] POLICY OUT_PREFIX [seeds 200,201,202]
+        values, mass = (sys.argv[3].split("@") + ["0"])[:2]
+        sim = build(sys.argv[2], values, float(mass))
+        model, address, motor = sim
+        for seed in [int(x) for x in (sys.argv[6] if len(sys.argv) > 6 else "200,201,202").split(",")]:
+            data = mujoco.MjData(model)
+            data.qpos[address] = OFFSET; data.ctrl[motor] = OFFSET
+            mujoco.mj_forward(model, data); prime(model, data)
+            policy = load_policy(sys.argv[4], seed)
+            count = 2 * np.pi / 4096
+            rows = []
+            for k in range(len(policy.t)):
+                q = np.round((data.qpos[address] - OFFSET) / count) * count
+                command = policy(k / RATE, q)
+                data.ctrl[motor] = command + OFFSET
+                rows.append(np.concatenate([[k / RATE], command, q]))
+                mujoco.mj_step(model, data, nstep=round(1 / (RATE * TIMESTEP)))
+            header = "t," + ",".join(f"{kind}_{n}" for kind in ("command", "angle") for n in NAMES)
+            np.savetxt(f"{sys.argv[5]}_{seed}.csv", np.array(rows), delimiter=",", header=header, comments="", fmt="%.6f")
     elif mode == "score":
         print("Policies trained in MuJoCo, run on the real arm. Error of the real arm to the targets,")
         print("mrad RMS (`hardware/learned_policy.py score`).\n")
         print("| Policy trained in | " + " | ".join(NAMES) + " | all joints |")
         print("|---|" + "---|" * (len(NAMES) + 1))
-        for name in ["none", *SETS, "gradient_so101_calibrated_mixed", "gradient_other_six_arms"]:
+        # every policy with runs on the arm: real_learned_<policy>_<seed>.csv
+        for name in sorted({f.stem.removeprefix("real_learned_").rsplit("_", 1)[0] for f in FOLDER.glob("real_learned_*.csv")}):
             runs = sorted(FOLDER.glob(f"real_learned_{name}_*.csv"))
             if not runs:
                 continue

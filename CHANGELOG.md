@@ -8,6 +8,10 @@
 - `gradient_policy.jl` trains on several arms at once, from an earlier policy (`START`),
   on short windows with smoother friction so the search does not stall. A policy trained on
   six public arms fails on this one (34.8 mrad, no policy 32.3); trained on this arm, 2.3.
+- Refit rounds: `hardware/refit_round.sh` runs a policy on the arm, refits on those logs
+  (`hardware/refit_policy.jl`) and trains it again. In simulation one round took a policy
+  from 14.1 to 5.9 mrad on another arm (`hardware/results/so101_refit.md`).
+  `learned_policy.py log` stands in for the arm; `score` reads every policy's runs.
 - `hardware/design_arm.jl`: predicted error bars of every value for a candidate test move,
   from the exact sensitivities; a 20 s sweep of the shoulder pan
   (`hardware/design/pan_sweep.csv`) should pin its gain about twice as well as the best log.

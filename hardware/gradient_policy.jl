@@ -3,6 +3,7 @@
 #
 #   julia --project -t 2 hardware/gradient_policy.jl [values]     # default so101_calibrated_mixed
 #   julia --project -t 2 hardware/gradient_policy.jl NAME a.toml b.toml ...   # one policy for several arms
+#   julia --project -t 2 hardware/gradient_policy.jl NAME values values@0.25  # empty and holding 250 g
 #   python hardware/learned_policy.py sim so101_new_calib.xml       # scores it in MuJoCo with the others
 #
 # The policy is the same as in learned_policy.py: per joint, the command is the target plus
@@ -28,7 +29,13 @@ offset = ([2047, 1400, 2500, 2047, 2047, 2047] .- [2048, 2048, 2048, 2048, 2048,
 arm, _ = load_arm(joinpath(@__DIR__, "..", "validation", "data", "arm", "arm.toml"))
 values = get(ARGS, 1, "so101_calibrated_mixed")
 sources = length(ARGS) > 1 ? ARGS[2:end] : [values]
-fleet = [last(load_servos(endswith(f, ".toml") ? f : joinpath(@__DIR__, "results", "$f.toml"))) for f in sources]
+# "values@0.25": the same values, the arm holding 0.25 kg in the gripper (as hardware/replay_mujoco.py)
+function member(source)
+    file, mass = occursin('@', source) ? (split(source, '@')[1], parse(Float64, split(source, '@')[2])) : (source, 0.0)
+    _, servos = load_servos(endswith(file, ".toml") ? file : joinpath(@__DIR__, "results", "$file.toml"))
+    return (mass > 0 ? with_payload(arm, mass; link = 5, at = [0.0, 0.0, -0.08]) : arm, servos)
+end
+fleet = member.(sources)
 
 # the targets of learned_policy.py: three waves of 0.2 to 1.2 Hz per joint, eased in over 1 s
 function targets(seed, duration)
@@ -49,7 +56,7 @@ end
 
 # closed loop: returns the residuals (tracking error, and the change of the addition weighted
 # as learned_policy.py's reward weighs it) for one target sequence
-function rollout(weights::AbstractMatrix{T}, servos, path, rate) where {T}
+function rollout(weights::AbstractMatrix{T}, (arm, servos), path, rate) where {T}
     ticks = size(path, 1)
     q, v = T.(offset .+ path[1, :]), zeros(T, 6)  # the arm starts on the target
     commands = zeros(T, ticks, 6)

@@ -58,6 +58,10 @@ and edit them. `PORT`, `PREFIX`, `OUT` and `FULL=--full` are taken from the envi
 | `sysid_so101.py` | the same calibration with `mujoco.sysid`, for comparison; `fit` as third argument lets it fit a delay too |
 | `sim_to_real_policy.py`, `.sh` | commands designed in MuJoCo with each set of values, played on the arm |
 | `learned_policy.py`, `.sh` | a feedback policy trained in MuJoCo with each set of values, run closed loop on the arm |
+| `gradient_policy.jl` | the same policy trained by exact gradients through the Julia model, for one or several arms |
+| `refit_round.sh`, `refit_policy.jl` | run a policy on the arm, refit on those logs, train it again |
+| `design_arm.jl` | predicted error bars of every value for a candidate test move; writes `design/pan_sweep.csv` |
+| `drive_gain.py`, `calibrate_so101_drive.jl` | the servo drive gain read off the logged load, and a motor model built on it |
 | `telemetry_summary.py` | top speed, load, current and voltage the servos reported |
 
 Results of the arm recorded on 2026-12-10 are in `results/`.
