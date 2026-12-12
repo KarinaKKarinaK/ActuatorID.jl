@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **The servo firmware's acceleration ramp**: `firmware_ramp` and `acceleration` in
+  `simulate_arm`/`fit_arm`, `FirmwareRamp` and `LEROBOT_ACCELERATION` (39.0 rad/s²) in Python.
+  In MuJoCo against held-out real logs: hand motion 6.1 to 4.6 mrad, 250 g payload 8.5 to 7.3,
+  second-day step moves 9.6 to 9.0 (`hardware/compare_mujoco.py`). New values
+  `so101_calibrated_mixed_ramp.toml`, `so101_calibrated_loads_ramp.toml` (and `_stickslip`).
+- The real SO-101 repeats a move to 2.5 mrad across days, so about 96% of the model's error
+  is deterministic and can still be learned.
+- `learned_policy.py lm`: policy training by Levenberg-Marquardt in MuJoCo itself, the
+  Jacobian by finite differences of rollouts, MuJoCo's own delay and the ramp included.
+  New policies `learned_mujoco_ramp.csv` (2.6 mrad with the ramp) and
+  `learned_mujoco_ramp_or_not.csv` (3.0 with, 3.2 without).
+- `log_feetech_arm.py` prints the servos' Acceleration register and can set it
+  (`--acceleration 254`); all arm scripts now pin it. `refit_round.sh` takes the model XML and
+  retrains in MuJoCo with the ramp. `sim_to_real_policy.py` gains an `actuatorid_ramp` set.
+
 - `hardware/gradient_policy.jl`: the feedback policy trained by exact gradients through the
   Julia arm model (Levenberg-Marquardt, ForwardDiff), 33 s on a laptop. In MuJoCo it follows
   the targets to 1.7 mrad against 5.5 for random search (4.98 with three times the rounds).

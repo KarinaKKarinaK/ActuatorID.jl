@@ -19,6 +19,7 @@ The delay is MuJoCo's own actuator delay (MuJoCo 3.5 or newer), put in by
 loggers write them. Needs mujoco and numpy.
 """
 import sys
+import time
 from pathlib import Path
 
 import mujoco
@@ -26,7 +27,7 @@ import numpy as np
 
 ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT.parent / "python"))
-from actuatorid.sim import apply_values, prime  # noqa: E402
+from actuatorid.sim import FirmwareRamp, apply_values, prime  # noqa: E402
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 POSE = np.array([2047, 1400, 2500, 2047, 2047, 2047])
@@ -83,8 +84,9 @@ def load_policy(path, seed=0, duration=12.0):
     return Policy(weights, seed, duration)
 
 
-def build(xml, fitted, payload=0.0):
-    """The official model, with fitted values and delays in place if given, holding `payload` kg."""
+def build(xml, fitted, payload=0.0, acceleration=None):
+    """The official model, with fitted values and delays in place if given, holding `payload` kg,
+    the servo firmware's ramp in front of the motors if `acceleration` (rad/s^2) is given."""
     spec = mujoco.MjSpec.from_file(str(xml))
     if payload:  # as in replay_mujoco.py: a sphere 8 cm out from the wrist, touching nothing
         hand = spec.compile().body(spec.compile().jnt_bodyid[spec.compile().joint("wrist_roll").id]).name
@@ -95,24 +97,37 @@ def build(xml, fitted, payload=0.0):
     if fitted:
         apply_values(spec, fitted if Path(fitted).suffix else ROOT / "results" / f"{fitted}.toml")
     model = spec.compile()
-    return model, [model.jnt_qposadr[model.joint(n).id] for n in NAMES], [model.actuator(n).id for n in NAMES]
+    return model, [model.jnt_qposadr[model.joint(n).id] for n in NAMES], [model.actuator(n).id for n in NAMES], acceleration
+
+
+def advance(model, data, motor, ramp, command):
+    """One policy tick of physics, the command through the firmware ramp if there is one."""
+    steps = round(1 / (RATE * TIMESTEP))
+    if ramp is None:
+        data.ctrl[motor] = command
+        mujoco.mj_step(model, data, nstep=steps)
+        return
+    for _ in range(steps):
+        data.ctrl[motor] = ramp(command)
+        mujoco.mj_step(model, data)
 
 
 def rollout(sim, weights, seed, duration):
     """Run the policy in the model. Returns the angles and targets at every tick."""
-    model, address, motor = sim
+    model, address, motor, acceleration = sim
     data = mujoco.MjData(model)
     data.qpos[address] = OFFSET
     data.ctrl[motor] = OFFSET
     mujoco.mj_forward(model, data)
     prime(model, data)
     policy = Policy(weights, seed, duration)
+    ramp = None if acceleration is None else FirmwareRamp(acceleration, OFFSET, TIMESTEP)
     angles, wanted, actions = [], [], []
     for k in range(len(policy.t)):
         q = data.qpos[address] - OFFSET
-        data.ctrl[motor] = policy(k / RATE, q) + OFFSET
+        command = policy(k / RATE, q) + OFFSET
         angles.append(q.copy()); wanted.append(policy.target(k / RATE)); actions.append(policy.last_action)
-        mujoco.mj_step(model, data, nstep=round(1 / (RATE * TIMESTEP)))
+        advance(model, data, motor, ramp, command)
     return np.array(angles), np.array(wanted), np.array(actions)
 
 
@@ -140,6 +155,35 @@ def train(sim, rounds=100, directions=16, best=8, step=0.02, noise=0.03, seed=0)
         if round_ % 5 == 4 and (score := check(weights)) > best_score:
             best_weights, best_score = weights, score
     return best_weights  # the best seen on the check sequences, so training never ends worse than it began
+
+
+def fit_lm(sims, weights=None, seeds=range(1, 7), duration=4.0, iterations=30, h=1e-3):
+    """Levenberg-Marquardt on the tracking error in MuJoCo itself, the Jacobian by forward
+    differences of whole rollouts (MuJoCo is deterministic, and with 36 weights that is 37
+    rollouts a step). The delay is MuJoCo's own, so nothing differs from the model the
+    policy will be scored in. `sims` is one model or a list, sequences shared out in turn."""
+    sims = sims if isinstance(sims, list) else [sims]
+    def residual(x):
+        parts = []
+        for k, seed in enumerate(seeds):
+            angles, wanted, actions = rollout(sims[k % len(sims)], x.reshape(len(NAMES), len(SCALE)), seed, duration)
+            parts += [(angles - wanted).ravel(), np.sqrt(0.05) * np.diff(actions, axis=0).ravel()]
+        return np.concatenate(parts)
+    x = np.zeros(len(NAMES) * len(SCALE)) if weights is None else np.asarray(weights, dtype=float).ravel()
+    r = residual(x); cost = r @ r; damping = 1e-3
+    for _ in range(iterations):
+        J = np.column_stack([(residual(x + h * e) - r) / h for e in np.eye(len(x))])
+        A, g = J.T @ J, J.T @ r
+        while damping < 1e8:
+            step = -np.linalg.solve(A + damping * np.diag(np.diag(A) + 1e-12), g)
+            trial = residual(x + step)
+            if trial @ trial < cost:
+                x, r, cost, damping = x + step, trial, trial @ trial, max(damping / 3, 1e-9)
+                break
+            damping *= 4
+        else:
+            break  # no downhill step at any damping
+    return x.reshape(len(NAMES), len(SCALE))
 
 
 def tracking(sim, weights, seeds=range(100, 105), duration=12.0):
@@ -184,26 +228,37 @@ def main():
             others = train([s for n, s in arms.items() if n != name], seed=1)
             cells = [tracking(sim, np.zeros_like(ours)), tracking(sim, ours) if name != "this arm (mixed fit)" else float("nan"), tracking(sim, others)]
             print(f"| {name} | " + " | ".join("own arm" if np.isnan(c) else f"{c:.1f}" for c in cells) + " |")
+    elif mode == "lm":
+        # python hardware/learned_policy.py lm XML VALUES[@kg][^acceleration][,VALUES...] OUT.csv [START.csv]
+        def model_from(spec):
+            spec, acceleration = (spec.split("^") + [None])[:2]
+            values, mass = (spec.split("@") + ["0"])[:2]
+            return build(sys.argv[2], values, float(mass), None if acceleration is None else float(acceleration))
+        sims = [model_from(v) for v in sys.argv[3].split(",")]
+        start = np.loadtxt(sys.argv[5], delimiter=",") if len(sys.argv) > 5 else None
+        began = time.time(); weights = fit_lm(sims, start)
+        np.savetxt(sys.argv[4], weights, delimiter=",", fmt="%.10g")
+        print(f"trained in MuJoCo in {time.time() - began:.0f} s; " + ", ".join(f"{tracking(s, weights):.1f}" for s in sims) + " mrad on held-out sequences")
     elif mode == "log":
         # stands in for the real arm in a refit round (hardware/refit_round.sh): runs a policy
         # in a model and writes what the logger would, angles rounded to whole encoder counts
         #   python hardware/learned_policy.py log XML VALUES[@kg] POLICY OUT_PREFIX [seeds 200,201,202]
         values, mass = (sys.argv[3].split("@") + ["0"])[:2]
         sim = build(sys.argv[2], values, float(mass))
-        model, address, motor = sim
+        model, address, motor, acceleration = sim
         for seed in [int(x) for x in (sys.argv[6] if len(sys.argv) > 6 else "200,201,202").split(",")]:
             data = mujoco.MjData(model)
             data.qpos[address] = OFFSET; data.ctrl[motor] = OFFSET
             mujoco.mj_forward(model, data); prime(model, data)
             policy = load_policy(sys.argv[4], seed)
+            ramp = None if acceleration is None else FirmwareRamp(acceleration, OFFSET, TIMESTEP)
             count = 2 * np.pi / 4096
             rows = []
             for k in range(len(policy.t)):
                 q = np.round((data.qpos[address] - OFFSET) / count) * count
                 command = policy(k / RATE, q)
-                data.ctrl[motor] = command + OFFSET
                 rows.append(np.concatenate([[k / RATE], command, q]))
-                mujoco.mj_step(model, data, nstep=round(1 / (RATE * TIMESTEP)))
+                advance(model, data, motor, ramp, command + OFFSET)
             header = "t," + ",".join(f"{kind}_{n}" for kind in ("command", "angle") for n in NAMES)
             np.savetxt(f"{sys.argv[5]}_{seed}.csv", np.array(rows), delimiter=",", header=header, comments="", fmt="%.6f")
     elif mode == "score":

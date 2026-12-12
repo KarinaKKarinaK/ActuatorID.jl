@@ -30,7 +30,7 @@ import time
 import serial
 
 COUNTS_PER_TURN = 4096
-TORQUE_ENABLE, GOAL_POSITION, PRESENT_POSITION = 40, 42, 56  # register addresses
+TORQUE_ENABLE, ACCELERATION, GOAL_POSITION, PRESENT_POSITION = 40, 41, 42, 56  # register addresses
 READ, WRITE = 2, 3  # instructions
 
 
@@ -53,6 +53,13 @@ def read_position(port: serial.Serial, servo: int) -> int | None:
     port.reset_input_buffer()
     port.write(packet(servo, READ, bytes([PRESENT_POSITION, 2])))
     data = reply(port, servo, 2)
+    return None if data is None else int.from_bytes(data, "little")
+
+
+def read_register(port: serial.Serial, servo: int, address: int, size: int = 1) -> int | None:
+    port.reset_input_buffer()
+    port.write(packet(servo, READ, bytes([address, size])))
+    data = reply(port, servo, size)
     return None if data is None else int.from_bytes(data, "little")
 
 

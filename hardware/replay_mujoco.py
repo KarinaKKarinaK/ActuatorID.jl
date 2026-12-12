@@ -14,10 +14,15 @@ Needs `mujoco` and `numpy`, and Python 3.11 or newer for `tomllib`.
 """
 
 import argparse
+import sys
 import tomllib
+from pathlib import Path
 
 import mujoco
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "python"))
+from actuatorid.sim import FirmwareRamp  # noqa: E402
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 ZERO = {name: 2048 for name in NAMES} | {"gripper": 1426}  # count at the model's zero angle
@@ -54,8 +59,9 @@ def load_model(xml, fitted=None, payload=0.0, payload_at=(0.0, 0.0, -0.08)):
     return model, delay
 
 
-def replay(model, delay, t, commands, angles0):
-    """Joint angles at the times `t` when each motor sees its command `delay` late."""
+def replay(model, delay, t, commands, angles0, acceleration=None):
+    """Joint angles at the times `t` when each motor sees its command `delay` late, through
+    the servo firmware's ramp if `acceleration` (rad/s^2) is given."""
     address = [model.jnt_qposadr[model.joint(name).id] for name in NAMES]
     motor = [model.actuator(name).id for name in NAMES]
     data = mujoco.MjData(model)
@@ -70,7 +76,11 @@ def replay(model, delay, t, commands, angles0):
             sample += 1
         # every motor sees the command that was sent `delay` ago
         latest = np.clip(np.searchsorted(t, now - delay, side="right") - 1, 0, len(t) - 1)
-        data.ctrl[motor] = commands[latest, np.arange(len(NAMES))]
+        wanted = commands[latest, np.arange(len(NAMES))]
+        if acceleration is not None:
+            ramp = ramp if step else FirmwareRamp(acceleration, angles0, TIMESTEP)
+            wanted = ramp(wanted)
+        data.ctrl[motor] = wanted
         mujoco.mj_step(model, data)
     return out
 
@@ -81,6 +91,7 @@ def main():
     parser.add_argument("logs", nargs="+")
     parser.add_argument("--fitted", default=None, help="values written by hardware/calibrate_so101.jl")
     parser.add_argument("--pose", default="2047,1400,2500,2047,2047,2047", help="counts of the pose, in joint order")
+    parser.add_argument("--acceleration", type=float, default=None, help="servo firmware ramp, rad/s^2 (LeRobot's setting: 39.0)")
     parser.add_argument("--payload", type=float, default=0.0, help="mass held in the gripper, kg")
     parser.add_argument("--payload-at", default="0,0,-0.08", help="where it sits in the frame of the body the wrist roll turns, m")
     args = parser.parse_args()
@@ -94,7 +105,7 @@ def main():
         t = log["t"]
         commands = np.column_stack([log[f"command_{name}"] for name in NAMES]) + offset
         angles = np.column_stack([log[f"angle_{name}"] for name in NAMES]) + offset
-        error = 1000 * (replay(model, delay, t, commands, angles[0]) - angles)
+        error = 1000 * (replay(model, delay, t, commands, angles[0], args.acceleration) - angles)
         cells = [f"{np.sqrt(np.mean(error[:, i] ** 2)):.1f}" for i in range(len(NAMES))]
         print(f"| {path.split('so101_')[-1].removesuffix('.csv')} | " + " | ".join(cells) + f" | {np.sqrt(np.mean(error**2)):.1f} |")
 

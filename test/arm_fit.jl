@@ -91,6 +91,12 @@ end
         a1 = simulate_arm(arm1, s1, t1, c1; solver = :semi_implicit, drive_gain = fill(2.0, 6))
         @test a1 !== nothing && all(isfinite, a1)
         @test_throws ArgumentError simulate_arm(arm1, s1, t1, c1; drive_gain = fill(2.0, 6))
+        # the firmware ramp: a step becomes a move that never accelerates faster than allowed
+        r1 = firmware_ramp(t1, c1, zeros(6), 39.0)
+        @test r1[1, 2] == 0 && isapprox(r1[end, 2], 0.2; atol = 1e-6)
+        @test maximum(abs, diff(diff(r1[:, 2])) ./ 0.01^2) <= 39.0 * 1.05
+        @test simulate_arm(arm1, s1, t1, c1; solver = :semi_implicit, acceleration = 39.0) ≈
+              simulate_arm(arm1, s1, t1, r1; solver = :semi_implicit)
         # a joint without a torque limit gets no force range
         @test occursin("""<position name="wrist_roll" joint="wrist_roll" kp="20" kv="0"/>""", xml)
         urdf = urdf_xml(names, servos)

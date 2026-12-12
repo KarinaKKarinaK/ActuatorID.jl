@@ -18,8 +18,10 @@ logs = map(ARGS[3:end]) do path
     log = load_log_matrix(path, names)
     (; t = log.t, commands = log.commands .+ offset', angles = log.angles .+ offset')
 end
+# the servo firmware's ramp, LeRobot's setting unless ACCELERATION says otherwise (0: none)
+acceleration = parse(Float64, get(ENV, "ACCELERATION", string(254 * 100 * 2pi / 4096)))
 seconds = @elapsed r = fit_arm(arm, logs; start = first, hold = true, solver = :semi_implicit, tie_armature = true,
-                               iterations = 50, window = 6.0)
+                               iterations = 50, window = 6.0, acceleration = acceleration > 0 ? acceleration : nothing)
 @printf("refit on %d logs in %.0f s (%s), error left %.1f mrad\n", length(logs), seconds,
         r.converged ? "converged" : "not converged", 1000 * sqrt(sum(abs2, r.rmse) / 6))
 save_servos(out, names, r.servos)

@@ -134,6 +134,37 @@ def write_calibrated(xml, out, values=SO101_VALUES, native_delay=True):
     return delays
 
 
+LEROBOT_ACCELERATION = 254 * 100 * 2 * math.pi / 4096  # rad/s^2, the Acceleration LeRobot sets on SO-100/101 servos
+
+
+class FirmwareRamp:
+    """The goal a Feetech STS servo really tracks when its Acceleration register is set.
+
+    The firmware moves toward each command as fast as it can while still able to stop on
+    it, never accelerating faster than `acceleration` (rad/s^2). LeRobot sets the register
+    to 254 on the SO-100 and SO-101, which is LEROBOT_ACCELERATION, 39.0 rad/s^2. On the
+    SO-101 this cuts the error on held-out step moves by a third. Fit and simulate with it:
+
+        ramp = FirmwareRamp(LEROBOT_ACCELERATION, start=data.qpos[joints], timestep=model.opt.timestep)
+        while running:
+            data.ctrl[:] = ramp(action)          # once per simulation step
+            mujoco.mj_step(model, data)
+    """
+
+    def __init__(self, acceleration, start, timestep):
+        self.acceleration = np.broadcast_to(np.asarray(acceleration, dtype=float), np.shape(start)).copy()
+        self.goal, self.speed, self.timestep = np.array(start, dtype=float), np.zeros(np.shape(start)), timestep
+
+    def __call__(self, command):
+        a, h = self.acceleration, self.timestep
+        gap = np.asarray(command, dtype=float) - self.goal
+        # no faster than closes the gap in one step, so it settles instead of chattering
+        wanted = np.sign(gap) * np.minimum(np.sqrt(2 * a * np.abs(gap)), np.abs(gap) / h)
+        self.speed += np.clip(wanted - self.speed, -a * h, a * h)
+        self.goal += self.speed * h
+        return self.goal.copy()
+
+
 class DelayedCommands:
     """Hold back each actuator's command by its fitted delay.
 

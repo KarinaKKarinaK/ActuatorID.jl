@@ -81,6 +81,36 @@ function arm!(dx, x, (arm, servos, t, commands, ramp), τ)
 end
 
 """
+    firmware_ramp(t, commands, angles0, acceleration)
+
+The goal a servo firmware with an acceleration limit actually tracks: it moves toward each
+command as fast as it can while still able to stop on it, never speeding up or slowing down
+faster than `acceleration` (rad/s², one number or one per joint), starting at `angles0` at
+rest. Feetech STS servos do this when their Acceleration register is set; LeRobot sets it
+to 254 on the SO-100 and SO-101, 254 * 100 counts/s², which is 39.0 rad/s².
+"""
+function firmware_ramp(t, commands, angles0, acceleration; step = 0.001)
+    out = similar(commands, Float64)
+    for j in axes(commands, 2)
+        a = acceleration isa Number ? acceleration : acceleration[j]
+        s, v = Float64(ForwardDiff.value(angles0[j])), 0.0
+        out[1, j] = s
+        for k in 2:length(t)
+            substeps = max(1, round(Int, (t[k] - t[k-1]) / step))
+            h = (t[k] - t[k-1]) / substeps
+            for _ in 1:substeps
+                e = commands[k-1, j] - s
+                # no faster than closes the gap in one step, so it settles instead of chattering
+                v += clamp(sign(e) * min(sqrt(2a * abs(e)), abs(e) / h) - v, -a * h, a * h)
+                s += v * h
+            end
+            out[k, j] = s
+        end
+    end
+    return out
+end
+
+"""
     simulate_arm(arm, servos, t, commands; angles0 = commands[1, :], hold = false,
                  solver = :adaptive, step = 0.001)
 
@@ -99,6 +129,10 @@ friction, as MuJoCo and BAM do: a joint whose push is below the friction stops d
 instead of creeping. With `hold = true` each command acts through the whole step, as
 in MuJoCo. Values meant for MuJoCo, from logs of a gearbox that sticks, fit it more closely.
 
+`acceleration` (rad/s²) puts the servo firmware's own ramp ([`firmware_ramp`](@ref)) between
+the commands and the motors. On the SO-101 with LeRobot's settings (39.0 rad/s²) it cuts the
+error on held-out step moves by a third (hardware/results/so101_firmware_ramp.md).
+
 `drive_gain`, one value per joint in 1/rad (fixed-step solvers only), switches to the
 motor of a hobby servo: the firmware's drive is `drive_gain * (target - angle)`, at most
 full, and the back-EMF acts on top of it, so the torque is
@@ -108,8 +142,9 @@ On the SO-101 it fits worse than one torque limit (hardware/results/so101_drive.
 limit there is a current limit, not full drive.
 """
 function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], velocities0 = nothing, tol = 1e-7,
-        hold = false, solver = :adaptive, step = 0.001, drive_gain = nothing)
+        hold = false, solver = :adaptive, step = 0.001, drive_gain = nothing, acceleration = nothing)
     n = length(arm)
+    acceleration === nothing || (commands = firmware_ramp(t, commands, angles0, acceleration))
     size(commands) == (length(t), n) ||
         throw(ArgumentError("commands must have one row per sample and one column per joint"))
     length(servos) == n || throw(ArgumentError("need one JointServo per joint"))
@@ -340,18 +375,23 @@ end
 
 function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptive, step = 0.001,
         start = first_guess(arm, logs[1].t, logs[1].commands, logs[1].angles; hold),
-        free = DEFAULT_FREE, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf, drive_gain = nothing)
+        free = DEFAULT_FREE, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf, drive_gain = nothing,
+        acceleration = nothing)
     n = length(arm)
     for log in logs
         size(log.commands) == size(log.angles) == (length(log.t), n) ||
             throw(ArgumentError("commands and angles must have one row per sample and one column per joint"))
+    end
+    if acceleration !== nothing  # ramp each whole log once, before it is cut into windows
+        logs = [merge(log, (; commands = firmware_ramp(log.t, log.commands, log.angles[1, :], acceleration))) for log in logs]
+        acceleration = nothing
     end
     logs = reduce(vcat, [windows(log, window) for log in logs])
     # all joint angles of all logs, simulated with the given servos, one log per thread;
     # `nothing` if any log fails
     function simulated(servos, tol)
         models = fetch.([Threads.@spawn simulate_arm(something(log.arm, arm), servos, log.t, log.commands; angles0 = log.angles[1, :],
-                             velocities0 = log.velocities0, tol, hold, solver, step, drive_gain) for log in logs])
+                             velocities0 = log.velocities0, tol, hold, solver, step, drive_gain, acceleration) for log in logs])
         return any(isnothing, models) ? nothing : models
     end
     measured = reduce(vcat, [vec(log.angles) for log in logs])

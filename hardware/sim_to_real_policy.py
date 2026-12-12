@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from replay_mujoco import NAMES, ZERO, load_model, replay  # noqa: E402
+from replay_mujoco import NAMES, ZERO, load_model, replay as replay_with  # noqa: E402
 
 POSE = np.array([2047, 1400, 2500, 2047, 2047, 2047])
 OFFSET = (POSE - np.array([ZERO[n] for n in NAMES])) * 2 * np.pi / 4096
@@ -31,7 +31,9 @@ SETS = {
     "mujoco_sysid_delays": "so101_sysid_delay",
     "actuatorid": "so101_calibrated",
     "actuatorid_mixed": "so101_calibrated_mixed",
+    "actuatorid_ramp": "so101_calibrated_mixed_ramp",  # with the servo firmware's ramp, 39.0 rad/s^2
 }
+ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # LeRobot's Acceleration setting; the arm runs pin it
 
 
 def reference():
@@ -54,6 +56,8 @@ def reference():
 def design(xml, fitted, t, path, rounds=40):
     """Commands that make this model follow `path`: each round adds the error, shifted earlier by the joint's lag."""
     model, delay = load_model(xml, fitted)
+    ramp = ACCELERATION if fitted and "_ramp" in str(fitted) else None
+    replay = lambda *a: replay_with(*a, ramp)
     # each joint's lag in this model: the shift that best lines its response up with the path
     response = replay(model, delay, t, path + OFFSET, OFFSET) - OFFSET
     lead = [1 + min(range(30), key=lambda k: np.mean((response[k:, j] - path[:len(t) - k, j]) ** 2)) for j in range(len(NAMES))]

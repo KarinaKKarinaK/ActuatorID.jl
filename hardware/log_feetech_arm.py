@@ -23,7 +23,7 @@ import time
 
 import serial
 
-from log_feetech import COUNTS_PER_TURN, GOAL_POSITION, PRESENT_POSITION, TORQUE_ENABLE, packet, random_signal, read_position, test_signal, write
+from log_feetech import ACCELERATION, COUNTS_PER_TURN, GOAL_POSITION, read_register, PRESENT_POSITION, TORQUE_ENABLE, packet, random_signal, read_position, test_signal, write
 
 EVERYONE, SYNC_READ, SYNC_WRITE = 0xFE, 0x82, 0x83
 
@@ -74,6 +74,7 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=10.0, help="length of the log, s")
     parser.add_argument("--rate", type=float, default=200.0, help="target samples per second")
     parser.add_argument("--signal", default="steps", help="steps (default), random:SEED, file:PATH or policy:PATH:SEED")
+    parser.add_argument("--acceleration", type=int, default=None, help="set the servos' Acceleration register first (254 = LeRobot's setting, 0 = no ramp)")
     parser.add_argument("--full", action="store_true", help="also record speed, load, voltage and current of every servo")
     parser.add_argument("--stay", action="store_true", help="end in the pose with the motors on, for an arm that does not hold a pose with the motors off")
     args = parser.parse_args()
@@ -140,6 +141,12 @@ def main() -> None:
     interrupts.signal(interrupts.SIGTERM, stop)
     interrupts.signal(interrupts.SIGHUP, stop)
     finished = False
+    # the firmware ramps toward every command at this acceleration (100 counts/s^2 per unit,
+    # 254 = 39.0 rad/s^2, LeRobot's setting; 0 = no ramp); the models need to know which
+    if args.acceleration is not None:
+        for servo in servos:
+            write(port, servo, ACCELERATION, args.acceleration, 1)
+    print("Acceleration registers:", [read_register(port, servo, ACCELERATION) for servo in servos], file=sys.stderr)
     try:
         if args.move:
             for servo, target in order:
