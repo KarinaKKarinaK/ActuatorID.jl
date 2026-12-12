@@ -61,7 +61,7 @@ actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_
 
 It fits all episodes but the last, prints the error on the last one, and writes
 `my_arm_model.xml`, a calibrated copy of the model, plus the delays to apply.
-[Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes.
+[Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes, no install: paste the name of your own LeRobot dataset into the form to fit your arm.
 
 **Training in Isaac Lab, or with domain randomization?** The same values, without Julia:
 
