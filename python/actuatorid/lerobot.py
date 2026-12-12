@@ -102,6 +102,7 @@ def main():
     parser.add_argument("--units", choices=["degrees", "normalized"], default="degrees")
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="calibrated range of the joints, for normalized data")
     parser.add_argument("--arm", default=HERE / "so101.toml", help="description of the links (default: SO-101)")
+    parser.add_argument("--acceleration", type=float, default=None, help="the servos' acceleration limit, rad/s^2 (SO-101: 39); simulate with actuatorid.FirmwareRamp then")
     parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: fitted on a real SO-101)")
     parser.add_argument("--check", default=None, help="values file written by an earlier fit: replay with it, fit nothing, flag joints that got worse")
     parser.add_argument("--tolerance", type=float, default=1.5, help="with --check, flag a joint whose error grew by more than this factor")
@@ -119,10 +120,10 @@ def main():
         parser.error("need at least two episodes: one to fit, one to test")
     with open(args.start, "rb") as file:
         start = [{k: v for k, v in joint.items() if k != "name"} for joint in tomllib.load(file)["joint"]]
-    result = actuatorid.fit_arm(args.arm, logs[:-1], start, window=10.0, iterations=40)
+    result = actuatorid.fit_arm(args.arm, logs[:-1], start, window=10.0, iterations=40, acceleration=args.acceleration)
 
     test = logs[-1]
-    model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0])
+    model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=args.acceleration)
     rms = lambda values: 1000 * float(np.sqrt(np.mean(values**2)))
     print(f"fitted {len(logs) - 1} episodes; error on the episode kept out, mrad RMS")
     print("| Joint | No model | Fitted | kp | delay, ms |")
@@ -130,6 +131,8 @@ def main():
     for i, joint in enumerate(result["joints"]):
         error = rms(model[:, i] - test["angles"][:, i])
         joint["values"]["heldout_mrad"] = error  # for --check later; the fit ignores it
+        if args.acceleration:
+            joint["values"]["acceleration"] = args.acceleration  # a note: simulate with FirmwareRamp
         print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {error:.1f} | "
               f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
     Path(f"{args.out}.xml").write_text(result["mujoco_xml"])
