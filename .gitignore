@@ -7,3 +7,8 @@ validation/data/zoo/*/log.csv
 __pycache__/
 *.egg-info/
 promo/
+
+# local tool notes
+AGENTS.md
+CLAUDE.md
+.claude/

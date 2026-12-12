@@ -83,7 +83,7 @@ def check(arm, values_file, logs, tolerance):
     print("|---|---|---|---|")
     for (name, joint), square in zip(table.items(), squares):
         now, before = 1000 * float(np.sqrt(square / samples)), joint.get("heldout_mrad")
-        # ponytail: 1 mrad floor so a joint fitted to near zero is not flagged for noise
+        # a 1 mrad floor, so a joint fitted to near zero is not flagged for noise
         flag = before is not None and now > tolerance * max(before, 1.0)
         worse += [name] if flag else []
         print(f"| {name} | {'' if before is None else f'{before:.1f}'} | {now:.1f} | {'CHECK' if flag else ''} |")

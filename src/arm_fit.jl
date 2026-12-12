@@ -148,7 +148,7 @@ function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false
             v .+= h .* (inertia \ (drive .- bias_forces(arm, q, v)))
             if stick
                 # static friction: it removes up to `cap` of speed per step and stops a joint
-                # that has less. ponytail: per joint, through the diagonal of the inertia;
+                # that has less. Simplification: per joint, through the diagonal of the inertia;
                 # a coupled friction solve as in MuJoCo if a light arm needs it
                 for i in 1:n
                     cap = h * servos[i].friction / inertia[i, i]
