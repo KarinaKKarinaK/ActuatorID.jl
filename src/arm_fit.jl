@@ -474,7 +474,7 @@ every candidate. On the SO-101 here the limit cuts held-out error by a third; on
 LeRobot datasets a fixed limit made it worse, so fit it rather than assume it.
 """
 function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), kwargs...)
-    fits = [fit_arm(arm, logs; acceleration = a, kwargs...) for a in candidates]
+    fits = [fit_arm(arm, collect(logs); acceleration = a, kwargs...) for a in candidates]
     left = [sqrt(sum(abs2, r.rmse) / length(r.rmse)) for r in fits]
     best = argmin(left)
     return candidates[best], fits[best], collect(zip(candidates, left))

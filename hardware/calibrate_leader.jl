@@ -14,7 +14,7 @@ root = joinpath(@__DIR__, "..")
 names = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 offset = ([2047, 1400, 2500, 2047, 2047, 2047] .- [2048, 2048, 2048, 2048, 2048, 1426]) .* (2pi / 4096)
 arm, _ = load_arm(joinpath(root, "validation", "data", "arm", "arm.toml"))
-logs = map(("small", "big")) do move
+logs = map(["small", "big"]) do move
     log = load_log_matrix(joinpath(root, "hardware", "logs_leader", "so101leader_mid_$move.csv"), names)
     (; t = log.t, commands = log.commands .+ offset', angles = log.angles .+ offset')
 end

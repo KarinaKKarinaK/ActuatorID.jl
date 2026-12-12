@@ -118,6 +118,13 @@ calibrated model tracks to 6.3 on the real arm, against 25.6 trained in the stoc
 policy trained on six other people's arms oscillated on ours; `hardware/check_policy.py`
 flags such policies in simulation before they reach the arm.
 
+**A second robot: the SO-101 leader arm**, with lighter, mixed gearboxes. Fitted the same
+way on two of its logs, scored on the other 19 in MuJoCo, mrad: stock model 44.4,
+`mujoco.sysid` with its own delay 17.3, ActuatorID.jl **13.7**. The follower's values on the
+leader give 41.4, so every arm needs its own fit. On the leader `fit_acceleration` finds
+no acceleration limit ([fit](hardware/results/so101leader_fit.md),
+[comparison](hardware/results/so101leader_compare.md)).
+
 **With the servos' acceleration limit.** The SO-101's servos do not jump to a new command:
 they ramp toward it at about 39 rad/s². Put in front of the motors (`acceleration = 39.0` in
 `fit_arm` and `simulate_arm`, `FirmwareRamp` in Python), it is the largest single gain since

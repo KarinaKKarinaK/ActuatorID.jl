@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Second robot: the SO-101 leader arm (21 logs, `hardware/logs_leader/so101leader_*`). On 19
+  held-out logs: stock 44.4 mrad, `mujoco.sysid` 17.3, ActuatorID.jl 13.7; the follower's values
+  41.4. `hardware/calibrate_leader.jl`, `hardware/compare_leader.py`.
+- `fit_acceleration` accepts the logs as any collection.
+
 - `fit_acceleration` and `actuatorid-lerobot --acceleration fit`: the acceleration limit chosen
   per arm on the fitted logs. 40 rad/s^2 on the SO-101 here, none on all six public datasets
   behind the presets (`hardware/results/presets_acceleration.md`), so the presets are unchanged.
