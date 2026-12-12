@@ -25,3 +25,13 @@ had implausible spots (wrist roll gain 293, friction 6 N m) and our commands los
 against 23.5); on three logs those are gone and the totals are level (30.0 against 31.4).
 Inconclusive: no claim either way for control on the leader. In replay against held-out logs
 ours is closer with both training sets (13.7 against 17.3, 12.8 against 15.3).
+
+## The six-log fit (added after the release)
+
+| Commands designed with | shoulder_pan | shoulder_lift | elbow_flex | wrist_flex | wrist_roll | gripper | all joints |
+|---|---|---|---|---|---|---|---|
+| actuatorid_6logs (3 runs) | 16.7 | 13.6 | 110.2 | 21.9 | 19.5 | 4.7 | 47.4 |
+
+Worse, mostly at the elbow: the six-log fit asks the elbow for more than it can give on this
+path, which no set of commands follows. The leader needs a slower test path before control on
+it says anything; replay on held-out logs (11.0 mrad with six logs) is the result to trust.
