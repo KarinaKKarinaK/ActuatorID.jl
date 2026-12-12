@@ -463,6 +463,24 @@ end
 
 
 """
+    fit_acceleration(arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), kwargs...)
+
+Whether the servos limit their acceleration, and at what: [`fit_arm`](@ref) is run once per
+candidate (`nothing` = no limit, otherwise rad/s²) and the one that leaves the smallest error
+on the logs themselves wins; no held-out data is used. `kwargs` go to `fit_arm`.
+
+Returns the chosen acceleration, its fit, and the error left (rad RMS over all joints) for
+every candidate. On the SO-101 here the limit cuts held-out error by a third; on six public
+LeRobot datasets a fixed limit made it worse, so fit it rather than assume it.
+"""
+function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), kwargs...)
+    fits = [fit_arm(arm, logs; acceleration = a, kwargs...) for a in candidates]
+    left = [sqrt(sum(abs2, r.rmse) / length(r.rmse)) for r in fits]
+    best = argmin(left)
+    return candidates[best], fits[best], collect(zip(candidates, left))
+end
+
+"""
     fit_payload(arm, logs, held, masses; link = length(arm), at = arm.links[link].com, kwargs...)
 
 Estimate the mass of a payload nobody weighed. `logs` are of the empty arm, `held` of

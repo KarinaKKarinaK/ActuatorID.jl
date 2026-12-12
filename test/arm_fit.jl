@@ -97,6 +97,11 @@ end
         @test maximum(abs, diff(diff(r1[:, 2])) ./ 0.01^2) <= 39.0 * 1.05
         @test simulate_arm(arm1, s1, t1, c1; solver = :semi_implicit, acceleration = 39.0) ≈
               simulate_arm(arm1, s1, t1, r1; solver = :semi_implicit)
+        # the limit is found from the logs: data made with a ramp picks a ramp
+        made = simulate_arm(arm1, s1, t1, c1; solver = :semi_implicit, acceleration = 20.0)
+        chosen, _, tried = fit_acceleration(arm1, [(; t = t1, commands = c1, angles = made)]; candidates = (nothing, 20.0),
+                                            start = s1, solver = :semi_implicit, iterations = 5, free = (:kp,))
+        @test chosen == 20.0 && length(tried) == 2
         # a joint without a torque limit gets no force range
         @test occursin("""<position name="wrist_roll" joint="wrist_roll" kp="20" kv="0"/>""", xml)
         urdf = urdf_xml(names, servos)

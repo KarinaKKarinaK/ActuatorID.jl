@@ -16,7 +16,7 @@ export information, design_signal
 export load_log, save_log, report, explore, explore_live
 export drift
 export FrictionNet, LearnedFit, fit_friction, friction
-export Arm, Link, load_arm, with_payload, inverse_dynamics, bias_forces, mass_matrix, firmware_ramp
+export Arm, Link, load_arm, with_payload, inverse_dynamics, bias_forces, mass_matrix, firmware_ramp, fit_acceleration
 export JointServo, simulate_arm, load_log_matrix
 export ArmFitResult, fit_arm, fit_payload, first_guess, gravity_amplitude
 export mujoco_xml, urdf_xml, save_servos, load_servos

@@ -102,7 +102,7 @@ def main():
     parser.add_argument("--units", choices=["degrees", "normalized"], default="degrees")
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="calibrated range of the joints, for normalized data")
     parser.add_argument("--arm", default=HERE / "so101.toml", help="description of the links (default: SO-101)")
-    parser.add_argument("--acceleration", type=float, default=None, help="the servos' acceleration limit, rad/s^2 (SO-101: 39); simulate with actuatorid.FirmwareRamp then")
+    parser.add_argument("--acceleration", default=None, help="the servos' acceleration limit, rad/s^2, or 'fit' to try none, 20, 40 and 80 and keep the best on the fitted episodes; simulate with actuatorid.FirmwareRamp then")
     parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: fitted on a real SO-101)")
     parser.add_argument("--check", default=None, help="values file written by an earlier fit: replay with it, fit nothing, flag joints that got worse")
     parser.add_argument("--tolerance", type=float, default=1.5, help="with --check, flag a joint whose error grew by more than this factor")
@@ -120,7 +120,16 @@ def main():
         parser.error("need at least two episodes: one to fit, one to test")
     with open(args.start, "rb") as file:
         start = [{k: v for k, v in joint.items() if k != "name"} for joint in tomllib.load(file)["joint"]]
-    result = actuatorid.fit_arm(args.arm, logs[:-1], start, window=10.0, iterations=40, acceleration=args.acceleration)
+    if args.acceleration == "fit":  # chosen on the fitted episodes only, never on the one kept out
+        tries = {a: actuatorid.fit_arm(args.arm, logs[:-1], start, window=10.0, iterations=40, acceleration=a) for a in (None, 20.0, 40.0, 80.0)}
+        left = {a: float(np.sqrt(np.mean(np.square(r["rmse"])))) for a, r in tries.items()}
+        args.acceleration = min(left, key=left.get)
+        print("acceleration limit tried (rad/s^2: error left on the fitted episodes, mrad):",
+              ", ".join(f"{a or 'none'}: {1000 * e:.1f}" for a, e in left.items()), "->", args.acceleration or "none")
+        result = tries[args.acceleration]
+    else:
+        args.acceleration = float(args.acceleration) if args.acceleration else None
+        result = actuatorid.fit_arm(args.arm, logs[:-1], start, window=10.0, iterations=40, acceleration=args.acceleration)
 
     test = logs[-1]
     model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=args.acceleration)
