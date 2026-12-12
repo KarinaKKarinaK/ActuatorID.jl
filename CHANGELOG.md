@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-12)
 
+- The 189 real SO-101 logs and fitted values as a Hugging Face dataset:
+  `karinakk/so101-actuator-logs`.
 - Presets: values of five other SO-101s and one SO-100, fitted on their public LeRobot
   datasets (`hardware/presets.sh`, `hardware/results/presets.md`). Load one by name:
   `calibrated_model(xml, "so101_rebeldot")`; `actuatorid.sim.presets()` lists them. Two

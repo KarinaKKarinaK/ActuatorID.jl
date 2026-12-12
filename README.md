@@ -303,6 +303,9 @@ reported as `Inf`.
 
 ## Real arms
 
+All 189 logs of the real SO-101 and the values fitted from them are also on the Hugging Face
+Hub as a dataset: [karinakk/so101-actuator-logs](https://huggingface.co/datasets/karinakk/so101-actuator-logs).
+
 | Tool | What it does | Tested on |
 |---|---|---|
 | `hardware/log_feetech.py` | records a test move of one Feetech STS servo (SO-100, SO-101), with the other joints held; steps, slow or random moves; optionally speed, load, voltage, temperature and current | a real SO-101, all six joints |
