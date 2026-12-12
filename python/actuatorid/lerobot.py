@@ -18,7 +18,8 @@ calibration. Run it on each new recording session to catch that early.
 The arm is an SO-100 or SO-101 unless `--arm` names another description (as
 `validation/mujoco_arm.py` of ActuatorID.jl writes it) and `--start` its starting values.
 
-Units: LeRobot stores degrees when the robot was configured with `use_degrees`,
+Units: LeRobot stores degrees when the robot was configured with `use_degrees` (the
+gripper even then as 0 to 100 over its range, the last value of `--range-deg`),
 otherwise -100 to 100 over each joint's calibrated range (`--units normalized
 --range-deg`, one value or one per joint). Zero is taken as the model's zero angle.
 At 30 frames per second the lag and the delay are measured well, the rest roughly, and
@@ -50,7 +51,9 @@ def episodes(parquet, units="degrees", range_deg=None, chosen=None):
         angles = np.stack(part["observation.state"].to_numpy()).astype(float)
         joints = commands.shape[1]
         if units == "degrees":
+            # the gripper, the last joint, stays 0 to 100 over its range even with use_degrees
             scale = np.full(joints, math.pi / 180)
+            scale[-1] = math.radians(list(range_deg)[-1] if range_deg else 100.0) / 100  # without a range: 100 degrees, as before
         else:
             ranges = list(range_deg) * joints if len(range_deg) == 1 else list(range_deg)
             if len(ranges) != joints:
@@ -139,8 +142,11 @@ def main():
 
         copy = Path(args.model).with_name(Path(args.out).name + "_model.xml")
         delays = write_calibrated(args.model, copy, f"{args.out}.toml")
-        print(f"wrote {copy}; MuJoCo has no delay, so hold each command back by (s): {[round(d, 4) for d in delays]}")
-        print("in Python: actuatorid.DelayedCommands(delays, model.opt.timestep)")
+        if any(delays):
+            print(f"wrote {copy}; this MuJoCo has no actuator delay, so hold each command back by (s): {[round(d, 4) for d in delays]}")
+            print("in Python: actuatorid.DelayedCommands(delays, model.opt.timestep)")
+        else:
+            print(f"wrote {copy}, delays included; call actuatorid.sim.prime(model, data) after each reset")
 
 
 if __name__ == "__main__":

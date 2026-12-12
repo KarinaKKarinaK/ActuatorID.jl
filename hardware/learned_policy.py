@@ -12,6 +12,7 @@ delay or with the wrong gain leads by the wrong amount on the real arm.
     python hardware/learned_policy.py sim so101_new_calib.xml       # every policy in every model
     sh hardware/learned_policy.sh                                   # the real arm runs each policy
     python hardware/learned_policy.py score > hardware/results/so101_learned_policy.md
+    python hardware/learned_policy.py arms so101_new_calib.xml      # does a policy carry over to other arms?
 
 The delay is MuJoCo's own actuator delay (MuJoCo 3.5 or newer), put in by
 `actuatorid.sim.apply_values`. Angles and commands are relative to the mid pose, as the
@@ -87,7 +88,7 @@ def build(xml, fitted):
     spec.option.timestep = TIMESTEP
     spec.option.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT
     if fitted:
-        apply_values(spec, ROOT / "results" / f"{fitted}.toml")
+        apply_values(spec, fitted if Path(fitted).suffix else ROOT / "results" / f"{fitted}.toml")
     model = spec.compile()
     return model, [model.jnt_qposadr[model.joint(n).id] for n in NAMES], [model.actuator(n).id for n in NAMES]
 
@@ -111,6 +112,8 @@ def rollout(sim, weights, seed, duration):
 
 
 def reward(sim, weights, seed, duration=4.0):
+    if isinstance(sim, list):  # several arms: each episode on one of them
+        sim = sim[seed % len(sim)]
     angles, wanted, actions = rollout(sim, weights, seed, duration)
     return -1000 * (np.mean((angles - wanted) ** 2) + 0.05 * np.mean(np.diff(actions, axis=0) ** 2))
 
@@ -160,6 +163,19 @@ def main():
         print("|---|" + "---|" * len(SETS))
         for label, weights in policies.items():
             print(f"| {label} | " + " | ".join(f"{tracking(sim, weights):.1f}" for sim in sims.values()) + " |")
+    elif mode == "arms":
+        presets = sorted((ROOT.parent / "python" / "actuatorid" / "presets").glob("*.toml"))
+        arms = {"this arm (mixed fit)": build(sys.argv[2], "so101_calibrated_mixed")} | {f.stem: build(sys.argv[2], str(f)) for f in presets}
+        ours = train(arms["this arm (mixed fit)"])
+        print("A policy trained on one arm, and one trained on all the other arms together, run on each arm")
+        print("in MuJoCo: error to the targets, mrad RMS, five held-out sequences (`hardware/learned_policy.py arms`).")
+        print("The other arms are the presets, fitted on public LeRobot datasets.\n")
+        print("| Run on | No policy | Trained on this arm | Trained on the other six arms |")
+        print("|---|---|---|---|")
+        for name, sim in arms.items():
+            others = train([s for n, s in arms.items() if n != name], seed=1)
+            cells = [tracking(sim, np.zeros_like(ours)), tracking(sim, ours) if name != "this arm (mixed fit)" else float("nan"), tracking(sim, others)]
+            print(f"| {name} | " + " | ".join("own arm" if np.isnan(c) else f"{c:.1f}" for c in cells) + " |")
     elif mode == "score":
         print("Policies trained in MuJoCo, run on the real arm. Error of the real arm to the targets,")
         print("mrad RMS (`hardware/learned_policy.py score`).\n")

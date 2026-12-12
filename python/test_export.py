@@ -6,7 +6,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from actuatorid.export import isaaclab, load_ranges, ranges_from, sample, save_ranges, set_values
+from actuatorid.export import isaaclab, load_ranges, mjlab, ranges_from, sample, save_ranges, set_values
 from actuatorid.sim import SO101_VALUES, DelayedCommands, apply_values, load_values, prime, save_values
 
 XML = """<mujoco><worldbody><body><joint name="elbow_flex" axis="0 1 0"/><geom size="0.05" mass="0.2"/>
@@ -18,6 +18,7 @@ values = load_values()
 delay = values["elbow_flex"]["delay"]
 spec = mujoco.MjSpec.from_string(XML)
 assert apply_values(spec, values) == [0.0, 0.0]  # the delay is in the spec now
+assert apply_values(mujoco.MjSpec.from_string(XML), values, native_delay=False) == [delay, 0.0]  # for MJX
 expected, model = spec.compile(), mujoco.MjModel.from_xml_string(XML)
 assert set_values(model, values) == [delay, 0.0]  # no delay buffer in this one: left to DelayedCommands
 for field in ("dof_armature", "dof_damping", "dof_frictionloss", "actuator_gainprm", "actuator_biasprm", "actuator_forcerange", "actuator_forcelimited"):
@@ -62,8 +63,54 @@ for name, joint in load_ranges().items():
 source = isaaclab(dt=0.005)
 assert compile(source, "cfg", "exec") and source.count("DelayedPDActuatorCfg(") == len(values)
 assert f"min_delay={round(values['elbow_flex']['delay'] / 0.005)}," in source
+# every generated config uses only fields the real classes have, copied from the sources:
+# isaac-sim/IsaacLab main, source/isaaclab/isaaclab/actuators/actuator_{base_cfg,pd_cfg,bam_cfg}.py,
+# and mujocolab/mjlab main, src/mjlab/actuator/{actuator,builtin_actuator}.py (2026-12-12)
+import sys, types
+BASE = {"class_type", "joint_names_expr", "actuator_effort_limit", "actuator_velocity_limit", "joint_effort_limit",
+        "joint_velocity_limit", "stiffness", "damping", "armature", "friction", "dynamic_friction", "viscous_friction"}
+FIELDS = {
+    "DelayedPDActuatorCfg": BASE | {"min_delay", "max_delay"},
+    "DelayedImplicitActuatorCfg": BASE | {"min_delay", "max_delay"},
+    "BamActuatorCfg": BASE | {"motor", "kp_fw", "vin", "vin_range", "vin_drop_gain_range", "vin_min", "min_delay", "max_delay",
+                              "delay_hold_prob", "delay_update_period", "backlash_joint_template", "stiff_frictionloss"},
+    "BamMotorCfg": {"model", "kt", "resistance", "error_gain", "max_pwm", "max_current", "friction_base", "friction_viscous",
+                    "friction_stribeck", "dtheta_stribeck", "alpha", "load_friction_motor", "load_friction_external",
+                    "load_friction_motor_stribeck", "load_friction_external_stribeck", "load_friction_motor_quad",
+                    "load_friction_external_quad"},
+    "BuiltinPositionActuatorCfg": {"target_names_expr", "transmission_type", "armature", "frictionloss", "viscous_damping",
+                                   "delay_min_lag", "delay_max_lag", "delay_hold_prob", "delay_update_period",
+                                   "delay_per_env_phase", "stiffness", "damping", "effort_limit"},
+}
+def stand_in(name):
+    def build(**kwargs):
+        unknown = set(kwargs) - FIELDS[name]
+        assert not unknown, (name, unknown)
+        return types.SimpleNamespace(**kwargs)
+    return build
+for module in ("isaaclab.actuators", "mjlab.actuator"):
+    sys.modules[module] = types.SimpleNamespace(**{n: stand_in(n) for n in FIELDS})
+built = {}
+for kind in ("delayed_pd", "delayed_implicit", "bam"):
+    exec(isaaclab(dt=0.005, kind=kind), space := {})
+    built[kind] = space["ACTUATORS"]
+    assert built[kind].keys() == values.keys(), kind
+exec(mjlab(dt=0.005), space := {})
+assert len(space["ACTUATORS"]) == len(values) and space["ACTUATORS"][2].delay_min_lag == round(values[space["ACTUATORS"][2].target_names_expr[0]]["delay"] / 0.005)
+# an implicit actuator is clipped by the solver: the limit has to be joint_effort_limit
+assert built["delayed_implicit"]["elbow_flex"].joint_effort_limit == float(f"{values['elbow_flex']['limit']:.6g}")
+# the BAM motor gives the fitted actuator's torque: kp * error - kv * v, up to the stall torque
+for name, cfg in built["bam"].items():
+    m, joint = cfg.motor, values[name]
+    for share_e, share_v in [(0.3, 0.0), (0.4, 0.2), (-0.5, -0.3)]:  # shares of the stall torque, below saturation
+        error, v = share_e * joint["limit"] / joint["kp"], share_v * joint["limit"] / joint["kv"]
+        duty = max(-1.0, min(1.0, cfg.kp_fw * m.error_gain * error))
+        torque = m.kt * (duty * cfg.vin - m.kt * v) / m.resistance
+        assert abs(duty) < 1 and np.isclose(torque, joint["kp"] * error - joint["kv"] * v, rtol=1e-4), (name, error, v)
+    assert np.isclose(cfg.vin * m.kt / m.resistance, joint["limit"], rtol=1e-4)  # stall torque at full duty
+del sys.modules["isaaclab.actuators"], sys.modules["mjlab.actuator"]
 # presets load by name
 from actuatorid.sim import presets
 assert "so101_rebeldot" in presets() and load_values("so101_rebeldot")["shoulder_lift"]["kp"] > 0
 
-print("export: delays, set_values, ranges and the Isaac Lab configs check out")
+print("export: delays, set_values, ranges, the Isaac Lab and mjlab configs check out")

@@ -45,7 +45,8 @@ from actuatorid.sim import calibrated_model, prime
 
 model, _ = calibrated_model("so101_new_calib.xml")   # the official model, real-arm actuator values and delays
 data = mujoco.MjData(model)
-prime(model, data)                                   # after every reset: fill the delay buffers
+data.ctrl[:] = first_command                         # e.g. the start pose
+prime(model, data)                                   # after every reset: fill the delay buffers with it
 ```
 
 The delay goes in as MuJoCo's own actuator `delay` (MuJoCo 3.5 and newer). On older
@@ -64,13 +65,15 @@ actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_
 ```
 
 It fits all episodes but the last, prints the error on the last one, and writes
-`my_arm_model.xml`, a calibrated copy of the model, plus the delays to apply.
+`my_arm_model.xml`, a calibrated copy of the model with the delays in it.
 [Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes, no install: paste the name of your own LeRobot dataset into the form to fit your arm.
 
-**Training in Isaac Lab, or with domain randomization?** The same values, without Julia:
+**Training in Isaac Lab, mjlab, or with domain randomization?** The same values, without Julia:
 
 ```sh
 actuatorid-export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py   # one DelayedPDActuatorCfg per joint
+actuatorid-export isaaclab my_arm.toml --kind delayed_implicit             # or PD in the solver; or --kind bam
+actuatorid-export mjlab my_arm.toml --dt 0.005 > my_arm_mjlab.py           # mjlab, delay as its command lag
 ```
 
 ```python
@@ -96,7 +99,7 @@ need measured actuator values with error bars; builders who want to check their 
 
 A real SO-101 following a leader arm moved by hand, replayed in MuJoCo: the 8 seconds of this run where the official model is furthest off. This run is in no fit.
 
-<p align="center"><img src="docs/scoreboard.png" width="860" alt="Bar charts. Left: error against the real arm on three tests, official model 50.9, 40.5 and 35.7 mrad, mujoco.sysid 12.9 and 8.0, mujoco.sysid given our delays 9.1, 7.2 and 10.5, ActuatorID.jl 8.3, 6.2 and 8.6. Right: BAM's simulated pendulum rig, BAM 0.50 mrad in 58 s with 3000 trials and 2.60 mrad in 20 s with 1000, ActuatorID.jl 0.49 mrad in 4.5 s"></p>
+<p align="center"><img src="docs/scoreboard.png" width="860" alt="Bar charts. Left: error against the real arm on three tests, official model 50.9, 40.5 and 35.7 mrad, mujoco.sysid 12.9 and 8.0, mujoco.sysid fitting its own delay 9.1, 7.3 and 11.4, mujoco.sysid given our delays 9.1, 7.2 and 10.5, ActuatorID.jl 8.3, 6.2 and 8.6. Right: BAM's simulated pendulum rig, BAM 0.50 mrad in 58 s with 3000 trials and 2.60 mrad in 20 s with 1000, ActuatorID.jl 0.49 mrad in 4.5 s"></p>
 
 Error of the simulated arm against the real one in MuJoCo, all joints, mrad RMS, on logs
 kept out of every fit:
@@ -361,8 +364,15 @@ usually 30 frames per second, which is slow for motor gains.
   still does not match empty-arm values on the empty arm. MuJoCo's position actuator
   cannot hold it, so `actuatorid.sim.LoadDependentGain` has to set the gain every step
   ([results](hardware/results/so101_load_gain.md)).
-- **The Isaac Lab export is not tried inside Isaac Lab here.** It is checked to be valid
-  Python with the field names of Isaac Lab 2.x; PhysX and MuJoCo also step differently.
+- **The Isaac Lab export is not tried inside Isaac Lab here.** It is checked against the
+  field names in the Isaac Lab 3.x sources (2.x names the effort limit differently);
+  PhysX and MuJoCo also step differently. The mjlab export was built in mjlab 1.6.1 on
+  the SO-101 model, whose compiled actuators then carry the fitted values; its delay
+  runs in mjlab and was not checked there.
+- **MJX ignores the actuator delay.** MuJoCo on the GPU (MJX 3.10) loads a model with
+  `delay` and runs it as if there were none, without a warning. For MJX or MuJoCo
+  Playground use `calibrated_model(xml, native_delay=False)` and delay the commands in
+  the environment, as `DelayedCommands` does. MuJoCo Warp is not checked here.
 - **The delay buffer has to be primed after a reset.** MuJoCo 3.5 and newer delay the
   command themselves, but fill the buffer with zeros, so for the length of the delay the
   arm is driven toward zero. `actuatorid.sim.prime` fills it with the current command;
@@ -393,8 +403,8 @@ usually 30 frames per second, which is slow for motor gains.
   A head-to-head on the SO-101 is in [the simulated results](docs/RESULTS_SIM.md#head-to-head-with-mujocosysid), and one with BAM follows it.
 
 ActuatorID.jl differs in four ways: exact derivatives through the solver, no simulator
-or test rig needed to fit, error bars that say when a value cannot be measured, and a
-learned friction term. It is validated on a real SO-101 follower and leader, with
+or test rig needed to fit, a fitted command delay as part of the actuator, and a
+learned friction term. Both give error bars that say when a value cannot be measured. It is validated on a real SO-101 follower and leader, with
 189 logs in the repository. The papers
 behind each method are listed in [docs/REFERENCES.md](docs/REFERENCES.md).
 

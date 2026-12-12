@@ -27,17 +27,18 @@ def scoreboard(path):
     bars = {  # mrad RMS, all joints, in MuJoCo, on logs in no fit
         "Official model": ([50.9, 40.5, 35.7], BASE),
         "mujoco.sysid": ([12.9, 8.0, np.nan], "#f2cc60"),
+        "mujoco.sysid, own delay": ([9.1, 7.3, 11.4], "#d4a72c"),
         "mujoco.sysid + our delays": ([9.1, 7.2, 10.5], OTHER),
         "ActuatorID.jl": ([8.3, 6.2, 8.6], OURS),
     }
-    fig, (ax, bam) = plt.subplots(1, 2, figsize=(10, 3.6), gridspec_kw={"width_ratios": [3, 1.25]})
-    width = 0.2
+    fig, (ax, bam) = plt.subplots(1, 2, figsize=(10.5, 3.8), gridspec_kw={"width_ratios": [3, 1.25]})
+    width = 0.16
     for k, (label, (values, color)) in enumerate(bars.items()):
-        x = np.arange(len(tests)) + (k - 1.5) * width
+        x = np.arange(len(tests)) + (k - (len(bars) - 1) / 2) * width
         ax.bar(x, values, width, color=color, label=label)
         for xi, v in zip(x, values):
             ax.text(xi, (0 if np.isnan(v) else v) + 1, "not run" if np.isnan(v) else f"{v:.1f}",
-                    ha="center", fontsize=7.5, color=INK if not np.isnan(v) else MUTED, rotation=0 if not np.isnan(v) else 90)
+                    ha="center", fontsize=7, color=INK if not np.isnan(v) else MUTED, rotation=0 if not np.isnan(v) else 90)
     ax.set_xticks(np.arange(len(tests)), tests, fontsize=9)
     ax.set_ylabel("error vs real arm, mrad RMS", fontsize=9)
     ax.set_title("Real SO-101 replayed in MuJoCo, logs in no fit (lower is better)", fontsize=10, loc="left", color=INK)

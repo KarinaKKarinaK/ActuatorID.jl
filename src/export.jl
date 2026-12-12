@@ -23,7 +23,7 @@ of each joint, and a position actuator with the fitted gains, force range and co
 delay. Copy the attributes onto the joints of your model and the actuators into its
 `<actuator>` block. The delay uses MuJoCo's `delay` and `nsample` attributes (MuJoCo 3.5
 and newer), with a buffer sized for `timestep`, your model's timestep in seconds; on
-older versions remove both and delay the commands yourself. After a reset, fill the
+older versions, and for MJX, which ignores them, remove both and delay the commands yourself. After a reset, fill the
 buffer with the current command (`actuatorid.sim.prime` in Python), or the arm sees
 zeros for the length of the delay. A load-dependent gain (`kp_load`) has no MuJoCo
 attribute: `kp` is the gain with no gravity load, and `kp_load` is listed in a comment

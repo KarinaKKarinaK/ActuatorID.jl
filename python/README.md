@@ -22,13 +22,15 @@ from actuatorid.sim import calibrated_model, prime
 
 model, _ = calibrated_model("so101_new_calib.xml")   # the official model with values of a real SO-101
 data = mujoco.MjData(model)
-prime(model, data)                                   # after every reset: fill the delay buffers
+data.ctrl[:] = first_command                         # e.g. the start pose
+prime(model, data)                                   # after every reset: fill the delay buffers with it
 ```
 
 The command delay goes in as MuJoCo's actuator `delay` (MuJoCo 3.5 and newer), sized for
 the model's timestep, so change the timestep in the file, not after loading. On older
 MuJoCo, `calibrated_model` returns the delays and `DelayedCommands(delays, model.opt.timestep)`
-applies them: `data.ctrl[:] = delayed(action)` every step.
+applies them: `data.ctrl[:] = delayed(action)` every step. MJX (MuJoCo on the GPU) ignores the
+actuator delay without a warning: for it, pass `native_delay=False` and delay the commands yourself.
 
 `calibrated_model(xml, "my_arm.toml")` takes your own fitted values instead, and
 `python -m actuatorid.sim so101_new_calib.xml so101_calibrated.xml` writes a calibrated
@@ -38,6 +40,9 @@ copy of the model file for tools that load one.
 
 ```sh
 actuatorid-export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py      # Isaac Lab DelayedPDActuatorCfg per joint
+actuatorid-export isaaclab my_arm.toml --kind delayed_implicit                # PD in the solver, as MuJoCo does it
+actuatorid-export isaaclab my_arm.toml --kind bam --vin 7.4                   # Isaac Lab's BAM servo (Newton, MJWarp)
+actuatorid-export mjlab my_arm.toml --dt 0.005 > my_arm_mjlab.py              # mjlab BuiltinPositionActuatorCfg per joint
 actuatorid-export ranges fit_a.toml fit_b.toml fit_c.toml --margin 0.1 --out ranges.toml
 ```
 
@@ -55,7 +60,8 @@ range. Any delay that does not fit comes back for `DelayedCommands`.
 
 `load_ranges()` without a file gives the span of three fits of a real SO-101: step
 moves, teleoperation and a 250 g payload. The Isaac Lab field names are those of Isaac
-Lab 2.x; the export is checked to be valid Python but not run inside Isaac Lab here.
+Lab 3.x (2.x names the effort limit differently and has no friction torque). Each export is checked against the field
+names in the Isaac Lab and mjlab sources, and the BAM motor against the fitted torque law; the export is checked to be valid Python but not run inside Isaac Lab here.
 
 ## Checking an arm later
 

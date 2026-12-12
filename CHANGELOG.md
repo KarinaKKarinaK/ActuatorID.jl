@@ -1,7 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 (2026-12-12)
 
+- Exports: `actuatorid-export mjlab` writes one mjlab `BuiltinPositionActuatorCfg` per
+  joint (delay as mjlab's command lag); `actuatorid-export isaaclab --kind delayed_implicit`
+  writes Isaac Lab's `DelayedImplicitActuatorCfg`, PD in the solver as in MuJoCo, with the
+  limit as `joint_effort_limit`; `--kind bam` writes Isaac Lab's `BamActuatorCfg`, an
+  equivalent DC motor (kt, R and error gain solved from kp, kv and the torque limit).
+- `hardware/learned_policy.py arms`: a policy trained on one arm, and one trained on the
+  six preset arms, run on every arm (`hardware/results/so101_learned_policy_arms.md`).
+- Fixes: `export.set_values` no longer leaves an old MuJoCo delay in place when a drawn
+  delay is too long for the buffer (the two stacked). `actuatorid-lerobot --units degrees`
+  scales the gripper as LeRobot stores it, 0 to 100 over its range, even with
+  `use_degrees`. `DelayedCommands` rounds the delay up to whole steps, as MuJoCo does, and
+  takes an empty list. The `--model` message no longer says MuJoCo has no delay.
+- Docs: the Isaac Lab export uses Isaac Lab 3.x field names (2.x calls the effort limit
+  `effort_limit` and has no friction torque); the docs said 2.x. `mujoco.sysid` also
+  gives error bars, which the README listed as a difference.
 - The command delay now goes into MuJoCo as its own actuator `delay` (MuJoCo 3.5 and
   newer): `apply_values`, `calibrated_model`, `write_calibrated`, `export.set_values` and
   Julia's `mujoco_xml` (new `timestep` keyword) write `delay` and `nsample`. The earlier
@@ -10,6 +25,9 @@
   delay buffers after a reset, without which the arm is driven toward zero for the length
   of the delay (0.3 mrad worse on the real logs; primed, within 0.04 mrad of the delay
   applied by hand).
+- MJX (MuJoCo on the GPU, 3.10) accepts `delay` but ignores it: `native_delay=False` on
+  `apply_values`, `calibrated_model` and `write_calibrated` keeps the delay out of the model
+  and returns it for `DelayedCommands`.
 - `mujoco.sysid` fitting its own delay: `hardware/sysid_so101.py ... fit` uses its
   `SignalTransform` delay on the predicted angles. The docs said it cannot fit a delay;
   it can, and the comparison tables now have that column.

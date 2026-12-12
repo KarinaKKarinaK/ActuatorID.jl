@@ -35,7 +35,7 @@ the two moves kept out:
 | Worst joint | 11.3 mrad (elbow) | 19.0 mrad (shoulder lift) |
 | Fit time | 26 s | 70 s |
 
-Most of the difference is the command delay, which ActuatorID.jl fits and MuJoCo's
+Most of the difference is the command delay, which ActuatorID.jl fits and the official
 model does not have (see the next table). BAM could not be run on these logs: it fits logs from its own
 pendulum test rig.
 
