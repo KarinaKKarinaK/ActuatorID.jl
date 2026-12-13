@@ -33,6 +33,10 @@ arms = [
      [h("logs_leader", "so101leader_$m") for m in ("high_big", "side_big", "high_random1")],
      nothing),
 ]
+# SOLVER=stick_slip ARMS=leader: the stick-slip solver, one arm only
+const SOLVER = Symbol(get(ENV, "SOLVER", "semi_implicit"))
+filter!(a -> get(ENV, "ARMS", "") == "" || a[1] in split(ENV["ARMS"], ","), arms)
+tag = SOLVER == :semi_implicit ? "" : "_$(SOLVER)"
 _, start = load_servos(joinpath(root, "hardware", "results", "so101_calibrated.toml"))
 println("Fits on 3 and on 6 logs, scored on the same held-out logs (`hardware/more_logs.jl`). mrad RMS, five joints.\n")
 println("| Arm | Held-out logs | Fitted on 3 logs | Fitted on 6 logs |\n|---|---|---|---|")
@@ -41,11 +45,11 @@ for (label, acc, three, more, test) in arms
     test = something(test, filter(p -> !(p in six), sort(filter(endswith(".csv"), readdir(joinpath(root, "hardware", "logs_leader"); join = true))) |> ps -> filter(p -> occursin("so101leader_", p), ps)))
     held = absolute.(test)
     cells = map((three, six)) do files
-        r = fit_arm(arm, absolute.(files); start, hold = true, solver = :semi_implicit, tie_armature = true, iterations = 100, window = 10.0, acceleration = acc)
-        save_servos(joinpath(root, "hardware", "results", "$(label == "leader" ? "so101leader" : "so101")_calibrated_$(length(files))logs$(acc === nothing ? "" : "_ramp").toml"), names, r.servos)
+        r = fit_arm(arm, absolute.(files); start, hold = true, solver = SOLVER, tie_armature = true, iterations = 100, window = 10.0, acceleration = acc)
+        save_servos(joinpath(root, "hardware", "results", "$(label == "leader" ? "so101leader" : "so101")_calibrated_$(length(files))logs$(acc === nothing ? "" : "_ramp")$tag.toml"), names, r.servos)
         sq, n = 0.0, 0
         for log in held
-            m = simulate_arm(arm, r.servos, log.t, log.commands; angles0 = log.angles[1, :], hold = true, solver = :semi_implicit, acceleration = acc)
+            m = simulate_arm(arm, r.servos, log.t, log.commands; angles0 = log.angles[1, :], hold = true, solver = SOLVER, acceleration = acc)
             sq += sum(abs2, m[:, 1:5] .- log.angles[:, 1:5]); n += length(log.angles[:, 1:5])
         end
         1000 * sqrt(sq / n)
