@@ -75,7 +75,11 @@ def main(argv=None):
         print(f"the arm on {args.record} will move around three poses for about {moving // 60 + 1} minutes; clear the space around it and stay next to it")
         if not args.yes and input("start? [y/N] ").strip().lower() != "y":
             return 1
-        args.logs = [str(p) for p in record(args.record, f"{args.out}_logs")]
+        try:
+            args.logs = [str(p) for p in record(args.record, f"{args.out}_logs")]
+        except (OSError, RuntimeError) as problem:  # a wrong port, no power, a joint held back
+            hint = "" if isinstance(problem, RuntimeError) else "; list the ports with: ls /dev/tty.usbmodem* /dev/ttyACM*"
+            parser.exit(1, f"recording stopped: {problem}{hint}\n")
     logs = read_logs(args.logs, names, args.units, args.range_deg)
     if len(logs) < 2:
         parser.error("need at least two logs: one to fit, one to test")
