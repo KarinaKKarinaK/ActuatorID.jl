@@ -86,8 +86,8 @@ end
 The goal a servo firmware with an acceleration limit actually tracks: it moves toward each
 command as fast as it can while still able to stop on it, never speeding up or slowing down
 faster than `acceleration` (rad/s², one number or one per joint, `Inf` for a joint without a
-limit), starting at `angles0` at rest. The SO-101's servos do this at about 39 rad/s², measured, whether their Acceleration
-register is 0 or 254 (hardware/results/so101_firmware_ramp.md).
+limit), starting at `angles0` at rest. The SO-101's servos do this at about 39 rad/s²; it depends
+on their registers (hardware/results/acceleration_registers.md).
 """
 function firmware_ramp(t, commands, angles0, acceleration; step = 0.001)
     out = similar(commands, Float64)

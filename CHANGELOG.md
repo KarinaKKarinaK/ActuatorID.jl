@@ -12,6 +12,9 @@ One command calibrates an SO-100 or SO-101: `actuatorid-calibrate --record PORT 
 - Real leader, the same comparison: 12.5 and 11.6 mrad, `mujoco.sysid` on the same logs 14.7 and 13.3.
 - A CMA-ES fit in MuJoCo, the method of PACE, as another baseline (`hardware/compare_cma_es.py`):
   7.4 mrad after 25 minutes on six logs, ours 4.6 on the same logs in under a minute.
+- Where the acceleration limit comes from: the servos' registers, which differ between joints on
+  one of our arms. The fit had found that from motion alone (`hardware/results/acceleration_registers.md`).
+  Correction: 0.14.0 said the Acceleration register is not the cause.
 - `--record` stops when a motor reaches 55 °C. The elbow of one arm reached 57 °C after an
   hour of runs, and its error doubled (`hardware/results/so101leader_head_to_head.md`).
 - BAM's published values for the STS3215, scored on the real follower (`hardware/compare_bam.py`).

@@ -13,7 +13,8 @@ the same ten logs. `so101leader_record_small.toml` is what `actuatorid-calibrate
 | first path, elbow motor hot | `mujoco.sysid`, six of those logs | 3 | 11.1 | 8.6 | 51.7 | 11.3 | 7.9 | 4.0 | 22.6 | 9.0 |
 | first path, elbow motor hot | ActuatorID.jl, the same ten logs | 3 | 11.6 | 3.6 | 47.4 | 11.1 | 7.9 | 4.2 | 20.8 | 8.4 |
 
-On equal logs ActuatorID.jl is ahead on the first path, in all five rounds, and level on the second. Without the elbow it
+The ten logs were recorded with the Acceleration register at 0 and the runs played at 254, which is not the same limit on
+this arm ([registers](acceleration_registers.md)), for both tools alike. On equal logs ActuatorID.jl is ahead on the first path, in all five rounds, and level on the second. Without the elbow it
 is ahead by 4 to 7% in all three sessions. The elbow decides the totals and it is not a property of the fit: its motor
 was at 39 °C before these runs and at 57 °C after them, the others at 29, and its mean offset grew from 5 to over 30 mrad.
 No fixed set of values follows that. `--record` now stops when a motor reaches 55 °C.

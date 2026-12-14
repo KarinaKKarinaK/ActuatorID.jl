@@ -187,12 +187,13 @@ policies in simulation before they reach the arm.
 **A second robot: the SO-101 leader arm**, with lighter, mixed gearboxes. Fitted the same
 way on two of its logs, scored on the other 19 in MuJoCo, mrad: stock model 44.4,
 `mujoco.sysid` with its own delay 17.3, ActuatorID.jl **13.7**. The follower's values on the
-leader give 41.4, so every arm needs its own fit. On the leader `fit_acceleration` finds
-no acceleration limit ([fit](hardware/results/so101leader_fit.md),
+leader give 41.4, so every arm needs its own fit. In these logs `fit_acceleration` finds
+no acceleration limit on the leader ([fit](hardware/results/so101leader_fit.md),
 [comparison](hardware/results/so101leader_compare.md)). Fitted on three logs both tools improve
 (12.8 against 15.3). On the real leader the
-margin over `mujoco.sysid` is smaller than on the follower and depends on the logs: with both
-fitted on ten earlier logs, ours was ahead on one path and level on the other. Most of what
+margin over `mujoco.sysid` is smaller than on the follower. With both fitted on ten earlier
+logs, recorded with another acceleration setting than the runs, ours was ahead on one path
+and level on the other. Most of what
 is left is the elbow, whose motor runs hot holding the arm up; at 57 °C its error doubled, whatever the tool
 ([runs](hardware/results/so101leader_head_to_head.md)). The leader cannot carry 50 to 100 g.
 
@@ -214,8 +215,9 @@ of the error left is in the model, not noise. Same logs, same MuJoCo replay
 How 39 was found, in full: a grid of values was scored on the held-out logs above (39 and 40
 came out best), so those logs helped pick it. A recording made afterwards and in no fit
 settles it: replaying one step log on the arm, the ramp takes the error from 7.5 to 4.9 mrad
-([check](hardware/results/so101_ramp_check.md)). The servos' Acceleration register is not
-the cause: at 0 and at 254 the arm moves within 2.8 mrad of itself. `mujoco.sysid` has no
+([check](hardware/results/so101_ramp_check.md)). The limit is the one the servos' registers
+give, and it depends on them: record an arm with the Acceleration it will run with
+([registers](hardware/results/acceleration_registers.md)). `mujoco.sysid` has no
 such ramp; given ramped commands it would likely gain too (not tried). Fits in the package's simulator: [so101_firmware_ramp.md](hardware/results/so101_firmware_ramp.md).
 
 - Each tool gets the same training logs and the same start, and is scored by the same
