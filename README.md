@@ -170,9 +170,11 @@ a later session ([runs](hardware/results/so101_two_paths.md)), mrad:
 | ActuatorID.jl, straight from `--record` | 4.8 | 4.5 |
 
 A feedback policy trained in the
-calibrated model tracks to 6.3 on the real arm, against 25.6 trained in the stock model. A
-policy trained on six other people's arms oscillated on ours; `hardware/check_policy.py`
-flags such policies in simulation before they reach the arm.
+calibrated model tracks to 6.4 on the real arm, against 9.1 trained in the model of
+`mujoco.sysid` from the same logs and 25.7 in the stock model
+([three runs each](hardware/results/so101_learned_policy_both_tools.md)). A policy trained
+on six other people's arms oscillated on ours; `hardware/check_policy.py` flags such
+policies in simulation before they reach the arm.
 
 **A second robot: the SO-101 leader arm**, with lighter, mixed gearboxes. Fitted the same
 way on two of its logs, scored on the other 19 in MuJoCo, mrad: stock model 44.4,
