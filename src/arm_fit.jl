@@ -502,7 +502,8 @@ leaves the smallest error on the logs themselves is then fitted to the end; no h
 is used. `kwargs` go to `fit_arm`.
 
 The servos of one arm need not agree. If another candidate leaves a joint at least a fifth less
-error than the winner does, a limit per joint (`Inf` = none) is tried too.
+error than the winner does, a limit per joint (`Inf` = none) is fitted to the end too, and kept
+if it leaves less error over the whole arm.
 
 Returns the chosen acceleration (one value, or one per joint), its fit, and the error left
 (rad RMS over all joints) after the short fit of everything tried. On the SO-101 here the
@@ -520,13 +521,18 @@ function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.
         errors = [r.rmse[j] for r in fits]
         minimum(errors) < 0.8 * errors[best] ? argmin(errors) : best
     end
+    finals = [best]
     if !allequal(pick)  # every joint with its own limit, from the values found under that limit
         push!(limits, [something(limits[k], Inf) for k in pick])
         push!(fits, short(limits[end]; start = [fits[k].servos[j] for (j, k) in enumerate(pick)]))
+        push!(finals, length(fits))
     end
     left = error_left.(fits)
-    best = argmin(left)
-    result = iterations > screen ? fit_arm(arm, logs; kwargs..., tolerance, acceleration = limits[best], iterations = iterations - screen, start = fits[best].servos) : fits[best]
+    # a short fit is too rough to tell one limit for all from a limit per joint: finish both
+    finished = iterations <= screen ? fits[finals] : [fit_arm(arm, logs; kwargs..., tolerance, acceleration = limits[k],
+        iterations = iterations - screen, start = fits[k].servos) for k in finals]
+    winner = argmin(error_left.(finished))
+    best, result = finals[winner], finished[winner]
     return limits[best], result, collect(zip(limits, left))
 end
 

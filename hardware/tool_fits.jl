@@ -3,8 +3,9 @@
 #   julia --project -t auto hardware/tool_fits.jl
 #   python hardware/compare_tool_fits.py so101_new_calib.xml > hardware/results/tool_fits.md
 #
-# Writes hardware/results/so101*_tool_*.toml: the neutral start of the Python package, and the
-# acceleration limit chosen on the six logs, per joint if the servos differ.
+# Writes hardware/results/so101*_fit_*.toml, from the neutral start of the Python package, with
+# the acceleration limit chosen on the fitted logs, per joint if the servos differ. The
+# so101*_tool_*.toml there are earlier fits of the same logs, kept as they were played on the arm.
 
 using ActuatorID
 using Printf
@@ -29,11 +30,11 @@ end
 
 moves = ["$(pose)_$move" for pose in ("mid", "high", "side") for move in ("steps", "random1")]
 sets = [
-    "so101_tool_record" => ["logs_record/follower_$m.csv" for m in moves],
-    "so101_tool_6logs" => ["logs_arm/so101_mid_small.csv", "logs_arm/so101_mid_big.csv", "logs_teleop/so101_teleop1.csv",
+    "so101_fit_record" => ["logs_record/follower_$m.csv" for m in moves],
+    "so101_fit_6logs" => ["logs_arm/so101_mid_small.csv", "logs_arm/so101_mid_big.csv", "logs_teleop/so101_teleop1.csv",
         "logs_arm/so101_high_big.csv", "logs_arm/so101_side_big.csv", "logs_arm/so101_mid_random1.csv"],
-    "so101leader_tool_2nd_day" => ["logs_leader2/so101leader_$(replace(m, "_" => "_big")).csv" for m in moves],
-    "so101leader_tool_10logs" => ["logs_leader2/so101leader_$m.csv" for m in (replace.(moves, "_" => "_big")..., "mid_smallsteps",
+    "so101leader_fit_2nd_day" => ["logs_leader2/so101leader_$(replace(m, "_" => "_big")).csv" for m in moves],
+    "so101leader_fit_10logs" => ["logs_leader2/so101leader_$m.csv" for m in (replace.(moves, "_" => "_big")..., "mid_smallsteps",
         "high_smallsteps", "side_smallsteps", "mid_smallrandom4")],   # with small moves
 ]
 for (name, files) in sets

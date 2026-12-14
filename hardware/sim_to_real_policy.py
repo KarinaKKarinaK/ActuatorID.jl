@@ -53,6 +53,7 @@ if os.environ.get("ARM") == "leader":  # the SO-101 leader arm: its own fits, it
             "tool": "so101leader_tool_2nd_day", "mujoco_sysid_2nd_day": "so101leader_sysid_fitdelay_2nd_day",
             # both on the same ten logs of that day, six with big moves and four with small ones
             "tool_10logs": "so101leader_tool_10logs", "mujoco_sysid_10logs": "so101leader_sysid_fitdelay_10logs",
+            "mujoco_sysid_record": "so101leader_sysid_record_small",  # mujoco.sysid on the logs of "record_small"
             "record_small": "so101leader_record_small"}  # what --record wrote, with small moves in its plan
 elif os.environ.get("SUFFIX"):  # e.g. _v2: a new round on the follower in its own folder
     FOLDER = FOLDER.with_name(FOLDER.name + os.environ["SUFFIX"])

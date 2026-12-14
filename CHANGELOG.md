@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.15.0
+
+One command calibrates an SO-100 or SO-101: `actuatorid-calibrate --record PORT --out my_arm`.
+
+- Real follower, one command against other tools, in turns in one session on two paths
+  (`hardware/results/head_to_head.md`): 4.3 and 4.3 mrad, `mujoco.sysid` on the same logs 6.4
+  and 6.3; BAM's published values 4.9 and 5.4, ours in the same rounds 4.3 and 4.0.
+- Real leader, the same comparison: 12.5 and 11.6 mrad, `mujoco.sysid` on the same logs 14.7 and 13.3.
+- A CMA-ES fit in MuJoCo, the method of PACE, as another baseline (`hardware/compare_cma_es.py`):
+  7.4 mrad after 25 minutes on six logs, ours 4.6 on the same logs in under a minute.
 - `--record` stops when a motor reaches 55 °C. The elbow of one arm reached 57 °C after an
   hour of runs, and its error doubled (`hardware/results/so101leader_head_to_head.md`).
 - BAM's published values for the STS3215, scored on the real follower (`hardware/compare_bam.py`).
@@ -18,7 +28,7 @@
   joint, not from the values of one SO-101.
 - Faster: the fixed-step solvers reuse their buffers (a fit step 1.7 times faster on one
   thread, 2.6 on four, same result), and `fit_acceleration` tries the limits with short fits
-  and finishes only the best. The whole choice takes about half a minute on six logs.
+  and finishes only the best. The whole choice takes under a minute on six logs.
 - `actuatorid-calibrate --record PORT`: records the logs from a Feetech arm (SO-100, SO-101)
   and fits, in one command. The recorder (`actuatorid.record`, `pip install "actuatorid[arm]"`)
   keeps every move inside the servos' stored limits, stops on a joint that is held back, and

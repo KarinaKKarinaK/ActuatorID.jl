@@ -23,13 +23,14 @@ with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are in
 | **51 to 8 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration, on 38 logs in three poses recorded a day after the fit |
 | **39 to 5 mrad** | the same on natural motion: a leader arm moved by hand, five runs in no fit (the fit saw a sixth such run), with the servos' acceleration limit in the model |
 | **16.9 to 3.8 mrad** | tracking error of a real SO-101 following a path, commands designed in the stock model and in the calibrated one |
+| **4.3 against 6.3 to 6.4** | the same test from one `--record` command, against `mujoco.sysid` fitted on the same logs; on a second arm 11.6 to 12.5 against 13.3 to 14.7. Ahead in all twelve rounds |
 | **Two real arms** | follower and leader, different gearboxes: 3 to 8 times less simulation error than the stock model on both |
 | **One command** | from the arm, or your logs, to calibrated MuJoCo, Isaac Lab and mjlab files: `actuatorid-calibrate --record /dev/ttyACM0 --out my_arm` |
 | **Within 1.1%** | in simulation, where the truth is known: gain, damping, torque limit and rotor inertia of all six SO-101 joints, from two short logs |
 | **13 times faster than BAM** | on BAM's pendulum benchmark, simulated: 4.5 s against 58 s on one core, with the same accuracy, at the 0.44 mrad the encoder's rounding leaves |
 
-> **Status.** Tested on a real SO-101 follower and leader on 2026-12-10 and 2026-12-11:
-> 189 logs in the repository, every result on logs the fit never saw. Numbers from
+> **Status.** Tested on a real SO-101 follower and leader from 2026-12-10 to 2026-12-14:
+> over 500 recordings in the repository, every result on logs the fit never saw. Numbers from
 > robot models running in MuJoCo are marked as simulated.
 
 ## Quick start
@@ -38,13 +39,12 @@ with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are in
 follower's values on our leader arm barely beat the stock model (41 against 45 mrad).
 
 ```sh
-pip install "actuatorid[arm] @ git+https://github.com/KarinaKKarinaK/ActuatorID.jl#subdirectory=python"
+pip install "actuatorid[arm]"
 actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
 ```
 
-`--record` is new: it is on GitHub and not yet on PyPI (0.14.0). First run on a real arm, our
-follower: 4.6 mrad of error on the log it kept out, against 80 between the commands and the arm
-([output](hardware/results/so101_one_command.md)). Keep a hand on the power switch the first time.
+`--record` is new in 0.15. On our follower: 4.4 mrad of error on the log it kept out, against 79
+between the commands and the arm. Keep a hand on the power switch the first time.
 `so101_new_calib.xml` is the official model, from the
 [SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`).
 
@@ -159,15 +159,23 @@ reference path in mrad, 3 runs each:
 | ActuatorID.jl, `actuatorid-calibrate` | six logs over three poses | **3.8** |
 
 Calibration cuts the real arm's tracking error from 16.9 to 3.5 to 3.8 mrad. Against
-`mujoco.sysid` it is a tie on the same two logs. On the same six logs, played on two paths in
-a later session ([runs](hardware/results/so101_two_paths.md)), mrad:
+`mujoco.sysid` it is a tie on the same two logs.
 
-| Commands designed with | First path, 3 runs | Second path, 2 runs |
-|---|---|---|
-| stock model | 17.4 | 19.9 |
-| `mujoco.sysid`, own delay, six logs | 7.1 | 6.7 |
-| ActuatorID.jl, the same six logs | **3.7** | **3.8** |
-| ActuatorID.jl, straight from `--record` | 4.8 | 4.5 |
+**Against other tools, on two real arms.** Commands designed with each tool's values, played
+in turns with ours in one session, on two paths, three rounds each
+([every round](hardware/results/head_to_head.md)), mrad:
+
+| Arm | Commands designed with | First path | Second path | ActuatorID.jl in the same rounds |
+|---|---|---|---|---|
+| Follower | `mujoco.sysid`, the same `--record` logs, own delay | 6.4 | 6.3 | **4.3** and **4.3** |
+| Follower | [BAM](https://github.com/Rhoban/bam), its published values for this servo, nothing fitted | 4.9 | 5.4 | **4.3** and **4.0** |
+| Leader | `mujoco.sysid`, the same `--record` logs, own delay | 14.7 | 13.3 | **12.5** and **11.6** |
+
+Ours is what `actuatorid-calibrate --record` wrote, unchanged, and it is ahead in all
+eighteen rounds. BAM is the closest and needs no recording, but it has values for one gearbox of
+this servo, and on the elbow it is ahead of us (5.0 against 5.6 and 6.3). On six older logs with
+the same motions for both tools: 3.7 and 3.8 for ours, 7.1 and 6.7 for `mujoco.sysid`
+([runs](hardware/results/so101_two_paths.md)).
 
 A feedback policy trained in the
 calibrated model tracks to 6.4 on the real arm, against 9.1 trained in the model of
@@ -182,11 +190,11 @@ way on two of its logs, scored on the other 19 in MuJoCo, mrad: stock model 44.4
 leader give 41.4, so every arm needs its own fit. On the leader `fit_acceleration` finds
 no acceleration limit ([fit](hardware/results/so101leader_fit.md),
 [comparison](hardware/results/so101leader_compare.md)). Fitted on three logs both tools improve
-(12.8 against 15.3). Real-arm control is not shown on the leader: designed commands from
-every tool, `mujoco.sysid` too, did no better than sending the path itself, because the
-command design failed on its sagging elbow ([control](hardware/results/so101leader_control.md)).
-With that fixed, a first single run gives 35.3 for the stock model, 19.1 for `mujoco.sysid`
-and 19.8 for ours ([runs](hardware/results/so101_two_paths.md)): no difference between the tools. The leader cannot carry 50 to 100 g.
+(12.8 against 15.3). On the real leader the
+margin over `mujoco.sysid` is smaller than on the follower and depends on the logs: with both
+fitted on ten earlier logs, ours was ahead on one path and level on the other. Most of what
+is left is the elbow, whose motor runs hot holding the arm up; at 57 °C its error doubled, whatever the tool
+([runs](hardware/results/so101leader_head_to_head.md)). The leader cannot carry 50 to 100 g.
 
 **With the servos' acceleration limit.** The SO-101's servos do not jump to a new command:
 they ramp toward it at about 39 rad/s². Put in front of the motors (`acceleration = 39.0` in
@@ -413,7 +421,7 @@ reported as `Inf`.
 
 ## Real arms
 
-All 189 logs of the real SO-101 and the values fitted from them are also on the Hugging Face
+The first 189 logs of the real SO-101 and the values fitted from them are also on the Hugging Face
 Hub as a dataset: [karinakk/so101-actuator-logs](https://huggingface.co/datasets/karinakk/so101-actuator-logs).
 
 | Tool | What it does | Tested on |
@@ -447,12 +455,6 @@ usually 30 frames per second, which is slow for motor gains.
 - **Stiff position control hides the gains.** From a position log of a stiff servo only
   the time constant, the torque or acceleration limit, the delay and the deadband can be
   measured, not gain and damping separately. See [More arms](docs/RESULTS_SIM.md#more-arms).
-- **Not yet shown that a controller or policy trained on these values works better on
-  the real arm.** Two tests are ready and need an afternoon with the arm: commands
-  designed in MuJoCo (`hardware/sim_to_real_policy.py`) and a small feedback policy
-  trained in MuJoCo and run closed loop (`hardware/learned_policy.py`). In simulation the
-  fitted models predict 31 mrad for the policy trained in the official model and 6 for
-  one trained with fitted values ([prediction](hardware/results/so101_learned_policy_sim.md)).
 - **One follower and one leader arm measured directly**, five more through public
   datasets at 20 to 30 frames per second with nominal angles. A real servo also has a voltage-dependent
   torque limit and temperature effects that are not in the model.
@@ -515,7 +517,7 @@ usually 30 frames per second, which is slow for motor gains.
 ActuatorID.jl differs in four ways: exact derivatives through the solver, no simulator
 or test rig needed to fit, a fitted command delay as part of the actuator, and a
 learned friction term. Both give error bars that say when a value cannot be measured. It is validated on a real SO-101 follower and leader, with
-189 logs in the repository. The papers
+over 500 recordings in the repository. The papers
 behind each method are listed in [docs/REFERENCES.md](docs/REFERENCES.md).
 
 ## Development
@@ -526,7 +528,7 @@ cd ActuatorID.jl
 julia --project -e 'using Pkg; Pkg.test()'
 ```
 
-1382 tests in under two minutes, with fixed random seeds, run on Linux and
+Over 1400 tests in about two minutes, with fixed random seeds, run on Linux and
 macOS with the long-term-support and the current Julia release on every push.
 
 | Path | What is in it |

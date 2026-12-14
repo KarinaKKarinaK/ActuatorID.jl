@@ -19,11 +19,13 @@ LEADER = [HERE / "logs_leader2" / f"so101leader_{m}.csv" for m in ("mid_bigrando
 ROWS = [
     ("follower", "official model", None, FOLLOWER),
     ("follower", "`mujoco.sysid`, six logs", "so101_sysid_fitdelay_6logs", FOLLOWER),
-    ("follower", "ActuatorID.jl, the same six logs", "so101_tool_6logs", FOLLOWER),
-    ("follower", "ActuatorID.jl, from `--record`", "so101_tool_record", FOLLOWER),
+    ("follower", "CMA-ES in MuJoCo as PACE does it, the same six logs, 25 minutes", "so101_cma_es_6logs", FOLLOWER),
+    ("follower", "ActuatorID.jl, the same six logs", "so101_fit_6logs", FOLLOWER),
+    ("follower", "`mujoco.sysid`, the logs of `--record`", "so101_sysid_record_small", FOLLOWER),
+    ("follower", "ActuatorID.jl, `--record`", "so101_record_small", FOLLOWER),
     ("leader", "official model", None, LEADER),
     ("leader", "`mujoco.sysid`, six logs", "so101leader_sysid_fitdelay_2nd_day", LEADER),
-    ("leader", "ActuatorID.jl, the same six logs", "so101leader_tool_2nd_day", LEADER),
+    ("leader", "ActuatorID.jl, the same six logs", "so101leader_fit_2nd_day", LEADER),
 ]
 
 
