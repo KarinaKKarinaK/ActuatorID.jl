@@ -118,4 +118,14 @@ with tempfile.TemporaryDirectory() as folder:
         assert "stopped answering" in str(error)
     assert all(t == 0 for t in bus.torque.values()) and all(p == 2048 for p in bus.position.values())
 
+    # motors left on by an interrupted run: the resting pose is unknown, so nothing moves
+    bus = Bus()
+    bus.torque[3] = 1
+    try:
+        rec.record(None, folder, plan=plan, serial_port=bus)
+        raise AssertionError("an arm that is already powered must be refused")
+    except RuntimeError as error:
+        assert "already on" in str(error)
+    assert bus.torque[3] == 1 and bus.closed
+
 print("record: plan, limits, a stuck joint, a silent arm, home and power off check out")

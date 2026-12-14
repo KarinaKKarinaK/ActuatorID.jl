@@ -116,7 +116,7 @@ def find(port, servo, tries=10):
         position = read_positions(port, [servo])[0]
         if position is not None:
             return position
-    raise RuntimeError(f"servo {servo} has stopped answering: check the arm's power supply and cables")
+    raise RuntimeError(f"servo {servo} has stopped answering: unplug the USB cable and plug it in again, and check the arm's power")
 
 
 class Arm:
@@ -128,6 +128,9 @@ class Arm:
         start = read_positions(port, self.servos)
         if None in start:
             raise RuntimeError(f"no answer from servo {self.servos[start.index(None)]}: check the power supply of the arm")
+        if any(read_register(port, s, TORQUE_ENABLE, 1) for s in self.servos):  # it would be let go in mid air at the end
+            raise RuntimeError("the arm's motors are already on, so its resting pose is not known: support the arm, "
+                               "switch its power off and on, lay it down and start again")
         self.home = dict(zip(self.servos, start))
         self.limits = {}
         for servo in self.servos:
@@ -182,13 +185,13 @@ class Arm:
                 write_register(self.port, servo, TORQUE_ENABLE, 0, 1)
             on = [s for s in self.powered if read_register(self.port, s, TORQUE_ENABLE, 1) != 0]
             if on:
-                print(f"could not confirm that servos {on} are switched off: keep clear and cut the arm's power")
+                print(f"could not confirm that servos {on} are switched off: the arm may still be holding itself up, so support it and cut its power")
         finally:
             for n, handler in previous.items():
                 interrupts.signal(n, handler)
 
 
-def record_move(arm, centre, kind, amplitude, duration, rate=100.0):
+def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
     """One log around `centre` (servo: count). Returns rows of (t, commands, angles), counts relative to centre."""
     servos = arm.servos
     if kind == "steps":
@@ -206,7 +209,7 @@ def record_move(arm, centre, kind, amplitude, duration, rate=100.0):
         if None in positions:
             missed, silent = missed + 1, silent + 1
             if silent == 10:  # about 0.3 s: stop commanding an arm that cannot be seen
-                raise RuntimeError("the arm has stopped answering: check its power supply and cables")
+                raise RuntimeError("the arm has stopped answering: unplug the USB cable and plug it in again, and check its power")
         else:
             silent = 0
             rows.append((now, goals, positions))
