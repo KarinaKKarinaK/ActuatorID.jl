@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fixed: with an acceleration limit, fits reported delays that were too short. The ramped goal
+  was held still between samples, half a sample late; it now moves on a straight line. In
+  MuJoCo, on held-out logs of the follower: 6.3 to 4.8 mrad for the logs of `--record`, 5.2
+  to 4.6 for six older logs, together with the neutral start below (`hardware/results/tool_fits.md`).
+- `actuatorid-calibrate` and `actuatorid-lerobot` start from the same neutral servo in every
+  joint, not from the values of one SO-101.
+- Faster: the fixed-step solvers reuse their buffers (a fit step 1.7 times faster on one
+  thread, 2.6 on four, same result), and `fit_acceleration` tries the limits with short fits
+  and finishes only the best. The whole choice takes about half a minute on six logs.
 - `actuatorid-calibrate --record PORT`: records the logs from a Feetech arm (SO-100, SO-101)
   and fits, in one command. The recorder (`actuatorid.record`, `pip install "actuatorid[arm]"`)
   keeps every move inside the servos' stored limits, stops on a joint that is held back, and

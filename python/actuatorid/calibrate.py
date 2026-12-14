@@ -62,7 +62,7 @@ def main(argv=None):
     parser.add_argument("--out", required=True, help="path of the files to write, without the ending")
     parser.add_argument("--model", default=None, help="MuJoCo model of the arm: also write a calibrated copy, next to it")
     parser.add_argument("--arm", default=HERE / "so101.toml", help="description of the links (default: SO-101)")
-    parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: fitted on a real SO-101)")
+    parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: a neutral servo in every SO-101 joint)")
     parser.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, 'none', or 'fit' (default) to choose it on the fitted logs")
     parser.add_argument("--units", choices=["degrees", "normalized"], default="degrees", help="for LeRobot files")
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints")

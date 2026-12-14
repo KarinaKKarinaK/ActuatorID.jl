@@ -112,6 +112,14 @@ end
                                                  start = s1, solver = :semi_implicit, iterations = 5, free = (:kp,))
         @test chosen[2] == 20.0 && chosen[3] == Inf && length(tried) == 3
         @test last(tried[3]) < 0.1 * min(last(tried[1]), last(tried[2]))
+        # a ramped goal moves between samples too: a coarse log must not add a lag of half a sample
+        fine = collect(0:0.001:0.6); wave = repeat(0.2 .* (fine .>= 0.12), 1, 6); coarse = 1:12:length(fine)
+        truth = simulate_arm(arm1, s1, fine, wave; hold = true, solver = :semi_implicit, acceleration = 39.0)[coarse, :]
+        seen = simulate_arm(arm1, s1, fine[coarse], wave[coarse, :]; hold = true, solver = :semi_implicit, acceleration = 39.0)
+        @test maximum(abs, seen .- truth) < 1e-3
+        # the in-place solve of the fixed-step solvers against the general one
+        a = mass_matrix(arm1, fill(0.3, 6)) + 0.01I
+        @test ActuatorID.solve_spd!(copy(a), collect(1.0:6)) ≈ a \ collect(1.0:6)
         # a joint without a torque limit gets no force range
         @test occursin("""<position name="wrist_roll" joint="wrist_roll" kp="20" kv="0"/>""", xml)
         urdf = urdf_xml(names, servos)

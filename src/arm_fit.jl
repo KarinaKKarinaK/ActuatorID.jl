@@ -70,7 +70,7 @@ function arm!(dx, x, (arm, servos, t, commands, ramp), τ)
     gravity = gravity_torques(arm, servos, collect(q))
     drive = map(1:n) do i
         s = servos[i]
-        target = command_at(t, view(commands, :, i), τ - s.delay, ramp)
+        target = command_at(t, view(commands, :, i), τ - s.delay, ramp[i])
         motor = clamp(kp_at(s, gravity, i) * (target - q[i]) - s.kv * qd[i], -s.limit, s.limit)
         motor - s.damping * qd[i] - s.friction * tanh(qd[i] / COULOMB_SMOOTHING)
     end
@@ -92,7 +92,7 @@ register is 0 or 254 (hardware/results/so101_firmware_ramp.md).
 function firmware_ramp(t, commands, angles0, acceleration; step = 0.001)
     out = similar(commands, Float64)
     for j in axes(commands, 2)
-        a = acceleration isa Number ? acceleration : acceleration[j]
+        a = limit_of(acceleration, j)
         if !isfinite(a)
             out[:, j] .= commands[:, j]
             continue
@@ -113,6 +113,14 @@ function firmware_ramp(t, commands, angles0, acceleration; step = 0.001)
     end
     return out
 end
+
+limit_of(acceleration, j) = acceleration === nothing ? Inf : acceleration isa Number ? acceleration : acceleration[j]
+
+# Which joints hold their command until the next sample. A ramped goal moves all the time, so
+# between samples it is read off a straight line: holding it too would lag half a sample, and
+# a fit would hide that in delays that are too short.
+held(hold::Bool, acceleration, n) = [hold && !isfinite(limit_of(acceleration, j)) for j in 1:n]
+held(hold, acceleration, n) = hold
 
 """
     simulate_arm(arm, servos, t, commands; angles0 = commands[1, :], hold = false,
@@ -153,7 +161,7 @@ function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], v
         throw(ArgumentError("commands must have one row per sample and one column per joint"))
     length(servos) == n || throw(ArgumentError("need one JointServo per joint"))
     T = promote_type(typeof(servos[1].kp), eltype(commands), eltype(angles0), Float64)
-    ramp = hold ? HOLD_RAMP : 1.0
+    ramp = [h ? HOLD_RAMP : 1.0 for h in held(hold, acceleration, n)]
     v0 = velocities0 === nothing ? zeros(T, n) : T.(velocities0)
     solver in (:semi_implicit, :stick_slip) &&
         return semi_implicit(arm, servos, t, commands, T.(angles0), v0, ramp, step, solver === :stick_slip, drive_gain)
@@ -174,7 +182,7 @@ function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false
     angles = Matrix{T}(undef, length(t), n)
     angles[1, :] .= q
     columns = [view(commands, :, i) for i in 1:n]
-    drive, resist = zeros(T, n), zeros(T, n)
+    drive, resist, still, b = zeros(T, n), zeros(T, n), zeros(T, n), Buffers{T}(n)
     for sample in 1:length(t)-1
         substeps = max(1, ceil(Int, (t[sample+1] - t[sample]) / step - 1e-9))
         h = (t[sample+1] - t[sample]) / substeps
@@ -183,7 +191,7 @@ function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false
             gravity = gravity_torques(arm, servos, q)
             for i in 1:n
                 s = servos[i]
-                push = kp_at(s, gravity, i) * (command_at(t, columns[i], time - s.delay + (stick ? h / 2 : zero(h)), ramp) - q[i])
+                push = kp_at(s, gravity, i) * (command_at(t, columns[i], time - s.delay + (stick ? h / 2 : zero(h)), ramp[i]) - q[i])
                 if drive_gain === nothing
                     wanted = push - s.kv * v[i]
                     free = abs(wanted) < s.limit
@@ -194,20 +202,30 @@ function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false
                     free = true
                     drive[i] = clamp(push, -cap, cap) - (s.kv + s.damping) * v[i]
                 end
-                stick || (drive[i] -= s.friction * tanh(v[i] / COULOMB_SMOOTHING))
                 # friction changes steeply around zero speed, so its slope is taken implicitly
                 # too; without that a light joint with strong friction is unstable
-                slope = stick ? zero(T) : s.friction * (1 - tanh(v[i] / COULOMB_SMOOTHING)^2) / COULOMB_SMOOTHING
+                slope = zero(T)
+                if !stick
+                    share = tanh(v[i] / COULOMB_SMOOTHING)
+                    drive[i] -= s.friction * share
+                    slope = s.friction * (1 - share^2) / COULOMB_SMOOTHING
+                end
                 resist[i] = s.armature + h * (s.damping + slope + (free ? s.kv : zero(s.kv)))
             end
-            inertia = mass_matrix(arm, q) + Diagonal(resist)
-            v .+= h .* (inertia \ (drive .- bias_forces(arm, q, v)))
+            pose!(b, arm, q)
+            drive .-= inverse_dynamics!(b, arm, v, still)
+            inertia = mass_matrix!(b, arm)
+            for i in 1:n
+                inertia[i, i] += resist[i]
+                resist[i] = inertia[i, i]     # kept for the friction below: the solve overwrites it
+            end
+            v .+= h .* solve_spd!(inertia, drive)
             if stick
                 # static friction: it removes up to `cap` of speed per step and stops a joint
                 # that has less. Simplification: per joint, through the diagonal of the inertia;
                 # a coupled friction solve as in MuJoCo if a light arm needs it
                 for i in 1:n
-                    cap = h * servos[i].friction / inertia[i, i]
+                    cap = h * servos[i].friction / resist[i]
                     v[i] = abs(v[i]) <= cap ? zero(T) : v[i] - cap * sign(v[i])
                 end
             end
@@ -348,6 +366,9 @@ A log may have a field `arm` of its own, used for that log in place of `arm`: th
 same robot holding a known payload ([`with_payload`](@ref)). Fitting logs with and
 without a payload together pins the position gain, which a single load cannot.
 
+The search stops after `iterations`, or when a step improves the squared error by less than
+the share `tolerance`.
+
 `window`, in seconds, cuts every longer log into pieces that start from the measured
 angles and speed. The pieces are simulated in parallel (start Julia with `-t auto`), so
 a minute of teleoperation fits about as fast per second as a short test move, and an
@@ -380,7 +401,7 @@ end
 function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptive, step = 0.001,
         start = first_guess(arm, logs[1].t, logs[1].commands, logs[1].angles; hold),
         free = DEFAULT_FREE, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf, drive_gain = nothing,
-        acceleration = nothing)
+        acceleration = nothing, tolerance = 1e-9)
     n = length(arm)
     for log in logs
         size(log.commands) == size(log.angles) == (length(log.t), n) ||
@@ -388,6 +409,7 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
     end
     if acceleration !== nothing  # ramp each whole log once, before it is cut into windows
         logs = [merge(log, (; commands = firmware_ramp(log.t, log.commands, log.angles[1, :], acceleration))) for log in logs]
+        hold = held(hold, acceleration, n)
         acceleration = nothing
     end
     logs = reduce(vcat, [windows(log, window) for log in logs])
@@ -436,7 +458,7 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
         rotors = sort([s.armature for s in start])
         push!(x0, log(rotors[(n+1)÷2]))
     end
-    x, _, converged = levenberg_marquardt(residual, x0; iterations, chunk = min(length(x0), 14))
+    x, _, converged = levenberg_marquardt(residual, x0; iterations, tolerance, chunk = min(length(x0), 14))
 
     servos = decoded(x)
     models = simulated(servos, 1e-7)
@@ -467,34 +489,40 @@ end
 
 
 """
-    fit_acceleration(arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), kwargs...)
+    fit_acceleration(arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), screen = 8, iterations = 50, tolerance = 1e-4, kwargs...)
 
-Whether the servos limit their acceleration, and at what: [`fit_arm`](@ref) is run once per
-candidate (`nothing` = no limit, otherwise rad/s²) and the one that leaves the smallest error
-on the logs themselves wins; no held-out data is used. `kwargs` go to `fit_arm`.
+Whether the servos limit their acceleration, and at what. Every candidate (`nothing` = no
+limit, otherwise rad/s²) gets a short [`fit_arm`](@ref) of `screen` iterations, and the one that
+leaves the smallest error on the logs themselves is then fitted to the end; no held-out data
+is used. `kwargs` go to `fit_arm`.
 
-The servos of one arm need not agree. If another candidate leaves a joint at least a tenth less
-error than the winner does, the arm is fitted once more with a limit per joint (`Inf` = none),
-kept if it lowers the error of the whole arm.
+The servos of one arm need not agree. If another candidate leaves a joint at least a fifth less
+error than the winner does, a limit per joint (`Inf` = none) is tried too.
 
 Returns the chosen acceleration (one value, or one per joint), its fit, and the error left
-(rad RMS over all joints) for everything tried. On the SO-101 here the limit cuts held-out error by a third; on six public
-LeRobot datasets a fixed limit made it worse, so fit it rather than assume it.
+(rad RMS over all joints) after the short fit of everything tried. On the SO-101 here the
+limit cuts held-out error by a third; on six public LeRobot datasets a fixed limit made it
+worse, so fit it rather than assume it.
 """
-function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), kwargs...)
-    fits = [fit_arm(arm, collect(logs); acceleration = a, kwargs...) for a in candidates]
+function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), screen = 8, iterations = 50, tolerance = 1e-4, kwargs...)
+    logs = collect(logs)
     error_left(r) = sqrt(sum(abs2, r.rmse) / length(r.rmse))
+    short(a; more...) = fit_arm(arm, logs; kwargs..., tolerance, acceleration = a, iterations = min(screen, iterations), more...)
+    limits = Any[candidates...]
+    fits = [short(a) for a in limits]
+    best = argmin(error_left.(fits))
+    pick = map(1:length(arm)) do j
+        errors = [r.rmse[j] for r in fits]
+        minimum(errors) < 0.8 * errors[best] ? argmin(errors) : best
+    end
+    if !allequal(pick)  # every joint with its own limit, from the values found under that limit
+        push!(limits, [something(limits[k], Inf) for k in pick])
+        push!(fits, short(limits[end]; start = [fits[k].servos[j] for (j, k) in enumerate(pick)]))
+    end
     left = error_left.(fits)
     best = argmin(left)
-    tried = Tuple{Any,Float64}[zip(candidates, left)...]
-    own = map(1:length(arm)) do j
-        errors = [r.rmse[j] for r in fits]
-        something(candidates[minimum(errors) < 0.9 * errors[best] ? argmin(errors) : best], Inf)
-    end
-    allequal(own) && return candidates[best], fits[best], tried
-    mixed = fit_arm(arm, collect(logs); acceleration = own, kwargs...)
-    push!(tried, (own, error_left(mixed)))
-    return error_left(mixed) < left[best] ? (own, mixed, tried) : (candidates[best], fits[best], tried)
+    result = iterations > screen ? fit_arm(arm, logs; kwargs..., tolerance, acceleration = limits[best], iterations = iterations - screen, start = fits[best].servos) : fits[best]
+    return limits[best], result, collect(zip(limits, left))
 end
 
 """

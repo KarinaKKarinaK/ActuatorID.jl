@@ -78,6 +78,36 @@ function hinge(axis, angle)
     return I + s * cross_matrix + (1 - c) * cross_matrix * cross_matrix
 end
 
+# What the rigid body algorithms below write to, so that a simulation taking a thousand steps
+# a second allocates it once. `turn` is set by `pose!` and read by both algorithms.
+struct Buffers{T}
+    turn::Vector{SMatrix{3,3,T,9}}      # parent from link
+    spin::Vector{SVector{3,T}}
+    spin_rate::Vector{SVector{3,T}}
+    origin_rate::Vector{SVector{3,T}}
+    push::Vector{SVector{3,T}}
+    twist::Vector{SVector{3,T}}
+    torque::Vector{T}
+    mass::Vector{T}                     # what each link carries, in its own frame: mass,
+    moment::Vector{SVector{3,T}}        # first moment and
+    inertia::Vector{SMatrix{3,3,T,9}}   # inertia about its origin
+    matrix::Matrix{T}
+end
+
+function Buffers{T}(n::Integer) where {T}
+    vectors() = Vector{SVector{3,T}}(undef, n)
+    matrices() = Vector{SMatrix{3,3,T,9}}(undef, n)
+    return Buffers{T}(matrices(), vectors(), vectors(), vectors(), vectors(), vectors(), Vector{T}(undef, n),
+        Vector{T}(undef, n), vectors(), matrices(), Matrix{T}(undef, n, n))
+end
+
+function pose!(b::Buffers, arm::Arm, q)
+    for (i, link) in enumerate(arm.links)
+        b.turn[i] = link.rotation * hinge(link.axis, q[i])
+    end
+    return b
+end
+
 """
     inverse_dynamics(arm, q, qd, qdd; gravity = true)
 
@@ -86,17 +116,15 @@ Joint torques needed to produce the accelerations `qdd` at angles `q` and speeds
 """
 function inverse_dynamics(arm::Arm, q, qd, qdd; gravity = true)
     T = promote_type(eltype(q), eltype(qd), eltype(qdd), Float64)
-    n = length(arm)
-    zero3 = zero(SVector{3,T})
-    turn = Vector{SMatrix{3,3,T,9}}(undef, n)   # parent from link
-    spin, spin_rate = fill(zero3, n), fill(zero3, n)
-    push, twist = fill(zero3, n), fill(zero3, n)
-    lift = gravity ? -SVector{3,T}(arm.gravity) : zero3  # gravity as an upward pull on the base
+    return inverse_dynamics!(pose!(Buffers{T}(length(arm)), arm, q), arm, qd, qdd; gravity)
+end
 
-    origin_rate = fill(zero3, n)
-    for i in 1:n
-        link = arm.links[i]
-        turn[i] = link.rotation * hinge(link.axis, q[i])
+# the torques at the pose set by `pose!`, in `b.torque`
+function inverse_dynamics!(b::Buffers{T}, arm::Arm, qd, qdd; gravity = true) where {T}
+    (; turn, spin, spin_rate, origin_rate, push, twist, torque) = b
+    zero3 = zero(SVector{3,T})
+    lift = gravity ? -SVector{3,T}(arm.gravity) : zero3  # gravity as an upward pull on the base
+    for (i, link) in enumerate(arm.links)
         from_parent = turn[i]'
         if link.parent == 0
             parent_spin, parent_spin_rate, parent_rate = zero3, zero3, lift
@@ -113,9 +141,7 @@ function inverse_dynamics(arm::Arm, q, qd, qdd; gravity = true)
         push[i] = force
         twist[i] = link.inertia * spin_rate[i] + cross(spin[i], link.inertia * spin[i]) + cross(link.com, force)
     end
-
-    torque = Vector{T}(undef, n)
-    for i in n:-1:1
+    for i in length(arm):-1:1
         link = arm.links[i]
         torque[i] = dot(link.axis, twist[i])
         if link.parent != 0
@@ -143,15 +169,19 @@ turned against the body it carries).
 """
 function mass_matrix(arm::Arm, q)
     T = promote_type(eltype(q), Float64)
-    n = length(arm)
+    return mass_matrix!(pose!(Buffers{T}(length(arm)), arm, q), arm)
+end
+
+# the mass matrix at the pose set by `pose!`, in `b.matrix`
+function mass_matrix!(b::Buffers{T}, arm::Arm) where {T}
+    (; turn, mass, moment, inertia, matrix) = b
     links = arm.links
-    turn = [SMatrix{3,3,T,9}(links[i].rotation * hinge(links[i].axis, q[i])) for i in 1:n]   # parent from link
-    # what each link carries, in its own frame: mass, first moment and inertia about its origin
-    mass = T[link.mass for link in links]
-    moment = [SVector{3,T}(link.mass * link.com) for link in links]
-    inertia = [SMatrix{3,3,T,9}(link.inertia + link.mass * (dot(link.com, link.com) * I - link.com * link.com'))
-               for link in links]
-    for i in n:-1:1
+    for (i, link) in enumerate(links)
+        mass[i] = link.mass
+        moment[i] = link.mass * link.com
+        inertia[i] = link.inertia + link.mass * (dot(link.com, link.com) * I - link.com * link.com')
+    end
+    for i in length(arm):-1:1
         parent = links[i].parent
         parent == 0 && continue
         r = links[i].position
@@ -163,9 +193,8 @@ function mass_matrix(arm::Arm, q)
         moment[parent] += h + mass[i] * r
         mass[parent] += mass[i]
     end
-
-    matrix = zeros(T, n, n)
-    for j in 1:n
+    fill!(matrix, zero(T))
+    for j in 1:length(arm)
         # unit acceleration of joint j: torque and force on the body it carries
         torque = inertia[j] * links[j].axis
         force = cross(links[j].axis, moment[j])
@@ -180,4 +209,29 @@ function mass_matrix(arm::Arm, q)
         end
     end
     return matrix
+end
+
+# Solve `a * x = y` in place for a symmetric positive definite `a`: `y` becomes `x` and the
+# lower half of `a` its LDL' factors. For the few joints of an arm this beats a general
+# solve, and it does not allocate with derivatives either.
+function solve_spd!(a, y)
+    n = length(y)
+    @inbounds for j in 1:n
+        for k in 1:j-1, i in j:n
+            a[i, j] -= a[i, k] * a[j, k] * a[k, k]
+        end
+        for i in j+1:n
+            a[i, j] /= a[j, j]
+        end
+        for k in 1:j-1
+            y[j] -= a[j, k] * y[k]
+        end
+    end
+    @inbounds for j in n:-1:1
+        y[j] /= a[j, j]
+        for i in j+1:n
+            y[j] -= a[i, j] * y[i]
+        end
+    end
+    return y
 end

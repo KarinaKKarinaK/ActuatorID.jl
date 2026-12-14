@@ -103,7 +103,7 @@ def main():
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="calibrated range of the joints, for normalized data")
     parser.add_argument("--arm", default=HERE / "so101.toml", help="description of the links (default: SO-101)")
     parser.add_argument("--acceleration", default=None, help="the servos' acceleration limit, rad/s^2, or 'fit' to try none, 20, 40 and 80 and keep the best on the fitted episodes; simulate with actuatorid.FirmwareRamp then")
-    parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: fitted on a real SO-101)")
+    parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: a neutral servo in every SO-101 joint)")
     parser.add_argument("--check", default=None, help="values file written by an earlier fit: replay with it, fit nothing, flag joints that got worse")
     parser.add_argument("--tolerance", type=float, default=1.5, help="with --check, flag a joint whose error grew by more than this factor")
     parser.add_argument("--model", default=None, help="MuJoCo model file of the arm: also write a calibrated copy of it, in its folder so the meshes are found")
