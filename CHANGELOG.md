@@ -5,8 +5,9 @@
 - `actuatorid-calibrate --record PORT`: records the logs from a Feetech arm (SO-100, SO-101)
   and fits, in one command. The recorder (`actuatorid.record`, `pip install "actuatorid[arm]"`)
   keeps every move inside the servos' stored limits, stops on a joint that is held back, and
-  always takes the arm home and switches it off. Checked against a simulated servo bus
-  (`python/test_record.py`).
+  takes the arm home and switches it off. It stops within about 0.3 s when the arm stops
+  answering, never starts a move from a guessed position, and sets the servos' acceleration
+  to 254 as LeRobot does (`python/test_record.py`).
 - Guide: `docs/CALIBRATE.md`, and an issue template to post calibration results.
 - README: the real-arm control result split by training logs. On the same two logs ours and
   `mujoco.sysid` tie (5.3 against 5.1 mrad); 3.5 and 3.8 use more logs.

@@ -27,7 +27,7 @@ from pathlib import Path
 
 COUNTS_PER_TURN = 4096
 TO_RAD = 2 * math.pi / COUNTS_PER_TURN
-MIN_LIMIT, MAX_LIMIT, TORQUE_ENABLE, GOAL_POSITION, PRESENT_POSITION = 9, 11, 40, 42, 56  # register addresses
+MIN_LIMIT, MAX_LIMIT, TORQUE_ENABLE, ACCELERATION, GOAL_POSITION, PRESENT_POSITION = 9, 11, 40, 41, 42, 56  # register addresses
 READ, WRITE, SYNC_READ, SYNC_WRITE, EVERYONE = 2, 3, 0x82, 0x83, 0xFE
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
@@ -109,6 +109,16 @@ def random_signal(duration, amplitude, seed):
     return lambda t: targets[max(i for i, start in enumerate(times) if start <= t)]
 
 
+def find(port, servo, tries=10):
+    """Position of one servo, asked again if an answer is lost. Never guessed: a move that starts
+    from a wrong position would be a jump."""
+    for _ in range(tries):
+        position = read_positions(port, [servo])[0]
+        if position is not None:
+            return position
+    raise RuntimeError(f"servo {servo} has stopped answering: check the arm's power supply and cables")
+
+
 class Arm:
     """The servos of one arm on one serial port. Use as a context manager: on leaving, every
     powered servo goes back to where it was and is switched off."""
@@ -132,15 +142,14 @@ class Arm:
 
     def travel(self, servo, target, speed=0.3):
         """Move one servo slowly to `target`, giving up if it is held back on the way."""
-        origin = read_positions(self.port, [servo])[0]
-        origin = self.home[servo] if origin is None else origin
+        origin = find(self.port, servo)
         steps = max(1, round(abs(target - origin) * TO_RAD / speed * 50))
         for step in range(1, steps + 1):
             goal = round(origin + (target - origin) * step / steps)
             write_register(self.port, servo, GOAL_POSITION, goal, 2)
             time.sleep(0.02)
-            position = read_positions(self.port, [servo])[0]
-            if position is not None and abs(position - goal) > 250:
+            position = find(self.port, servo)
+            if abs(position - goal) > 250:
                 raise RuntimeError(f"servo {servo} is held back at count {position} on the way to {goal}, stopping")
 
     def go_to(self, pose, reach):
@@ -150,6 +159,7 @@ class Arm:
             target = self.clamp(servo, count, reach)
             if servo not in self.powered:
                 write_register(self.port, servo, GOAL_POSITION, self.home[servo], 2)  # hold still before power comes on
+                write_register(self.port, servo, ACCELERATION, 254, 1)  # as LeRobot sets it; lost at every power cycle
                 write_register(self.port, servo, TORQUE_ENABLE, 1, 1)
                 self.powered.append(servo)
             self.travel(servo, target)
@@ -170,6 +180,9 @@ class Arm:
             time.sleep(0.3)
             for servo in self.powered:
                 write_register(self.port, servo, TORQUE_ENABLE, 0, 1)
+            on = [s for s in self.powered if read_register(self.port, s, TORQUE_ENABLE, 1) != 0]
+            if on:
+                print(f"could not confirm that servos {on} are switched off: keep clear and cut the arm's power")
         finally:
             for n, handler in previous.items():
                 interrupts.signal(n, handler)
@@ -184,15 +197,18 @@ def record_move(arm, centre, kind, amplitude, duration, rate=100.0):
         seed = int(kind.removeprefix("random"))
         signals = [random_signal(duration, amplitude, seed * 100 + i) for i in range(len(servos))]
     reach = round(amplitude / TO_RAD)
-    rows, missed, began = [], 0, time.perf_counter()
+    rows, missed, silent, began = [], 0, 0, time.perf_counter()
     while (now := time.perf_counter() - began) <= duration:
         offsets = [max(-reach, min(reach, round(f(now) / TO_RAD))) for f in signals]
         goals = [arm.clamp(s, centre[s] + o) for s, o in zip(servos, offsets)]
         write_goals(arm.port, servos, goals)
         positions = read_positions(arm.port, servos)
         if None in positions:
-            missed += 1
+            missed, silent = missed + 1, silent + 1
+            if silent == 10:  # about 0.3 s: stop commanding an arm that cannot be seen
+                raise RuntimeError("the arm has stopped answering: check its power supply and cables")
         else:
+            silent = 0
             rows.append((now, goals, positions))
         time.sleep(max(0.0, 1 / rate - (time.perf_counter() - began - now)))
     return rows, missed

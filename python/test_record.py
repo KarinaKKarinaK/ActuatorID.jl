@@ -14,9 +14,13 @@ time.sleep = lambda seconds: None  # the simulated servos move at once; no need 
 
 
 class Bus:
-    """Six servos that go straight to their goal, except a `stuck` one that never moves."""
+    """Six servos that go straight to their goal, except a `stuck` one that never moves. After
+    `silent` commands to the whole arm it answers nothing more, as when its power is cut, or
+    nothing to the next `lost` requests if that is given."""
 
-    def __init__(self, stuck=None, limits=(500, 3600)):
+    def __init__(self, stuck=None, limits=(500, 3600), silent=None, lost=10**9):
+        self.silent, self.lost, self.sent_after = silent, lost, 0
+        self.acceleration = {s: 0 for s in range(1, 7)}
         self.position = {s: 2048 for s in range(1, 7)}
         self.torque = {s: 0 for s in range(1, 7)}
         self.limits, self.stuck, self.out, self.closed = limits, stuck, b"", False
@@ -41,23 +45,32 @@ class Bus:
             self.position[servo] = count
 
     def write(self, frame):
+        if self.silent is not None and self.silent <= 0 and self.lost > 0:
+            self.sent_after += frame[4] == rec.SYNC_WRITE
+            self.lost -= frame[4] != rec.SYNC_WRITE
+            return
         assert frame[:2] == b"\xff\xff" and (~sum(frame[2:-1])) & 0xFF == frame[-1], "bad checksum"
         servo, instruction, params = frame[2], frame[4], frame[5:-1]
         if instruction == rec.READ:
             address, size = params
-            value = {rec.PRESENT_POSITION: self.position[servo], rec.MIN_LIMIT: self.limits[0], rec.MAX_LIMIT: self.limits[1]}[address]
+            value = {rec.PRESENT_POSITION: self.position[servo], rec.MIN_LIMIT: self.limits[0], rec.MAX_LIMIT: self.limits[1],
+                     rec.TORQUE_ENABLE: self.torque[servo]}[address]
             self.out += self.status(servo, value.to_bytes(size, "little"))
         elif instruction == rec.WRITE:
             address, value = params[0], int.from_bytes(params[1:], "little")
             if address == rec.TORQUE_ENABLE:
                 self.torque[servo] = value
+            elif address == rec.ACCELERATION:
+                self.acceleration[servo] = value
             elif address == rec.GOAL_POSITION:
+                assert servo == self.stuck or abs(value - self.position[servo]) < 20, "a slow move must not jump"
                 self.goal(servo, value)
             self.out += self.status(servo)
         elif instruction == rec.SYNC_READ:
             for s in params[2:]:
                 self.out += self.status(s, self.position[s].to_bytes(2, "little"))
         elif instruction == rec.SYNC_WRITE:
+            self.silent = None if self.silent is None else self.silent - 1
             for i in range(2, len(params), 3):
                 self.goal(params[i], int.from_bytes(params[i + 1 : i + 3], "little"))
 
@@ -72,6 +85,7 @@ with tempfile.TemporaryDirectory() as folder:
     # angles from the model's zero: the elbow sits near the mid pose, 2500 counts
     assert abs(np.median(log["angle_elbow_flex"]) - (2500 - 2048) * rec.TO_RAD) < 0.35
     assert np.allclose(log["command_shoulder_pan"], log["angle_shoulder_pan"])  # these servos follow exactly
+    assert all(a == 254 for a in bus.acceleration.values())  # as LeRobot runs the arm
     assert all(t == 0 for t in bus.torque.values()) and all(p == 2048 for p in bus.position.values()) and bus.closed
 
     # a pose outside a servo's limits is moved inside them, leaving room for the move
@@ -87,4 +101,21 @@ with tempfile.TemporaryDirectory() as folder:
         assert "servo 3 is held back" in str(error)
     assert all(t == 0 for t in bus.torque.values()) and bus.position[2] == 2048 and bus.closed
 
-print("record: plan, limits, a stuck joint, home and power off check out")
+    # an arm that stops answering is not commanded blindly
+    bus = Bus(silent=5)
+    try:
+        rec.record(None, folder, plan=plan, serial_port=bus)
+        raise AssertionError("a silent arm must stop the recording")
+    except RuntimeError as error:
+        assert "stopped answering" in str(error)
+    assert bus.sent_after < 12 and bus.closed
+
+    # if it answers again, it still goes home slowly (Bus.write fails on a jump) and switches off
+    bus = Bus(silent=5, lost=13)
+    try:
+        rec.record(None, folder, plan=plan, serial_port=bus)
+    except RuntimeError as error:
+        assert "stopped answering" in str(error)
+    assert all(t == 0 for t in bus.torque.values()) and all(p == 2048 for p in bus.position.values())
+
+print("record: plan, limits, a stuck joint, a silent arm, home and power off check out")
