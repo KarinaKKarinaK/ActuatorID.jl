@@ -1,4 +1,4 @@
-# The fit `actuatorid-calibrate` makes, on three sets of six logs of the two SO-101 arms.
+# The fit `actuatorid-calibrate` makes, on sets of logs of the two SO-101 arms.
 #
 #   julia --project -t auto hardware/tool_fits.jl
 #   python hardware/compare_tool_fits.py so101_new_calib.xml > hardware/results/tool_fits.md
@@ -33,8 +33,11 @@ sets = [
     "so101_tool_6logs" => ["logs_arm/so101_mid_small.csv", "logs_arm/so101_mid_big.csv", "logs_teleop/so101_teleop1.csv",
         "logs_arm/so101_high_big.csv", "logs_arm/so101_side_big.csv", "logs_arm/so101_mid_random1.csv"],
     "so101leader_tool_2nd_day" => ["logs_leader2/so101leader_$(replace(m, "_" => "_big")).csv" for m in moves],
+    "so101leader_tool_10logs" => ["logs_leader2/so101leader_$m.csv" for m in (replace.(moves, "_" => "_big")..., "mid_smallsteps",
+        "high_smallsteps", "side_smallsteps", "mid_smallrandom4")],   # with small moves
 ]
 for (name, files) in sets
+    isempty(ARGS) || name in ARGS || continue
     logs = absolute.(files)
     seconds = @elapsed limit, result, _ = fit_acceleration(arm, logs; start, hold = true, solver = :semi_implicit,
         tie_armature = true, iterations = 40, window = 10.0)

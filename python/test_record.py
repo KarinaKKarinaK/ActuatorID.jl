@@ -19,7 +19,7 @@ class Bus:
     nothing to the next `lost` requests if that is given."""
 
     def __init__(self, stuck=None, limits=(500, 3600), silent=None, lost=10**9):
-        self.silent, self.lost, self.sent_after = silent, lost, 0
+        self.silent, self.lost, self.sent_after, self.heat = silent, lost, 0, 30
         self.acceleration = {s: 0 for s in range(1, 7)}
         self.position = {s: 2048 for s in range(1, 7)}
         self.torque = {s: 0 for s in range(1, 7)}
@@ -54,7 +54,7 @@ class Bus:
         if instruction == rec.READ:
             address, size = params
             value = {rec.PRESENT_POSITION: self.position[servo], rec.MIN_LIMIT: self.limits[0], rec.MAX_LIMIT: self.limits[1],
-                     rec.TORQUE_ENABLE: self.torque[servo]}[address]
+                     rec.TORQUE_ENABLE: self.torque[servo], rec.TEMPERATURE: self.heat}[address]
             self.out += self.status(servo, value.to_bytes(size, "little"))
         elif instruction == rec.WRITE:
             address, value = params[0], int.from_bytes(params[1:], "little")
@@ -118,6 +118,16 @@ with tempfile.TemporaryDirectory() as folder:
         assert "stopped answering" in str(error)
     assert all(t == 0 for t in bus.torque.values()) and all(p == 2048 for p in bus.position.values())
 
+    # a motor that is too hot: stop, go back and switch off
+    bus = Bus()
+    bus.heat = rec.TOO_HOT
+    try:
+        rec.record(None, folder, plan=plan, serial_port=bus)
+        raise AssertionError("a hot motor must stop the recording")
+    except RuntimeError as error:
+        assert "cool down" in str(error)
+    assert not any(bus.torque.values()) and bus.closed
+
     # motors left on by an interrupted run: the resting pose is unknown, so nothing moves
     bus = Bus()
     bus.torque[3] = 1
@@ -128,4 +138,4 @@ with tempfile.TemporaryDirectory() as folder:
         assert "already on" in str(error)
     assert bus.torque[3] == 1 and bus.closed
 
-print("record: plan, limits, a stuck joint, a silent arm, home and power off check out")
+print("record: plan, limits, a stuck joint, a silent arm, a hot motor, home and power off check out")

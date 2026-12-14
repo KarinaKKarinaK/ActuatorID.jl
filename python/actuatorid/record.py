@@ -12,7 +12,7 @@ model's zero (count `zero` of each servo, 2048 by default: the middle of a servo
 by LeRobot).
 
 Safety: every pose and move is kept inside the position limits stored in each servo, a
-joint that is held back stops the recording, and the arm always goes back slowly to where
+joint that is held back or a motor at 55 °C stops the recording, and the arm always goes back slowly to where
 it was and is switched off at the end, also after an error or Ctrl-C. Stay next to the arm.
 Needs pyserial: pip install "actuatorid[arm]".
 
@@ -29,6 +29,7 @@ from pathlib import Path
 COUNTS_PER_TURN = 4096
 TO_RAD = 2 * math.pi / COUNTS_PER_TURN
 MIN_LIMIT, MAX_LIMIT, TORQUE_ENABLE, ACCELERATION, GOAL_POSITION, PRESENT_POSITION = 9, 11, 40, 41, 42, 56  # register addresses
+TEMPERATURE, TOO_HOT = 63, 55  # °C; the servos switch themselves off at 70, and drop the arm
 READ, WRITE, SYNC_READ, SYNC_WRITE, EVERYONE = 2, 3, 0x82, 0x83, 0xFE
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
@@ -169,6 +170,8 @@ class Arm:
                 self.powered.append(servo)
             self.travel(servo, target)
             targets.append(target)
+            if (heat := read_register(self.port, servo, TEMPERATURE, 1)) is not None and heat >= TOO_HOT:
+                raise RuntimeError(f"servo {servo} is at {heat} °C: let the arm cool down, a hot motor also moves differently")
         return dict(zip([s for s, _ in pose], targets))
 
     def __enter__(self):

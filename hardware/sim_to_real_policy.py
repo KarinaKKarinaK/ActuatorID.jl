@@ -38,6 +38,11 @@ SETS = {
     "actuatorid_2logs_ramp": "so101_calibrated_2logs_ramp",  # the two logs of "actuatorid", the limit chosen by the fit
     "actuatorid_6logs": "so101_calibrated_6logs_ramp",  # six logs over three poses (hardware/more_logs.jl)
     "mujoco_sysid_6logs": "so101_sysid_fitdelay_6logs",  # mujoco.sysid on the same six logs
+    "tool_6logs": "so101_tool_6logs",  # the same six logs, as the tool fits them now (hardware/tool_fits.jl)
+    "tool_record": "so101_tool_record",  # the logs of --record, as the tool fits them now
+    "bam": "",  # BAM's published servo values, designed by hardware/compare_bam.py
+    "mujoco_sysid_record": "so101_sysid_record_small",  # mujoco.sysid on the logs of "record_small"
+    "record_small": "so101_record_small",  # a later --record, whose plan also has small moves
     "one_command": "so101_one_command",  # what `actuatorid-calibrate --record` wrote, as it came out
 }
 if os.environ.get("ARM") == "leader":  # the SO-101 leader arm: its own fits, its own folder
@@ -45,7 +50,10 @@ if os.environ.get("ARM") == "leader":  # the SO-101 leader arm: its own fits, it
     FOLDER = FOLDER / f"leader{suffix}{'_slow' if SLOW != 1 else ''}"
     SETS = {"plain": None, "official": "", "mujoco_sysid": f"so101leader_sysid_fitdelay{suffix}", "actuatorid": f"so101leader_calibrated{suffix}",
             "actuatorid_6logs": "so101leader_calibrated_6logs", "mujoco_sysid_6logs": "so101leader_sysid_fitdelay_6logs",
-            "one_command": "so101leader_one_command"}
+            "tool": "so101leader_tool_2nd_day", "mujoco_sysid_2nd_day": "so101leader_sysid_fitdelay_2nd_day",
+            # both on the same ten logs of that day, six with big moves and four with small ones
+            "tool_10logs": "so101leader_tool_10logs", "mujoco_sysid_10logs": "so101leader_sysid_fitdelay_10logs",
+            "record_small": "so101leader_record_small"}  # what --record wrote, with small moves in its plan
 elif os.environ.get("SUFFIX"):  # e.g. _v2: a new round on the follower in its own folder
     FOLDER = FOLDER.with_name(FOLDER.name + os.environ["SUFFIX"])
 ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # the servos' acceleration limit, about 39 rad/s^2

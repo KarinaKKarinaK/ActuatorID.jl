@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `--record` stops when a motor reaches 55 °C. The elbow of one arm reached 57 °C after an
+  hour of runs, and its error doubled (`hardware/results/so101leader_head_to_head.md`).
+- BAM's published values for the STS3215, scored on the real follower (`hardware/compare_bam.py`).
 - The fixed-step solvers hold a stuck joint ten times more firmly, as MuJoCo does; before, it
   could creep at up to 0.05 rad/s. Same logs, in MuJoCo, on real control runs in no fit:
   9.3 to 8.8 mrad on the leader, 3.6 to 3.5 on the follower.
