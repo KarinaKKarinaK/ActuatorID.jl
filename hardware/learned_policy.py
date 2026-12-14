@@ -272,13 +272,14 @@ def main():
             header = "t," + ",".join(f"{kind}_{n}" for kind in ("command", "angle") for n in NAMES)
             np.savetxt(f"{sys.argv[5]}_{seed}.csv", np.array(rows), delimiter=",", header=header, comments="", fmt="%.6f")
     elif mode == "score":
+        runs_in = FOLDER.with_name(FOLDER.name + os.environ.get("SUFFIX", ""))  # SUFFIX as in learned_policy.sh
         print("Policies trained in MuJoCo, run on the real arm. Error of the real arm to the targets,")
         print("mrad RMS (`hardware/learned_policy.py score`).\n")
         print("| Policy trained in | " + " | ".join(NAMES) + " | all joints |")
         print("|---|" + "---|" * (len(NAMES) + 1))
         # every policy with runs on the arm: real_learned_<policy>_<seed>.csv
-        for name in sorted({f.stem.removeprefix("real_learned_").rsplit("_", 1)[0] for f in FOLDER.glob("real_learned_*.csv")}):
-            runs = sorted(f for f in FOLDER.glob(f"real_learned_{name}_*.csv") if f.stem.rsplit("_", 1)[1].isdigit()
+        for name in sorted({f.stem.removeprefix("real_learned_").rsplit("_", 1)[0] for f in runs_in.glob("real_learned_*.csv")}):
+            runs = sorted(f for f in runs_in.glob(f"real_learned_{name}_*.csv") if f.stem.rsplit("_", 1)[1].isdigit()
                           and f.stem.rsplit("_", 1)[0] == f"real_learned_{name}")  # not another policy whose name starts the same
             if not runs:
                 continue
