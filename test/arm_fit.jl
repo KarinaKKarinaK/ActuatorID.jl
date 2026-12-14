@@ -101,7 +101,17 @@ end
         made = simulate_arm(arm1, s1, t1, c1; solver = :semi_implicit, acceleration = 20.0)
         chosen, _, tried = fit_acceleration(arm1, [(; t = t1, commands = c1, angles = made)]; candidates = (nothing, 20.0),
                                             start = s1, solver = :semi_implicit, iterations = 5, free = (:kp,))
-        @test chosen == 20.0 && length(tried) == 2
+        @test chosen == 20.0
+        # servos that do not agree: only the shoulder lift ramps, and only it is given a limit
+        c2 = repeat(zeros(6)', length(t1)); c2[t1 .>= 0.1, 2:3] .= 0.2
+        own = [Inf, 20.0, Inf, Inf, Inf, Inf]
+        @test firmware_ramp(t1, c2, zeros(6), own)[:, 3] == c2[:, 3]
+        @test firmware_ramp(t1, c2, zeros(6), own)[:, 2] == firmware_ramp(t1, c2, zeros(6), 20.0)[:, 2]
+        made = simulate_arm(arm1, s1, t1, c2; solver = :semi_implicit, acceleration = own)
+        chosen, fitted, tried = fit_acceleration(arm1, [(; t = t1, commands = c2, angles = made)]; candidates = (nothing, 20.0),
+                                                 start = s1, solver = :semi_implicit, iterations = 5, free = (:kp,))
+        @test chosen[2] == 20.0 && chosen[3] == Inf && length(tried) == 3
+        @test last(tried[3]) < 0.1 * min(last(tried[1]), last(tried[2]))
         # a joint without a torque limit gets no force range
         @test occursin("""<position name="wrist_roll" joint="wrist_roll" kp="20" kv="0"/>""", xml)
         urdf = urdf_xml(names, servos)

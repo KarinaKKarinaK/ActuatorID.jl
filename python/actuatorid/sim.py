@@ -137,12 +137,17 @@ def write_calibrated(xml, out, values=SO101_VALUES, native_delay=True):
 SO101_ACCELERATION = 39.0  # rad/s^2, measured on the SO-101; the same with the Acceleration register at 0 or 254
 
 
+def acceleration_limits(values):
+    """The limit of every joint in a file of fitted values, for `FirmwareRamp`: inf where the fit found none."""
+    return np.array([joint.get("acceleration", np.inf) for joint in load_values(values).values()])
+
+
 class FirmwareRamp:
     """The goal an SO-101 servo really tracks: commands ramped at its acceleration limit.
 
     The firmware moves toward each command as fast as it can while still able to stop on
     it, never accelerating faster than `acceleration` (rad/s^2): about 39 on the SO-101
-    (SO101_ACCELERATION), measured, and the same with the Acceleration register at 0 or 254. On the
+    (SO101_ACCELERATION, or one value per joint, inf for none), measured, and the same with the Acceleration register at 0 or 254. On the
     SO-101 this cuts the error on held-out step moves by a third. Fit and simulate with it:
 
         ramp = FirmwareRamp(SO101_ACCELERATION, start=data.qpos[joints], timestep=model.opt.timestep)
@@ -157,11 +162,13 @@ class FirmwareRamp:
 
     def __call__(self, command):
         a, h = self.acceleration, self.timestep
-        gap = np.asarray(command, dtype=float) - self.goal
+        command, limited = np.asarray(command, dtype=float), np.isfinite(a)
+        a = np.where(limited, a, 1.0)  # a joint without a limit takes its command as it is, below
+        gap = command - self.goal
         # no faster than closes the gap in one step, so it settles instead of chattering
         wanted = np.sign(gap) * np.minimum(np.sqrt(2 * a * np.abs(gap)), np.abs(gap) / h)
         self.speed += np.clip(wanted - self.speed, -a * h, a * h)
-        self.goal += self.speed * h
+        self.goal = np.where(limited, self.goal + self.speed * h, command)
         return self.goal.copy()
 
 

@@ -75,7 +75,8 @@ def design(xml, fitted, t, path, rounds=40):
     ramp = ACCELERATION if fitted and "_ramp" in str(fitted) else None
     if fitted:  # actuatorid-calibrate writes the limit it chose next to the values
         with open(fitted, "rb") as file:
-            ramp = tomllib.load(file)["joint"][0].get("acceleration", ramp)
+            own = {j["name"]: j["acceleration"] for j in tomllib.load(file)["joint"] if "acceleration" in j}
+        ramp = np.array([own.get(n, np.inf) for n in NAMES]) if own else ramp
     replay = lambda *a: replay_with(*a, ramp)
     # each joint's lag in this model: the shift that best lines its response up with the path
     response = replay(model, delay, t, path + OFFSET, OFFSET) - OFFSET

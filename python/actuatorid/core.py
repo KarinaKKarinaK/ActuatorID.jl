@@ -82,15 +82,30 @@ def simulate(result, t, command, angle0=None, hold=True):
 
 _SERVO = [str(name) for name in jl.seval("fieldnames(JointServo)")]
 _DEFAULT_FREE = [name for name in _SERVO if name != "kp_load"]  # the load-dependent gain is fitted only when asked for
+# a limit as Julia takes it: nothing, or one number per joint, Inf where there is none
+_limits = jl.seval("a -> (v = collect(Float64, a); all(isinf, v) ? nothing : v)")
+
+
+def _per_joint(acceleration, joints):
+    """None, one limit or one per joint (None, 0 or inf: no limit) as one float per joint."""
+    values = acceleration if np.ndim(acceleration) else [acceleration] * joints
+    return np.array([float(a) if a else np.inf for a in values])
+
+
 _fit_arm = jl.seval("""
 function (path, ts, commands, angles, start, free, tie_armature, hold, window, iterations, acceleration)
     arm, joints = load_arm(path)
     names = [joint["name"] for joint in joints]
     logs = [(; t = collect(Float64, t), commands = Matrix{Float64}(u), angles = Matrix{Float64}(q)) for (t, u, q) in zip(ts, commands, angles)]
     servos = [JointServo(; (Symbol(k) => Float64(v) for (k, v) in joint)...) for joint in start]
-    result = fit_arm(arm, logs; start = servos, hold, solver = :semi_implicit, tie_armature, free = Tuple(Symbol.(free)), iterations, window,
-                     acceleration = acceleration > 0 ? acceleration : nothing)
-    return names, result, mujoco_xml(names, result.servos)
+    options = (; start = servos, hold, solver = :semi_implicit, tie_armature, free = Tuple(Symbol.(free)), iterations, window)
+    if acceleration == "fit"
+        chosen, result, tried = fit_acceleration(arm, logs; options...)
+    else
+        chosen, result, tried = acceleration, fit_arm(arm, logs; acceleration, options...), []
+    end
+    each(a) = a === nothing ? fill(Inf, length(arm)) : a isa Number ? fill(Float64(a), length(arm)) : collect(Float64, a)
+    return names, result, mujoco_xml(names, result.servos), each(chosen), [(each(a), e) for (a, e) in tried]
 end
 """)
 
@@ -104,17 +119,21 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
     them. `start` is one dict per joint with the starting values of `kp`, `kv`,
     `damping`, `friction`, `limit`, `delay` and `armature` (and optionally `kp_load`);
     `free` names the values to fit (default: all but `kp_load`, the load-dependent gain). `window`, in seconds, cuts longer logs into pieces that are
-    fitted in parallel: use about 10 for teleoperated episodes. `acceleration` (rad/s^2) puts
-    the servos' acceleration limit in front of the motors (SO101_ACCELERATION on the SO-101).
+    fitted in parallel: use about 10 for teleoperated episodes. `acceleration` (rad/s^2, one
+    number or one per joint) puts the servos' acceleration limit in front of the motors
+    (SO101_ACCELERATION on the SO-101); "fit" chooses it on these logs, per joint if the
+    servos differ.
 
     Returns a dict with `joints` (name, fitted values and standard errors of every
     joint), `rmse` per joint in radians, `converged`, and `mujoco_xml`, the joint and
-    actuator lines to paste into a MuJoCo model.
+    actuator lines to paste into a MuJoCo model. `acceleration` is the limit of every joint
+    (inf: none) as `simulate_arm` and `FirmwareRamp` take it, and `tried` what "fit" compared:
+    pairs of such limits and the error left, in radians.
     """
     if isinstance(logs, dict):
         logs = [logs]
     as_list = jl.seval("(items...) -> collect(Any, items)")
-    names, result, xml = _fit_arm(
+    names, result, xml, limits, tried = _fit_arm(
         str(arm_toml),
         as_list(*[np.asarray(log["t"], float) for log in logs]),
         as_list(*[np.asarray(log["commands"], float) for log in logs]),
@@ -125,13 +144,21 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
         hold,
         float(window),
         int(iterations),
-        float(acceleration or 0.0),
+        "fit" if isinstance(acceleration, str) and acceleration == "fit" else _limits(_per_joint(acceleration, len(start))),
     )
+    limits = np.asarray(limits, dtype=float)
     joints = [
         {"name": str(name), "values": {f: float(getattr(servo, f)) for f in _SERVO}, "stderr": {f: float(getattr(error, f)) for f in _SERVO}}
         for name, servo, error in zip(names, result.servos, result.stderr)
     ]
-    return {"joints": joints, "rmse": [float(v) for v in result.rmse], "converged": bool(result.converged), "mujoco_xml": str(xml)}
+    return {"joints": joints, "rmse": [float(v) for v in result.rmse], "converged": bool(result.converged), "mujoco_xml": str(xml),
+            "acceleration": limits, "tried": [(np.asarray(a, dtype=float), float(e)) for a, e in tried]}
+
+
+def describe_acceleration(limits):
+    """"none", "40", or one per joint: "40/none/none"."""
+    words = [f"{a:g}" if np.isfinite(a) else "none" for a in limits]
+    return words[0] if len(set(words)) == 1 else "/".join(words)
 
 
 _simulate_arm = jl.seval("""
@@ -139,7 +166,7 @@ function (path, servos, t, commands, angles0, hold, acceleration)
     arm, _ = load_arm(path)
     servos = [JointServo(; (Symbol(k) => Float64(v) for (k, v) in joint)...) for joint in servos]
     return simulate_arm(arm, servos, collect(Float64, t), Matrix{Float64}(commands); angles0 = collect(Float64, angles0), hold, solver = :semi_implicit,
-                        acceleration = acceleration > 0 ? acceleration : nothing)
+                        acceleration)
 end
 """)
 
@@ -150,4 +177,4 @@ def simulate_arm(arm_toml, joints, t, commands, angles0=None, hold=True, acceler
     as_list = jl.seval("(items...) -> collect(Any, items)")
     commands = np.asarray(commands, float)
     start = commands[0] if angles0 is None else np.asarray(angles0, float)
-    return np.asarray(_simulate_arm(str(arm_toml), as_list(*[jl.Dict(v) for v in values]), np.asarray(t, float), commands, start, hold, float(acceleration or 0.0)))
+    return np.asarray(_simulate_arm(str(arm_toml), as_list(*[jl.Dict(v) for v in values]), np.asarray(t, float), commands, start, hold, _limits(_per_joint(acceleration, len(values)))))

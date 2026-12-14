@@ -85,14 +85,18 @@ end
 
 The goal a servo firmware with an acceleration limit actually tracks: it moves toward each
 command as fast as it can while still able to stop on it, never speeding up or slowing down
-faster than `acceleration` (rad/s², one number or one per joint), starting at `angles0` at
-rest. The SO-101's servos do this at about 39 rad/s², measured, whether their Acceleration
+faster than `acceleration` (rad/s², one number or one per joint, `Inf` for a joint without a
+limit), starting at `angles0` at rest. The SO-101's servos do this at about 39 rad/s², measured, whether their Acceleration
 register is 0 or 254 (hardware/results/so101_firmware_ramp.md).
 """
 function firmware_ramp(t, commands, angles0, acceleration; step = 0.001)
     out = similar(commands, Float64)
     for j in axes(commands, 2)
         a = acceleration isa Number ? acceleration : acceleration[j]
+        if !isfinite(a)
+            out[:, j] .= commands[:, j]
+            continue
+        end
         s, v = Float64(ForwardDiff.value(angles0[j])), 0.0
         out[1, j] = s
         for k in 2:length(t)
@@ -469,15 +473,28 @@ Whether the servos limit their acceleration, and at what: [`fit_arm`](@ref) is r
 candidate (`nothing` = no limit, otherwise rad/s²) and the one that leaves the smallest error
 on the logs themselves wins; no held-out data is used. `kwargs` go to `fit_arm`.
 
-Returns the chosen acceleration, its fit, and the error left (rad RMS over all joints) for
-every candidate. On the SO-101 here the limit cuts held-out error by a third; on six public
+The servos of one arm need not agree. If another candidate leaves a joint at least a tenth less
+error than the winner does, the arm is fitted once more with a limit per joint (`Inf` = none),
+kept if it lowers the error of the whole arm.
+
+Returns the chosen acceleration (one value, or one per joint), its fit, and the error left
+(rad RMS over all joints) for everything tried. On the SO-101 here the limit cuts held-out error by a third; on six public
 LeRobot datasets a fixed limit made it worse, so fit it rather than assume it.
 """
 function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), kwargs...)
     fits = [fit_arm(arm, collect(logs); acceleration = a, kwargs...) for a in candidates]
-    left = [sqrt(sum(abs2, r.rmse) / length(r.rmse)) for r in fits]
+    error_left(r) = sqrt(sum(abs2, r.rmse) / length(r.rmse))
+    left = error_left.(fits)
     best = argmin(left)
-    return candidates[best], fits[best], collect(zip(candidates, left))
+    tried = Tuple{Any,Float64}[zip(candidates, left)...]
+    own = map(1:length(arm)) do j
+        errors = [r.rmse[j] for r in fits]
+        something(candidates[minimum(errors) < 0.9 * errors[best] ? argmin(errors) : best], Inf)
+    end
+    allequal(own) && return candidates[best], fits[best], tried
+    mixed = fit_arm(arm, collect(logs); acceleration = own, kwargs...)
+    push!(tried, (own, error_left(mixed)))
+    return error_left(mixed) < left[best] ? (own, mixed, tried) : (candidates[best], fits[best], tried)
 end
 
 """

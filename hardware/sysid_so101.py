@@ -10,7 +10,7 @@ the predicted joint angle (its `SignalTransform`); without it, it fits none.
     python hardware/sysid_so101.py so101_new_calib.xml hardware/results/so101_sysid.toml
     python hardware/sysid_so101.py so101_new_calib.xml hardware/results/so101_sysid_fitdelay.toml fit
 
-Needs `mujoco` 3.10 or newer and `numpy`.
+Needs `numpy` and `mujoco[sysid]` 3.10 or newer, below 4 (4 changed the interface).
 """
 
 import sys

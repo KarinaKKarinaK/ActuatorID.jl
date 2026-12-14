@@ -11,6 +11,10 @@
   First run on a real arm: 4.6 mrad on the log kept out (`hardware/results/so101_one_command.md`).
 - Real follower, both tools fitted on the same six logs, two paths: 3.7 and 3.8 mrad for ours,
   7.1 and 6.7 for `mujoco.sysid` (`hardware/results/so101_two_paths.md`).
+- An acceleration limit per joint: `fit_acceleration`, `actuatorid-calibrate` and
+  `actuatorid-lerobot --acceleration fit` give each joint its own when the servos of an arm
+  differ. The choice now runs in Julia (`fit_arm(..., acceleration="fit")` in Python), and
+  `FirmwareRamp` takes one limit per joint (`acceleration_limits` reads them from a file).
 - Guide: `docs/CALIBRATE.md`, and an issue template to post calibration results.
 - README: the real-arm control result split by training logs. On the same two logs ours and
   `mujoco.sysid` tie (5.3 against 5.1 mrad); 3.5 and 3.8 use more logs.

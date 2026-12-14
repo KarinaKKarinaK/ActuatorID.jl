@@ -41,6 +41,19 @@ def read_logs(paths, names, units="degrees", range_deg=None):
     return logs
 
 
+def fit(args, logs, start):
+    """The fit and the acceleration limit of every joint, chosen in Julia on these logs if `args.acceleration` is "fit"."""
+    import actuatorid
+    from .core import describe_acceleration
+
+    wanted = {"none": None, None: None, "fit": "fit"}.get(args.acceleration, args.acceleration)
+    result = actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=wanted if wanted in (None, "fit") else float(wanted))
+    if result["tried"]:
+        print("acceleration limit (rad/s^2: error left on the fitted logs, mrad):",
+              ", ".join(f"{describe_acceleration(a)}: {1000 * e:.1f}" for a, e in result["tried"]), "->", describe_acceleration(result["acceleration"]))
+    return result, result["acceleration"]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs; the last log is the test")
@@ -87,18 +100,9 @@ def main(argv=None):
         print(f"note: {len(logs) - 1} log(s) to fit on; three or more, over several poses, predict the arm better")
 
     import actuatorid  # starts Julia, so only after the arguments are checked
+    from .core import describe_acceleration
 
-    fit = lambda a: actuatorid.fit_arm(args.arm, logs[:-1], start, window=10.0, iterations=40, acceleration=a)
-    if args.acceleration == "fit":  # chosen on the fitted logs only, never on the test
-        tries = {a: fit(a) for a in (None, 20.0, 40.0, 80.0)}
-        left = {a: float(np.sqrt(np.mean(np.square(r["rmse"])))) for a, r in tries.items()}
-        acceleration = min(left, key=left.get)
-        print("acceleration limit (rad/s^2: error left on the fitted logs, mrad):",
-              ", ".join(f"{a or 'none'}: {1000 * e:.1f}" for a, e in left.items()), "->", acceleration or "none")
-        result = tries[acceleration]
-    else:
-        acceleration = None if args.acceleration == "none" else float(args.acceleration)
-        result = fit(acceleration)
+    result, acceleration = fit(args, logs[:-1], start)
 
     test = logs[-1]
     model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=acceleration)
@@ -107,8 +111,8 @@ def main(argv=None):
     print("| Joint | No model | Fitted | kp | delay, ms |\n|---|---|---|---|---|")
     for i, joint in enumerate(result["joints"]):
         joint["values"]["heldout_mrad"] = rms(model[:, i] - test["angles"][:, i])
-        if acceleration:
-            joint["values"]["acceleration"] = acceleration  # a note: simulate with actuatorid.FirmwareRamp
+        if np.isfinite(acceleration[i]):
+            joint["values"]["acceleration"] = acceleration[i]  # a note: simulate with actuatorid.FirmwareRamp
         print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {joint['values']['heldout_mrad']:.1f} | "
               f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
     print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | | |\n")
@@ -122,8 +126,9 @@ def main(argv=None):
     Path(f"{out}_isaaclab.py").write_text(isaaclab(f"{out}.toml", args.dt))
     Path(f"{out}_mjlab.py").write_text(mjlab(f"{out}.toml", args.dt))
     print(f"wrote {out}.toml, {out}.xml, {out}_isaaclab.py, {out}_mjlab.py")
-    if acceleration:
-        print(f"the servos limit their acceleration to {acceleration:g} rad/s^2: in MuJoCo pass commands through actuatorid.FirmwareRamp")
+    if np.isfinite(acceleration).any():
+        print(f"the servos limit their acceleration, rad/s^2: {describe_acceleration(acceleration)}; in MuJoCo pass commands through "
+              f"actuatorid.FirmwareRamp(acceleration_limits('{out}.toml'), ...)")
     if args.model:
         from .sim import write_calibrated
 

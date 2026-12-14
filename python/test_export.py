@@ -120,6 +120,10 @@ ramp = FirmwareRamp(SO101_ACCELERATION, start=[0.0, 0.0], timestep=0.001)
 goals = np.array([ramp([0.2, 0.0]) for _ in range(500)])
 assert abs(goals[-1, 0] - 0.2) < 1e-9 and np.all(goals[:, 1] == 0)
 assert np.max(np.abs(np.diff(goals[:, 0], 2))) / 0.001**2 <= SO101_ACCELERATION * 1.0001
+# one limit per joint: the first ramps as before, the second has none and takes its command as it is
+ramp = FirmwareRamp([SO101_ACCELERATION, np.inf], start=[0.0, 0.0], timestep=0.001)
+both = np.array([ramp([0.2, 0.2]) for _ in range(500)])
+assert np.array_equal(both[:, 0], goals[:, 0]) and np.all(both[:, 1] == 0.2)
 from actuatorid.calibrate import read_logs
 
 with tempfile.TemporaryDirectory() as folder:

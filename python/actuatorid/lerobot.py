@@ -120,19 +120,12 @@ def main():
         parser.error("need at least two episodes: one to fit, one to test")
     with open(args.start, "rb") as file:
         start = [{k: v for k, v in joint.items() if k != "name"} for joint in tomllib.load(file)["joint"]]
-    if args.acceleration == "fit":  # chosen on the fitted episodes only, never on the one kept out
-        tries = {a: actuatorid.fit_arm(args.arm, logs[:-1], start, window=10.0, iterations=40, acceleration=a) for a in (None, 20.0, 40.0, 80.0)}
-        left = {a: float(np.sqrt(np.mean(np.square(r["rmse"])))) for a, r in tries.items()}
-        args.acceleration = min(left, key=left.get)
-        print("acceleration limit tried (rad/s^2: error left on the fitted episodes, mrad):",
-              ", ".join(f"{a or 'none'}: {1000 * e:.1f}" for a, e in left.items()), "->", args.acceleration or "none")
-        result = tries[args.acceleration]
-    else:
-        args.acceleration = float(args.acceleration) if args.acceleration else None
-        result = actuatorid.fit_arm(args.arm, logs[:-1], start, window=10.0, iterations=40, acceleration=args.acceleration)
+    from .calibrate import fit
+
+    result, acceleration = fit(args, logs[:-1], start)  # the limit chosen on the fitted episodes only
 
     test = logs[-1]
-    model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=args.acceleration)
+    model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=acceleration)
     rms = lambda values: 1000 * float(np.sqrt(np.mean(values**2)))
     print(f"fitted {len(logs) - 1} episodes; error on the episode kept out, mrad RMS")
     print("| Joint | No model | Fitted | kp | delay, ms |")
@@ -140,8 +133,8 @@ def main():
     for i, joint in enumerate(result["joints"]):
         error = rms(model[:, i] - test["angles"][:, i])
         joint["values"]["heldout_mrad"] = error  # for --check later; the fit ignores it
-        if args.acceleration:
-            joint["values"]["acceleration"] = args.acceleration  # a note: simulate with FirmwareRamp
+        if np.isfinite(acceleration[i]):
+            joint["values"]["acceleration"] = acceleration[i]  # a note: simulate with FirmwareRamp
         print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {error:.1f} | "
               f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
     Path(f"{args.out}.xml").write_text(result["mujoco_xml"])
