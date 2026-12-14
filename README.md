@@ -38,9 +38,14 @@ with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are in
 follower's values on our leader arm barely beat the stock model (41 against 45 mrad).
 
 ```sh
-pip install "actuatorid[arm]"
+pip install "actuatorid[arm] @ git+https://github.com/KarinaKKarinaK/ActuatorID.jl#subdirectory=python"
 actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
 ```
+
+`--record` is new: it is on GitHub and not yet on PyPI (0.14.0), and so far it has been checked
+against a simulated servo bus, not on a real arm. Keep a hand on the power switch the first time.
+`so101_new_calib.xml` is the official model, from the
+[SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`).
 
 The arm moves around three poses for about two minutes (it stays inside each servo's
 stored limits, stops if a joint is held back, and always goes home and switches off). Then

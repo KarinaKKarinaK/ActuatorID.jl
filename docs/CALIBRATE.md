@@ -6,7 +6,7 @@ them with the arm moving.
 ## 1. Install
 
 ```sh
-pip install "actuatorid[arm]"
+pip install "actuatorid[arm] @ git+https://github.com/KarinaKKarinaK/ActuatorID.jl#subdirectory=python"
 ```
 
 The first fit installs Julia, about five minutes once.
