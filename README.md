@@ -48,7 +48,7 @@ follower: 4.6 mrad of error on the log it kept out, against 80 between the comma
 `so101_new_calib.xml` is the official model, from the
 [SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`).
 
-The arm moves around three poses for about two minutes (it stays inside each servo's
+The arm moves around three poses for about three minutes (it stays inside each servo's
 stored limits, stops if a joint is held back, and always goes home and switches off). Then
 it fits, scores a log it kept out, and writes `my_arm.toml`, `my_arm_model.xml` (the
 calibrated MuJoCo model), `my_arm_isaaclab.py` and `my_arm_mjlab.py`. The first run

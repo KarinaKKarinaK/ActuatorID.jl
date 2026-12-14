@@ -50,10 +50,14 @@
         commands = [0.2 * sin(2pi * 0.8 * time + i) for time in t, i in 1:n]
         exact = simulate_arm(arm, servos, t, commands; tol = 1e-9)
         coarse = simulate_arm(arm, servos, t, commands; solver = :semi_implicit, step = 0.001)
-        fine = simulate_arm(arm, servos, t, commands; solver = :semi_implicit, step = 0.0001)
-        miss(model) = sqrt(sum(abs2, model .- exact) / length(exact))
-        @test miss(coarse) < 2e-3
-        @test miss(fine) < miss(coarse) / 5          # first order: ten times smaller step, about ten times closer
+        miss(model, exact) = sqrt(sum(abs2, model .- exact) / length(exact))
+        @test miss(coarse, exact) < 2e-3
+        # first order: ten times smaller step, about ten times closer; without friction, which
+        # the two solvers smooth differently around zero speed
+        smooth = [JointServo(; kp = 17.8, damping = 0.6, limit = 3.35, armature = 0.028) for _ in 1:n]
+        frictionless = simulate_arm(arm, smooth, t, commands; tol = 1e-9)
+        stepped(step) = simulate_arm(arm, smooth, t, commands; solver = :semi_implicit, step)
+        @test miss(stepped(0.0001), frictionless) < miss(stepped(0.001), frictionless) / 5
         @test_throws ArgumentError simulate_arm(arm, servos, t, commands; solver = :euler)
 
         # stiff motors: stable where an explicit fixed step of the same size would blow up

@@ -2,9 +2,10 @@
 
     actuatorid-calibrate --record /dev/ttyACM0 --out my_arm      # records, then fits
 
-The arm moves around three poses, big steps and random moves at each, all joints at once,
-then one more random move to test the fit on: seven logs, about two minutes of motion. On
-our two SO-101s six logs over three poses beat three logs at one pose by 13 to 31%.
+The arm moves around three poses, big steps, random moves and small steps at each, all joints
+at once, then one more random move to test the fit on: ten logs, two to three minutes of
+motion. On our two SO-101s six logs over three poses beat three logs at one pose by 13 to
+31%; the small steps show the friction that big ones hide.
 
 Each log is a CSV with t, command_<joint> and angle_<joint>, angles in radians from the
 model's zero (count `zero` of each servo, 2048 by default: the middle of a servo calibrated
@@ -39,8 +40,9 @@ POSES = {
     "side": [(3, 2500), (2, 1400), (1, 2500), (4, 2300), (5, 2047), (6, 2047)],
 }
 # (pose, move, amplitude in rad, seconds); the last one is kept out of the fit
-PLAN = [("mid", "steps", 0.3, 10), ("mid", "random1", 0.25, 15), ("high", "steps", 0.3, 10), ("high", "random1", 0.25, 15),
-        ("side", "steps", 0.3, 10), ("side", "random1", 0.25, 15), ("mid", "random2", 0.25, 15)]
+PLAN = [("mid", "steps", 0.3, 10), ("mid", "random1", 0.25, 15), ("mid", "small", 0.1, 10),
+        ("high", "steps", 0.3, 10), ("high", "random1", 0.25, 15), ("high", "small", 0.1, 10),
+        ("side", "steps", 0.3, 10), ("side", "random1", 0.25, 15), ("side", "small", 0.1, 10), ("mid", "random2", 0.25, 15)]
 
 
 def packet(servo, instruction, params=b""):
@@ -194,7 +196,7 @@ class Arm:
 def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
     """One log around `centre` (servo: count). Returns rows of (t, commands, angles), counts relative to centre."""
     servos = arm.servos
-    if kind == "steps":
+    if kind in ("steps", "small"):
         signals = [steps_signal(duration, amplitude, 0.37 * i) for i in range(len(servos))]
     else:
         seed = int(kind.removeprefix("random"))

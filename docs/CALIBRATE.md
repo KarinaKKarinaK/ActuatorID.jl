@@ -28,9 +28,9 @@ actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.
 `--model` is the MuJoCo model of the arm ([SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100),
 `Simulation/SO101/so101_new_calib.xml`); leave it out if you only need the values.
 
-The arm goes to three poses and makes big steps and random moves at each, all joints at
-once: seven logs, the last one kept out of the fit to test it. It stays inside the position
-limits stored in each servo, stops if a joint is held back, and always goes back to where it
+The arm goes to three poses and makes big steps, random moves and small steps at each, all
+joints at once: ten logs, the last one kept out of the fit to test it. It stays inside the
+position limits stored in each servo, stops if a joint is held back, and always goes back to where it
 started and switches off, also on Ctrl-C. The logs are kept in `my_arm_logs/`.
 
 Already have logs? Pass them instead of `--record`: LeRobot `.parquet` files, or CSVs with

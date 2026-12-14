@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The fixed-step solvers hold a stuck joint ten times more firmly, as MuJoCo does; before, it
+  could creep at up to 0.05 rad/s. Same logs, in MuJoCo, on real control runs in no fit:
+  9.3 to 8.8 mrad on the leader, 3.6 to 3.5 on the follower.
+- `--record` also makes small moves, three more logs: big ones alone hide friction. On the
+  leader, four logs with small moves added to six with big ones: 10.6 to 9.4 mrad on the same runs.
 - Fixed: with an acceleration limit, fits reported delays that were too short. The ramped goal
   was held still between samples, half a sample late; it now moves on a straight line. In
   MuJoCo, on held-out logs of the follower: 6.3 to 4.8 mrad for the logs of `--record`, 5.2

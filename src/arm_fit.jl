@@ -174,6 +174,11 @@ function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], v
     return permutedims(reduce(hcat, [x[1:n] for x in solution.u]))
 end
 
+# Below this speed, in rad/s, friction lets a joint creep. The fixed-step solvers take friction
+# implicitly, so they can be ten times sharper than the adaptive one, and closer to MuJoCo,
+# which holds a stuck joint.
+const STEP_SMOOTHING = 0.005
+
 # Fixed steps with the speed-dependent forces taken at the end of the step: joint
 # damping always, and the motor's velocity gain while the motor is below its limit.
 function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false, drive_gain = nothing)
@@ -206,9 +211,9 @@ function semi_implicit(arm, servos, t, commands, q, v, ramp, step, stick = false
                 # too; without that a light joint with strong friction is unstable
                 slope = zero(T)
                 if !stick
-                    share = tanh(v[i] / COULOMB_SMOOTHING)
+                    share = tanh(v[i] / STEP_SMOOTHING)
                     drive[i] -= s.friction * share
-                    slope = s.friction * (1 - share^2) / COULOMB_SMOOTHING
+                    slope = s.friction * (1 - share^2) / STEP_SMOOTHING
                 end
                 resist[i] = s.armature + h * (s.damping + slope + (free ? s.kv : zero(s.kv)))
             end
