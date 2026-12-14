@@ -1,1 +1,5 @@
 *.html linguist-generated
+# the language bar describes the library, not the lab scripts and comparisons around it
+hardware/** linguist-documentation
+validation/** linguist-documentation
+benchmark/** linguist-documentation
