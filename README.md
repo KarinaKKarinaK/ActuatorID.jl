@@ -42,8 +42,9 @@ pip install "actuatorid[arm] @ git+https://github.com/KarinaKKarinaK/ActuatorID.
 actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
 ```
 
-`--record` is new: it is on GitHub and not yet on PyPI (0.14.0), and so far it has been checked
-against a simulated servo bus, not on a real arm. Keep a hand on the power switch the first time.
+`--record` is new: it is on GitHub and not yet on PyPI (0.14.0). First run on a real arm, our
+follower: 4.6 mrad of error on the log it kept out, against 80 between the commands and the arm
+([output](hardware/results/so101_one_command.md)). Keep a hand on the power switch the first time.
 `so101_new_calib.xml` is the official model, from the
 [SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`).
 

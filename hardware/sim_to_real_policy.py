@@ -14,6 +14,7 @@ Commands and angles are relative to the mid pose, as the loggers write them. Nee
 """
 import os
 import sys
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -34,13 +35,16 @@ SETS = {
     "actuatorid": "so101_calibrated",
     "actuatorid_mixed": "so101_calibrated_mixed",
     "actuatorid_ramp": "so101_calibrated_mixed_ramp",
-    "actuatorid_6logs": "so101_calibrated_6logs_ramp",  # six logs over three poses (hardware/more_logs.jl)  # with the servos' acceleration limit, 39 rad/s^2
+    "actuatorid_6logs": "so101_calibrated_6logs_ramp",  # six logs over three poses (hardware/more_logs.jl)
+    "mujoco_sysid_6logs": "so101_sysid_fitdelay_6logs",  # mujoco.sysid on the same six logs
+    "one_command": "so101_one_command",  # what `actuatorid-calibrate --record` wrote, as it came out
 }
 if os.environ.get("ARM") == "leader":  # the SO-101 leader arm: its own fits, its own folder
     suffix = os.environ.get("SUFFIX", "")  # e.g. _3logs: the fits on three logs
     FOLDER = FOLDER / f"leader{suffix}{'_slow' if SLOW != 1 else ''}"
     SETS = {"plain": None, "official": "", "mujoco_sysid": f"so101leader_sysid_fitdelay{suffix}", "actuatorid": f"so101leader_calibrated{suffix}",
-            "actuatorid_6logs": "so101leader_calibrated_6logs"}
+            "actuatorid_6logs": "so101leader_calibrated_6logs", "mujoco_sysid_6logs": "so101leader_sysid_fitdelay_6logs",
+            "one_command": "so101leader_one_command"}
 elif os.environ.get("SUFFIX"):  # e.g. _v2: a new round on the follower in its own folder
     FOLDER = FOLDER.with_name(FOLDER.name + os.environ["SUFFIX"])
 ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # the servos' acceleration limit, about 39 rad/s^2
@@ -48,7 +52,7 @@ ACCELERATION = 254 * 100 * 2 * np.pi / 4096  # the servos' acceleration limit, a
 
 def reference():
     """Minimum-jerk moves to a new random target every 0.8 to 1.6 s, each joint on its own, at most AMPLITUDE."""
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(int(os.environ.get("PATH_SEED") or 7))  # PATH_SEED=8: another path
     t = np.arange(0, DURATION, 1 / RATE)
     path = np.zeros((len(t), len(NAMES)))
     for j in range(len(NAMES)):
@@ -68,6 +72,9 @@ def design(xml, fitted, t, path, rounds=40):
     """Commands that make this model follow `path`: each round adds the error, shifted earlier by the joint's lag."""
     model, delay = load_model(xml, fitted)
     ramp = ACCELERATION if fitted and "_ramp" in str(fitted) else None
+    if fitted:  # actuatorid-calibrate writes the limit it chose next to the values
+        with open(fitted, "rb") as file:
+            ramp = tomllib.load(file)["joint"][0].get("acceleration", ramp)
     replay = lambda *a: replay_with(*a, ramp)
     # each joint's lag in this model: the shift that best lines its response up with the path
     response = replay(model, delay, t, path + OFFSET, OFFSET) - OFFSET
@@ -105,6 +112,8 @@ def main():
         FOLDER.mkdir(exist_ok=True)
         write(FOLDER / "reference.csv", t, path)
         for name, fitted in SETS.items():
+            if os.environ.get("SETS") and name not in os.environ["SETS"].split():  # SETS="plain official" designs only those
+                continue
             if fitted is None:
                 commands, inside = path, float("nan")
             else:

@@ -15,8 +15,8 @@ joint that is held back stops the recording, and the arm always goes back slowly
 it was and is switched off at the end, also after an error or Ctrl-C. Stay next to the arm.
 Needs pyserial: pip install "actuatorid[arm]".
 
-STATUS: checked against a simulated servo bus (python/test_record.py); the same moves were
-recorded on two real SO-101s with hardware/log_feetech_arm.py, which this is taken from.
+STATUS: run on a real SO-101 follower (hardware/results/so101_one_command.md), and checked
+against a simulated servo bus that loses joints and answers (python/test_record.py).
 """
 
 import math
