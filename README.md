@@ -159,9 +159,17 @@ reference path in mrad, 3 runs each:
 | ActuatorID.jl, `actuatorid-calibrate` | six logs over three poses | **3.8** |
 
 Calibration cuts the real arm's tracking error from 16.9 to 3.5 to 3.8 mrad. Against
-`mujoco.sysid` it is a tie on the same two logs; our better numbers use more logs and the
-acceleration limit, and `mujoco.sysid` has not been played on the arm with six logs yet. One
-test path, so read it as one path. A feedback policy trained in the
+`mujoco.sysid` it is a tie on the same two logs. On the same six logs, played on two paths in
+a later session ([runs](hardware/results/so101_two_paths.md)), mrad:
+
+| Commands designed with | First path, 3 runs | Second path, 2 runs |
+|---|---|---|
+| stock model | 17.4 | 19.9 |
+| `mujoco.sysid`, own delay, six logs | 7.1 | 6.7 |
+| ActuatorID.jl, the same six logs | **3.7** | **3.8** |
+| ActuatorID.jl, straight from `--record` | 4.8 | 4.5 |
+
+A feedback policy trained in the
 calibrated model tracks to 6.3 on the real arm, against 25.6 trained in the stock model. A
 policy trained on six other people's arms oscillated on ours; `hardware/check_policy.py`
 flags such policies in simulation before they reach the arm.
@@ -174,8 +182,9 @@ no acceleration limit ([fit](hardware/results/so101leader_fit.md),
 [comparison](hardware/results/so101leader_compare.md)). Fitted on three logs both tools improve
 (12.8 against 15.3). Real-arm control is not shown on the leader: designed commands from
 every tool, `mujoco.sysid` too, did no better than sending the path itself, because the
-command design failed on its sagging elbow (fixed since, in simulation;
-[control](hardware/results/so101leader_control.md)). The leader cannot carry 50 to 100 g.
+command design failed on its sagging elbow ([control](hardware/results/so101leader_control.md)).
+With that fixed, a first single run gives 35.3 for the stock model, 19.1 for `mujoco.sysid`
+and 19.8 for ours ([runs](hardware/results/so101_two_paths.md)): no difference between the tools. The leader cannot carry 50 to 100 g.
 
 **With the servos' acceleration limit.** The SO-101's servos do not jump to a new command:
 they ramp toward it at about 39 rad/s². Put in front of the motors (`acceleration = 39.0` in

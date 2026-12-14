@@ -35,6 +35,7 @@ SETS = {
     "actuatorid": "so101_calibrated",
     "actuatorid_mixed": "so101_calibrated_mixed",
     "actuatorid_ramp": "so101_calibrated_mixed_ramp",
+    "actuatorid_2logs_ramp": "so101_calibrated_2logs_ramp",  # the two logs of "actuatorid", the limit chosen by the fit
     "actuatorid_6logs": "so101_calibrated_6logs_ramp",  # six logs over three poses (hardware/more_logs.jl)
     "mujoco_sysid_6logs": "so101_sysid_fitdelay_6logs",  # mujoco.sysid on the same six logs
     "one_command": "so101_one_command",  # what `actuatorid-calibrate --record` wrote, as it came out
