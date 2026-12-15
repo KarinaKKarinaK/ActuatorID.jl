@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as folder:
     bus = Bus()
     paths = rec.record(None, folder, plan=plan, serial_port=bus)
     assert [p.name for p in paths] == ["mid_steps.csv", "high_random1.csv", "side_random2.csv"]
-    heat = (folder / "temperatures.csv").read_text().splitlines()
+    heat = (Path(folder) / "temperatures.csv").read_text().splitlines()
     assert heat[0].startswith("log,start_") and [h.split(",")[0] for h in heat[1:]] == [p.name for p in paths]
     log = np.genfromtxt(paths[0], delimiter=",", names=True)
     assert len(log) > 10 and log.dtype.names[1] == "command_shoulder_pan" and log.dtype.names[-1] == "angle_gripper"
