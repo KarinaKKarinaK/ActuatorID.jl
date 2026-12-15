@@ -19,6 +19,10 @@ Needs pyserial: pip install "actuatorid[arm]".
 
 STATUS: run on a real SO-101 follower (hardware/results/so101_one_command.md), and checked
 against a simulated servo bus that loses joints and answers (python/test_record.py).
+
+Dynamixel X-series arms (Koch v1.1): `servos="dynamixel"`, see actuatorid.dynamixel. The same
+plan and safety checks; the limits are the Min and Max Position Limit registers LeRobot's
+calibration writes, and each servo's firmware profile is kept in servos.csv. Not run on hardware.
 """
 
 import math
@@ -26,6 +30,8 @@ import random
 import signal as interrupts
 import time
 from pathlib import Path
+
+from .dynamixel import Dynamixel
 
 COUNTS_PER_TURN = 4096
 TO_RAD = 2 * math.pi / COUNTS_PER_TURN
@@ -90,6 +96,28 @@ def write_goals(port, servos, goals):
     port.write(packet(EVERYONE, SYNC_WRITE, bytes([GOAL_POSITION, 2]) + data))
 
 
+class Feetech:
+    """Feetech STS servos (SO-100, SO-101) for `Arm`."""
+
+    name, baud = "feetech", 1_000_000
+    registers = {"min": (MIN_LIMIT, 2), "max": (MAX_LIMIT, 2), "torque": (TORQUE_ENABLE, 1), "goal": (GOAL_POSITION, 2), "temperature": (TEMPERATURE, 1)}
+    read_positions = staticmethod(read_positions)
+    write_goals = staticmethod(write_goals)
+
+    def read(self, port, servo, what):
+        return read_register(port, servo, *self.registers[what])
+
+    def write(self, port, servo, what, value):
+        address, size = self.registers[what]
+        write_register(port, servo, address, value, size)
+
+    def power_on(self, port, servo):
+        write_register(port, servo, ACCELERATION, 254, 1)  # as LeRobot sets it; lost at every power cycle
+
+    def settings(self, port, servos):
+        return []  # nothing more to check or keep
+
+
 def steps_signal(duration, amplitude, shift):
     """Four steps, then a sine sweep, as `test_signal` in the Julia package; shifted per joint."""
     def command(now):
@@ -113,11 +141,11 @@ def random_signal(duration, amplitude, seed):
     return lambda t: targets[max(i for i, start in enumerate(times) if start <= t)]
 
 
-def find(port, servo, tries=10):
+def find(port, servo, tries=10, bus=None):
     """Position of one servo, asked again if an answer is lost. Never guessed: a move that starts
     from a wrong position would be a jump."""
     for _ in range(tries):
-        position = read_positions(port, [servo])[0]
+        position = (bus or Feetech).read_positions(port, [servo])[0]
         if position is not None:
             return position
     raise RuntimeError(f"servo {servo} has stopped answering: unplug the USB cable and plug it in again, and check the arm's power")
@@ -127,18 +155,19 @@ class Arm:
     """The servos of one arm on one serial port. Use as a context manager: on leaving, every
     powered servo goes back to where it was and is switched off."""
 
-    def __init__(self, port, servos=(1, 2, 3, 4, 5, 6)):
-        self.port, self.servos, self.powered, self.home = port, list(servos), [], {}
-        start = read_positions(port, self.servos)
+    def __init__(self, port, servos=(1, 2, 3, 4, 5, 6), bus=None):
+        self.port, self.servos, self.powered, self.home, self.bus = port, list(servos), [], {}, bus or Feetech()
+        start = self.bus.read_positions(port, self.servos)
         if None in start:
             raise RuntimeError(f"no answer from servo {self.servos[start.index(None)]}: check the power supply of the arm")
-        if any(read_register(port, s, TORQUE_ENABLE, 1) for s in self.servos):  # it would be let go in mid air at the end
+        if any(self.bus.read(port, s, "torque") for s in self.servos):  # it would be let go in mid air at the end
             raise RuntimeError("the arm's motors are already on, so its resting pose is not known: support the arm, "
                                "switch its power off and on, lay it down and start again")
         self.home = dict(zip(self.servos, start))
+        self.settings = self.bus.settings(port, self.servos)
         self.limits = {}
         for servo in self.servos:
-            low, high = read_register(port, servo, MIN_LIMIT), read_register(port, servo, MAX_LIMIT)
+            low, high = self.bus.read(port, servo, "min"), self.bus.read(port, servo, "max")
             if low is None or high is None or not low < high:
                 raise RuntimeError(f"cannot read the position limits of servo {servo}")
             self.limits[servo] = (low, high)
@@ -149,13 +178,13 @@ class Arm:
 
     def travel(self, servo, target, speed=0.3):
         """Move one servo slowly to `target`, giving up if it is held back on the way."""
-        origin = find(self.port, servo)
+        origin = find(self.port, servo, bus=self.bus)
         steps = max(1, round(abs(target - origin) * TO_RAD / speed * 50))
         for step in range(1, steps + 1):
             goal = round(origin + (target - origin) * step / steps)
-            write_register(self.port, servo, GOAL_POSITION, goal, 2)
+            self.bus.write(self.port, servo, "goal", goal)
             time.sleep(0.02)
-            position = find(self.port, servo)
+            position = find(self.port, servo, bus=self.bus)
             if abs(position - goal) > 250:
                 raise RuntimeError(f"servo {servo} is held back at count {position} on the way to {goal}, stopping")
 
@@ -165,13 +194,13 @@ class Arm:
         for servo, count in pose:
             target = self.clamp(servo, count, reach)
             if servo not in self.powered:
-                write_register(self.port, servo, GOAL_POSITION, self.home[servo], 2)  # hold still before power comes on
-                write_register(self.port, servo, ACCELERATION, 254, 1)  # as LeRobot sets it; lost at every power cycle
-                write_register(self.port, servo, TORQUE_ENABLE, 1, 1)
+                self.bus.write(self.port, servo, "goal", self.home[servo])  # hold still before power comes on
+                self.bus.power_on(self.port, servo)
+                self.bus.write(self.port, servo, "torque", 1)
                 self.powered.append(servo)
             self.travel(servo, target)
             targets.append(target)
-            if (heat := read_register(self.port, servo, TEMPERATURE, 1)) is not None and heat >= TOO_HOT:
+            if (heat := self.bus.read(self.port, servo, "temperature")) is not None and heat >= TOO_HOT:
                 raise RuntimeError(f"servo {servo} is at {heat} °C: let the arm cool down, a hot motor also moves differently")
         return dict(zip([s for s, _ in pose], targets))
 
@@ -188,8 +217,8 @@ class Arm:
                     print(problem)
             time.sleep(0.3)
             for servo in self.powered:
-                write_register(self.port, servo, TORQUE_ENABLE, 0, 1)
-            on = [s for s in self.powered if read_register(self.port, s, TORQUE_ENABLE, 1) != 0]
+                self.bus.write(self.port, servo, "torque", 0)
+            on = [s for s in self.powered if self.bus.read(self.port, s, "torque") != 0]
             if on:
                 print(f"could not confirm that servos {on} are switched off: the arm may still be holding itself up, so support it and cut its power")
         finally:
@@ -210,8 +239,8 @@ def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
     while (now := time.perf_counter() - began) <= duration:
         offsets = [max(-reach, min(reach, round(f(now) / TO_RAD))) for f in signals]
         goals = [arm.clamp(s, centre[s] + o) for s, o in zip(servos, offsets)]
-        write_goals(arm.port, servos, goals)
-        positions = read_positions(arm.port, servos)
+        arm.bus.write_goals(arm.port, servos, goals)
+        positions = arm.bus.read_positions(arm.port, servos)
         if None in positions:
             missed, silent = missed + 1, silent + 1
             if silent == 10:  # about 0.3 s: stop commanding an arm that cannot be seen
@@ -240,14 +269,27 @@ def write_temperatures(path, log, before, after, names=NAMES):
         file.write(log + "," + ",".join("" if v is None else str(v) for v in before + after) + "\n")
 
 
-def record(port_name, folder, plan=PLAN, zero=ZERO, names=NAMES, serial_port=None):
-    """Record every move of `plan` into `folder`; returns the CSV paths in plan order, the test last."""
+def write_settings(path, rows):
+    """One row per servo of what `bus.settings` read (Dynamixel: modes and firmware profile)."""
+    with open(path, "w") as file:
+        file.write(",".join(rows[0]) + "\n")
+        file.writelines(",".join("" if v is None else str(v) for v in row.values()) + "\n" for row in rows)
+
+
+BACKENDS = {"feetech": (Feetech, ZERO, POSES), "dynamixel": (Dynamixel, Dynamixel.zero, Dynamixel.poses)}
+
+
+def record(port_name, folder, plan=PLAN, zero=None, names=NAMES, serial_port=None, servos="feetech"):
+    """Record every move of `plan` into `folder`; returns the CSV paths in plan order, the test last.
+    `servos` is "feetech" (SO-100, SO-101) or "dynamixel" (Koch v1.1; not run on hardware)."""
+    backend, default_zero, poses = BACKENDS[servos]
+    bus, zero = backend(), default_zero if zero is None else zero
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     if serial_port is None:
         import serial  # pyserial
 
-        serial_port = serial.Serial(port_name, 1_000_000, timeout=0.02)
+        serial_port = serial.Serial(port_name, bus.baud, timeout=0.02)
         time.sleep(0.2)
     paths = []
 
@@ -256,13 +298,15 @@ def record(port_name, folder, plan=PLAN, zero=ZERO, names=NAMES, serial_port=Non
 
     interrupts.signal(interrupts.SIGTERM, stop)
     try:
-        with Arm(serial_port, range(1, len(names) + 1)) as arm:
+        with Arm(serial_port, range(1, len(names) + 1), bus) as arm:
+            if arm.settings:
+                write_settings(folder / "servos.csv", arm.settings)
             for pose_name, kind, amplitude, duration in plan:
-                centre = arm.go_to(POSES[pose_name], round(amplitude / TO_RAD))
+                centre = arm.go_to(poses[pose_name], round(amplitude / TO_RAD))
                 time.sleep(1.0)  # come to rest before the log starts
-                before = [read_register(arm.port, s, TEMPERATURE, 1) for s in arm.servos]
+                before = [arm.bus.read(arm.port, s, "temperature") for s in arm.servos]
                 rows, missed = record_move(arm, centre, kind, amplitude, duration)
-                after = [read_register(arm.port, s, TEMPERATURE, 1) for s in arm.servos]
+                after = [arm.bus.read(arm.port, s, "temperature") for s in arm.servos]
                 path = folder / f"{pose_name}_{kind}.csv"
                 write_log(path, rows, names, zero)
                 write_temperatures(folder / "temperatures.csv", path.name, before, after, names)
