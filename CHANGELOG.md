@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `--record PORT --servos dynamixel` records a Dynamixel X-series arm (Koch v1.1) with the same plan and safety checks, and fits it with the Koch links. Own Protocol 2.0 code over pyserial; each servo's operating mode and firmware profile go to `servos.csv`. Not run on hardware; checked on a simulated bus (`python/test_record_dynamixel.py`).
+- `hardware/learned_policy.py` builds its training model with the acceleration ramp the fit found, unless told otherwise (`acceleration=None`). Values without a ramp (mujoco.sysid, stock) are unchanged.
 - Session 2026-12-15 (`hardware/results/so101_session_2026-12-15.md`): fresh fits 4.2 (follower) and 6.8 mrad (leader), a measured repeatability floor of 2.2 mrad, and a blinded policy test. Train policies on ActuatorID values with the fitted acceleration ramp: without it the policy tracked at 33.4 mrad, with it 8.5 (mujoco.sysid 9.6).
 - `--record` logs get a `t_read` column: the time the positions came back, next to `t`, the time the goals were sent. The angles were read 0.3 to 1.1 ms after `t`, and up to 41 ms on a slow read; the new column lets a fit use the true sample time. `t` keeps its meaning, so older logs stay comparable.
 - `--record` writes `temperatures.csv`: every servo's temperature at the start and end of each log.

@@ -28,7 +28,7 @@ import numpy as np
 
 ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT.parent / "python"))
-from actuatorid.sim import FirmwareRamp, apply_values, prime  # noqa: E402
+from actuatorid.sim import FirmwareRamp, acceleration_limits, apply_values, prime  # noqa: E402
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 POSE = np.array([2047, 1400, 2500, 2047, 2047, 2047])
@@ -86,9 +86,14 @@ def load_policy(path, seed=0, duration=12.0):
     return Policy(weights, seed, duration)
 
 
-def build(xml, fitted, payload=0.0, acceleration=None):
+def build(xml, fitted, payload=0.0, acceleration="fitted"):
     """The official model, with fitted values and delays in place if given, holding `payload` kg,
-    the servos' acceleration limit (a ramp) in front of the motors if `acceleration` (rad/s^2) is given."""
+    the servos' acceleration limit (a ramp) in front of the motors: by default the limits the fit
+    found (none if it found none), else `acceleration` in rad/s^2, or no ramp with None.
+
+    A fit with a ramp explains the servo's lag with it and fits little delay, so a policy trained
+    on those values without the ramp sees an arm faster than the real one: on the follower it
+    tracked at 33.4 mrad instead of 8.5 (results/so101_session_2026-12-15.md)."""
     spec = mujoco.MjSpec.from_file(str(xml))
     if payload:  # as in replay_mujoco.py: a sphere 8 cm out from the wrist, touching nothing
         hand = spec.compile().body(spec.compile().jnt_bodyid[spec.compile().joint("wrist_roll").id]).name
@@ -99,6 +104,10 @@ def build(xml, fitted, payload=0.0, acceleration=None):
     if fitted:
         apply_values(spec, fitted if Path(fitted).suffix else ROOT / "results" / f"{fitted}.toml")
     model = spec.compile()
+    if isinstance(acceleration, str):
+        path = (fitted if Path(fitted).suffix else ROOT / "results" / f"{fitted}.toml") if fitted else None
+        limits = acceleration_limits(path) if path else None
+        acceleration = None if limits is None or np.all(np.isinf(limits)) else limits
     return model, [model.jnt_qposadr[model.joint(n).id] for n in NAMES], [model.actuator(n).id for n in NAMES], acceleration
 
 
