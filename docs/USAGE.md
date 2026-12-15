@@ -1,0 +1,180 @@
+# Usage
+
+Back to the [README](../README.md). The step-by-step guide for `actuatorid-calibrate` is [CALIBRATE.md](CALIBRATE.md).
+
+## Calibrate your own arm
+
+**Calibrate your own SO-100 or SO-101, in one command.** Every arm needs its own fit: our
+follower's values on our leader arm barely beat the stock model (41 against 45 mrad).
+
+```sh
+pip install "actuatorid[arm]"
+actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
+```
+
+`--record` is new in 0.15. On our follower: 4.4 mrad of error on the log it kept out, against 79
+between the commands and the arm. Keep a hand on the power switch the first time.
+`so101_new_calib.xml` is the official model, from the
+[SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`).
+
+The arm moves around three poses for about three minutes (it stays inside each servo's
+stored limits, stops if a joint is held back, and always goes home and switches off). Then
+it fits, scores a log it kept out, and writes `my_arm.toml`, `my_arm_model.xml` (the
+calibrated MuJoCo model), `my_arm_isaaclab.py` and `my_arm_mjlab.py`. The first run
+installs Julia, about five minutes once. Already have logs? `actuatorid-calibrate a.csv b.csv
+... --out my_arm`. Post your before and after numbers in a
+[results issue](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues/new?template=results.yml);
+the [guide](CALIBRATE.md) has the details.
+
+## Use measured values, nothing to record
+
+**Using an SO-100 or SO-101 in MuJoCo, nothing to record?** Use values measured on a real arm. Plain
+Python, no Julia, nothing to record:
+
+```sh
+pip install "actuatorid[mujoco]"
+```
+
+```python
+import mujoco
+from actuatorid.sim import calibrated_model, prime
+
+model, _ = calibrated_model("so101_new_calib.xml")   # the official model, real-arm actuator values and delays
+data = mujoco.MjData(model)
+data.ctrl[:] = first_command                         # e.g. the start pose
+prime(model, data)                                   # after every reset: fill the delay buffers with it
+```
+
+The delay goes in as MuJoCo's own actuator `delay` (MuJoCo 3.5 and newer). On older
+versions `calibrated_model` returns the delays for `DelayedCommands` instead.
+
+Six more arms ship as presets, fitted on other people's public LeRobot datasets:
+`calibrated_model(xml, "so101_rebeldot")`, and `presets()` lists them
+([how well each fits](../hardware/results/presets.md)).
+
+## Fit a LeRobot dataset
+
+**Have your own arm, or a LeRobot dataset of it?** Fit its values in one command. The
+first fit installs Julia, about five minutes once:
+
+```sh
+pip install "actuatorid[lerobot]"
+actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml
+```
+
+It fits all episodes but the last, prints the error on the last one, and writes
+`my_arm_model.xml`, a calibrated copy of the model with the delays in it.
+[Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes, no install: paste the name of your own LeRobot dataset into the form to fit your arm.
+
+## Isaac Lab, mjlab and domain randomization
+
+**Training in Isaac Lab, mjlab, or with domain randomization?** The same values, without Julia:
+
+```sh
+actuatorid-export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py   # one DelayedPDActuatorCfg per joint
+actuatorid-export isaaclab my_arm.toml --kind delayed_implicit             # or PD in the solver; or --kind bam
+actuatorid-export mjlab my_arm.toml --dt 0.005 > my_arm_mjlab.py           # mjlab, delay as its command lag
+```
+
+```python
+from actuatorid.export import load_ranges, sample, set_values
+delays = set_values(model, sample(load_ranges(), rng))   # at each reset: a draw from the range real SO-101 fits span
+```
+
+The shipped ranges span three fits of one real arm: step moves, teleoperation and a
+250 g payload. `actuatorid-export ranges a.toml b.toml ...` makes them from your own fits.
+
+## Check an arm again later
+
+**Recording again weeks later?** `actuatorid-lerobot new.parquet ... --check my_arm.toml`
+replays the new episodes with the saved values and flags any joint whose error grew by
+more than half: a worn servo, a loose horn or a changed calibration. Given values from
+another user's arm, it flagged three of five joints at 3 to 24 times their error.
+
+## Python
+
+```python
+import actuatorid
+log = actuatorid.load_log("wrist_roll.csv")            # columns t, command, angle
+result = actuatorid.fit(log, stiff=True)               # a Feetech or Dynamixel servo
+predicted = actuatorid.simulate(result, log["t"], log["command"], angle0=log["angle"][0])
+arm = actuatorid.fit_arm("arm.toml", [arm_log], start)  # whole arm; arm["mujoco_xml"] goes into the model
+```
+
+## Julia
+
+<p align="center"><img src="explore.png" width="760" alt="Interactive page: commanded, measured and modelled joint angle over eight seconds, with one slider per parameter and the RMS error"></p>
+
+**One command**, from a log to values, reports and simulator files:
+
+```sh
+julia --project bin/identify.jl wrist_roll.csv --out results                    # one joint
+julia --project bin/identify.jl log.csv --arm arm.toml --out results            # a whole arm
+```
+
+**One joint** from Julia. The log is a CSV with the columns `t`, `command` and `angle`:
+
+```julia
+using ActuatorID
+
+log = load_log("wrist_roll.csv")
+result = fit(log.t, log.command, log.angle; hold = true)   # gravity = true for a loaded joint
+report("report.html", log, result)              # numbers and plots
+explore("explore.html", log, result)            # sliders, in any browser
+```
+
+```
+FitResult: rmse 0.00201 rad, converged
+  k                  179.78 ± 0.386      1/s²
+  kv                 7.9027 ± 0.225      1/s
+  b                  6.1195 ± 0.228      1/s
+  c                  2.9762 ± 0.0297     rad/s²
+  limit              60.121 ± 0.501      rad/s²
+  delay            0.029884 ± 0.000135   s
+```
+
+**A real hobby servo** (Feetech, Dynamixel) has a stiff controller of its own. Fit what
+its position log holds, the time constant, acceleration limit, top speed, delay and deadband:
+
+```julia
+result = fit(log.t, log.command, log.angle; stiff = true, hold = true)
+time_constant(result)                           # seconds, with its error bar
+```
+
+**A whole arm**, in physical units:
+
+```julia
+arm, joints = load_arm("arm.toml")                      # links, masses, inertias
+log = load_log_matrix("log.csv", names)                 # all joints in one file
+result = fit_arm(arm, log.t, log.commands, log.angles; tie_armature = true, hold = true,
+                 solver = :semi_implicit)
+print(mujoco_xml(names, result.servos))                 # paste into your model
+```
+
+**Several logs together.** Fast steps pin down gains and the torque limit, slow moves
+pin down friction. Both `fit` and `fit_arm` take a vector of logs:
+
+```julia
+result = fit([load_log("steps.csv"), load_log("slow.csv")]; hold = true)
+result = fit_arm(arm, [fast, slow]; tie_armature = true, hold = true, solver = :semi_implicit)
+
+# a minute of teleoperation: cut into 10 s windows, fitted in parallel (start Julia with -t auto)
+result = fit_arm(arm, [fast, teleoperation]; tie_armature = true, hold = true, solver = :semi_implicit, window = 10.0)
+
+# logs recorded while holding a known mass pin the position gain
+loaded = with_payload(arm, 0.25; link = 5, at = [0.0, 0.0, -0.08])
+result = fit_arm(arm, [fast, (; held..., arm = loaded)]; tie_armature = true, hold = true, solver = :semi_implicit)
+```
+
+**More**
+
+| Function | What it does |
+|---|---|
+| `fit_friction` | adds a learned friction term to a fit |
+| `design_signal` | finds the test move that tells the most about a joint |
+| `drift` | lists what changed between two fits of the same joint |
+| `explore_live` | the slider view as a native window, running the full model (`using GLMakie` first) |
+| `solver = :stick_slip` | whole-arm steps as MuJoCo takes them: held commands, static friction that stops a joint dead. With the firmware ramp it is closer on step moves (8.0 against 9.0 mrad in MuJoCo) and further off with a payload (9.1 against 7.3) |
+| `mujoco_xml`, `urdf_xml`, `save_servos` | export |
+
+No log yet? `julia --project examples/quickstart.jl` makes one with known values and fits it.

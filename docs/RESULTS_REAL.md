@@ -2,6 +2,171 @@
 
 Back to the [README](../README.md). Simulated results are in [RESULTS_SIM.md](RESULTS_SIM.md).
 
+## Summary
+
+These numbers and tables were the results section of the README.
+
+| | |
+|---|---|
+| **51 to 8 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration, on 38 logs in three poses recorded a day after the fit |
+| **39 to 5 mrad** | the same on natural motion: a leader arm moved by hand, five runs in no fit (the fit saw a sixth such run), with the servos' acceleration limit in the model |
+| **16.9 to 3.8 mrad** | tracking error of a real SO-101 following a path, commands designed in the stock model and in the calibrated one |
+| **4.3 against 6.3 to 6.4** | the same test from one `--record` command, against `mujoco.sysid` fitted on the same logs; on a second arm 11.6 to 12.5 against 13.3 to 14.7. Ahead in all twelve rounds |
+| **Two real arms** | follower and leader, different gearboxes: 3 to 8 times less simulation error than the stock model on both |
+| **One command** | from the arm, or your logs, to calibrated MuJoCo, Isaac Lab and mjlab files: `actuatorid-calibrate --record /dev/ttyACM0 --out my_arm` |
+| **Within 1.1%** | in simulation, where the truth is known: gain, damping, torque limit and rotor inertia of all six SO-101 joints, from two short logs |
+| **13 times faster than BAM** | on BAM's pendulum benchmark, simulated: 4.5 s against 58 s on one core, with the same accuracy, at the 0.44 mrad the encoder's rounding leaves |
+
+> **Status.** Tested on a real SO-101 follower and leader from 2026-12-10 to 2026-12-14:
+> over 500 recordings in the repository, every result on logs the fit never saw. Numbers from
+> robot models running in MuJoCo are marked as simulated.
+
+**Both tools on the same six logs** ([table](../hardware/results/compare_6logs.md)), scored on
+held-out logs in MuJoCo, mrad: follower stock 47.3, `mujoco.sysid` 8.0, ActuatorID.jl **5.2**;
+leader stock 42.3, `mujoco.sysid` 11.0, ActuatorID.jl **10.5**, close to a tie.
+
+**How well `actuatorid-calibrate` works.** It picks the servos' acceleration limit on the
+fitted logs, fits all logs but the last and scores the last against no model. On our leader
+arm, six logs over three poses: 59.0 mrad with no model, 9.6 fitted, on a seventh log. Vary
+the logs: six over three poses beat three at one pose by 13 to 31% on both arms
+([table](../hardware/results/more_logs.md)). A fit made on a cold arm holds as it warms
+([drift test](../hardware/results/so101_drift.md)).
+
+<p align="center"><img src="so101_replay.gif" width="760" alt="Animated: eight seconds of a real SO-101 wrist roll following a hand-held leader arm, with the official MuJoCo model, which moves too early and overshoots, and the calibrated model, which stays on the real line"></p>
+
+A real SO-101 following a leader arm moved by hand, replayed in MuJoCo: the 8 seconds of this run where the official model is furthest off. This run is in no fit.
+
+<p align="center"><img src="scoreboard.png" width="860" alt="Bar charts. Left: error against the real arm on three tests, official model 50.9, 40.5 and 35.7 mrad, mujoco.sysid 12.9 and 8.0, mujoco.sysid fitting its own delay 9.1, 7.3 and 11.4, mujoco.sysid given our delays 9.1, 7.2 and 10.5, ActuatorID.jl 8.3, 6.2 and 8.6. Right: BAM's simulated pendulum rig, BAM 0.50 mrad in 58 s with 3000 trials and 2.60 mrad in 20 s with 1000, ActuatorID.jl 0.49 mrad in 4.5 s"></p>
+
+Error of the simulated arm against the real one in MuJoCo, all joints, mrad RMS, on logs
+kept out of every fit:
+
+| Test on a real SO-101 | Official model | ActuatorID.jl | `mujoco.sysid` | `mujoco.sysid`, fitting its own delay | `mujoco.sysid`, given our delays |
+|---|---|---|---|---|---|
+| Step moves, 38 logs, three poses, a day after the fit | 50.9 | 8.3 | 12.9 | 9.1 | 9.1 |
+| Leader arm moved by hand, 5 runs | 40.5 | 6.2 | 8.0 | 7.3 | 7.2 |
+| 250 g in the gripper, 3 logs, both fitted with payload logs | 35.7 | 8.6 | not run | 11.4 | 10.5 |
+
+**Control on the real arm** ([session](../hardware/results/so101_final_session.md)). Commands
+designed in MuJoCo with each set of values, played on the real SO-101, error to the
+reference path in mrad, 3 runs each:
+
+| Commands designed with | Fitted on | Real arm |
+|---|---|---|
+| stock model | nothing | 16.9 |
+| `mujoco.sysid`, own delay / given our delays | the same two logs | 6.1 / 5.1 |
+| ActuatorID.jl | the same two logs | 5.3 |
+| ActuatorID.jl with the acceleration limit | more logs (steps, hand moves) | **3.5** |
+| ActuatorID.jl, `actuatorid-calibrate` | six logs over three poses | **3.8** |
+
+Calibration cuts the real arm's tracking error from 16.9 to 3.5 to 3.8 mrad. Against
+`mujoco.sysid` it is a tie on the same two logs.
+
+**Against other tools, on two real arms.** Commands designed with each tool's values, played
+in turns with ours in one session, on two paths, three rounds each
+([every round](../hardware/results/head_to_head.md)), mrad:
+
+| Arm | Commands designed with | First path | Second path | ActuatorID.jl in the same rounds |
+|---|---|---|---|---|
+| Follower | `mujoco.sysid`, the same `--record` logs, own delay | 6.4 | 6.3 | **4.3** and **4.3** |
+| Follower | [BAM](https://github.com/Rhoban/bam), its published values for this servo, nothing fitted | 4.9 | 5.4 | **4.3** and **4.0** |
+| Leader | `mujoco.sysid`, the same `--record` logs, own delay | 14.7 | 13.3 | **12.5** and **11.6** |
+
+Ours is what `actuatorid-calibrate --record` wrote, unchanged, and it is ahead in all
+eighteen rounds. BAM is the closest and needs no recording, but it has values for one gearbox of
+this servo, and on the elbow it is ahead of us (5.0 against 5.6 and 6.3). On six older logs with
+the same motions for both tools: 3.7 and 3.8 for ours, 7.1 and 6.7 for `mujoco.sysid`
+([runs](../hardware/results/so101_two_paths.md)).
+
+A feedback policy trained in the
+calibrated model tracks to 6.4 on the real arm, against 9.1 trained in the model of
+`mujoco.sysid` from the same logs and 25.7 in the stock model
+([three runs each](../hardware/results/so101_learned_policy_both_tools.md)). A policy trained
+on six other people's arms oscillated on ours; `hardware/check_policy.py` flags such
+policies in simulation before they reach the arm.
+
+**A second robot: the SO-101 leader arm**, with lighter, mixed gearboxes. Fitted the same
+way on two of its logs, scored on the other 19 in MuJoCo, mrad: stock model 44.4,
+`mujoco.sysid` with its own delay 17.3, ActuatorID.jl **13.7**. The follower's values on the
+leader give 41.4, so every arm needs its own fit. In these logs `fit_acceleration` finds
+no acceleration limit on the leader ([fit](../hardware/results/so101leader_fit.md),
+[comparison](../hardware/results/so101leader_compare.md)). Fitted on three logs both tools improve
+(12.8 against 15.3). On the real leader the
+margin over `mujoco.sysid` is smaller than on the follower. With both fitted on ten earlier
+logs, recorded with another acceleration setting than the runs, ours was ahead on one path
+and level on the other. Most of what
+is left is the elbow, whose motor runs hot holding the arm up; at 57 °C its error doubled, whatever the tool
+([runs](../hardware/results/so101leader_head_to_head.md)). The leader cannot carry 50 to 100 g.
+
+**With the servos' acceleration limit.** The SO-101's servos do not jump to a new command:
+they ramp toward it at about 39 rad/s². Put in front of the motors (`acceleration = 39.0` in
+`fit_arm` and `simulate_arm`, `FirmwareRamp` in Python), it is the largest single gain since
+the delay. The real arm repeats a move to 2.5 mrad from one day to the next, so nearly all
+of the error left is in the model, not noise. Same logs, same MuJoCo replay
+([table](../hardware/results/so101_compare_mujoco.md), `hardware/compare_mujoco.py`):
+
+| Values | Step moves, 21 logs of the second day | Leader arm moved by hand, 5 runs | 250 g, 3 logs |
+|---|---|---|---|
+| Official model | 53.7 | 38.6 | 35.2 |
+| `mujoco.sysid`, best variant | 10.2 | 7.3 | 10.4 |
+| ActuatorID.jl 0.13 | 9.6 | 6.1 | 8.5 |
+| ActuatorID.jl with the ramp | **9.0** | **4.6** | **7.3** |
+| with the ramp, fitted with `solver = :stick_slip` | 8.0 | 4.5 | 9.1 |
+
+How 39 was found, in full: a grid of values was scored on the held-out logs above (39 and 40
+came out best), so those logs helped pick it. A recording made afterwards and in no fit
+settles it: replaying one step log on the arm, the ramp takes the error from 7.5 to 4.9 mrad
+([check](../hardware/results/so101_ramp_check.md)). The limit is the one the servos' registers
+give, and it depends on them: record an arm with the Acceleration it will run with
+([registers](../hardware/results/acceleration_registers.md)). `mujoco.sysid` has no
+such ramp; given ramped commands it would likely gain too (not tried). Fits in the package's simulator: [so101_firmware_ramp.md](../hardware/results/so101_firmware_ramp.md).
+
+- Each tool gets the same training logs and the same start, and is scored by the same
+  MuJoCo replay. Each tool's column shows its best variant on that row (fitted on step
+  logs only, or with a teleoperation run added). One set of values for both rows gives
+  8.6 and 6.2 here, 12.9 and 8.0 for `mujoco.sysid`, 11.6 and 10.2 given our delays.
+- Most of the difference to `mujoco.sysid` is the command delay. Set up as usual it fits
+  none; its `SignalTransform` can fit one on the predicted angles (`hardware/sysid_so101.py
+  ... fit`), and then it comes within about 1 mrad on the empty arm and 3 mrad with the
+  payload. Its delays come out longer than ours on the shoulder lift and elbow (60 to 66
+  against 35 to 37 ms, and 43 against 21 to 32 ms). Handed the delays fitted here instead, it is
+  about as close.
+- Log by log ([table](../hardware/results/so101_paired.md)): on the 42 step logs of the
+  second day ours is closer than `mujoco.sysid` on every log, and closer than
+  `mujoco.sysid` given our delays on 35 of 42, by 0.8 mrad (95% interval 0.5 to 1.1).
+  About half an encoder count: real, but small.
+- Where we lose: on hand-moved motion, our values from step logs alone are 0.2 mrad
+  behind `mujoco.sysid` given our delays, on all five runs; with one teleoperation run
+  in the fit we are ahead on all five. With both fitted on the empty arm only, `mujoco.sysid` given our delays
+  predicts the 250 g logs better, 14.1 against 15.6 mrad.
+- The second row uses fits that saw one teleoperated run; the third uses fits that saw
+  two logs with the payload, with the payload placed in the simulation, and is over the
+  five joints that move.
+- **Other people's arms**, through five public LeRobot datasets from five Hugging Face
+  users ([results](../hardware/results/lerobot_community.md)): on an episode kept out, the
+  fit removes 55 to 88% of the error of a simulator without an actuator model, on every
+  arm joint of every dataset. Their angles are nominal (the datasets do not give the
+  joint ranges), and that baseline is weaker than the official MuJoCo model.
+- One follower and one leader arm measured directly. The elbow is the weakest joint, about
+  13 mrad on step moves, and one gain and one force range per joint do not cover every
+  load. See [Limits](LIMITS.md).
+
+Everything measured on the arm, with the scripts that reproduce it, is under
+[In detail](#in-detail) below: single joints, the whole arm, the next
+day, natural motion, payloads, the servos' own drive signal, the leader arm and a
+public LeRobot dataset.
+
+In simulation, where the true values are known, the fit recovers gain, damping, torque
+limit and rotor inertia of all six SO-101 joints within 1.1% and Coulomb friction
+within 2%. On BAM's pendulum rig both tools predict unseen moves to within 0.06 mrad
+of the encoder's rounding; ActuatorID.jl takes 4.5 s on one core, BAM 58 s. That rig is
+simulated in MuJoCo, whose way of stepping `solver = :stick_slip` copies, so it favours
+us. Compared with `mujoco.sysid`, BAM, JAX and SciPy:
+[RESULTS_SIM.md](RESULTS_SIM.md).
+
+## In detail
+
+
 A real SO-101 follower (Feetech STS3215 servos at 7.4 V), logged at 170 Hz. 189 logs are
 in the repository: every joint moved in turn with the others held (`hardware/logs`), the
 same again with the servo's own speed, load and current (`hardware/logs_telemetry`),
