@@ -230,6 +230,15 @@ def write_log(path, rows, names=NAMES, zero=ZERO):
             file.write(f"{t:.5f}," + ",".join(f"{v:.6f}" for v in values) + "\n")
 
 
+def write_temperatures(path, log, before, after, names=NAMES):
+    """Append each servo's temperature (°C) at the start and end of `log`; empty where a read failed."""
+    new = not path.exists()
+    with open(path, "a") as file:
+        if new:
+            file.write("log," + ",".join(f"{w}_{n}" for w in ("start", "end") for n in names) + "\n")
+        file.write(log + "," + ",".join("" if v is None else str(v) for v in before + after) + "\n")
+
+
 def record(port_name, folder, plan=PLAN, zero=ZERO, names=NAMES, serial_port=None):
     """Record every move of `plan` into `folder`; returns the CSV paths in plan order, the test last."""
     folder = Path(folder)
@@ -250,9 +259,12 @@ def record(port_name, folder, plan=PLAN, zero=ZERO, names=NAMES, serial_port=Non
             for pose_name, kind, amplitude, duration in plan:
                 centre = arm.go_to(POSES[pose_name], round(amplitude / TO_RAD))
                 time.sleep(1.0)  # come to rest before the log starts
+                before = [read_register(arm.port, s, TEMPERATURE, 1) for s in arm.servos]
                 rows, missed = record_move(arm, centre, kind, amplitude, duration)
+                after = [read_register(arm.port, s, TEMPERATURE, 1) for s in arm.servos]
                 path = folder / f"{pose_name}_{kind}.csv"
                 write_log(path, rows, names, zero)
+                write_temperatures(folder / "temperatures.csv", path.name, before, after, names)
                 print(f"{path}: {len(rows)} samples, {missed} missed reads")
                 if missed > 0.05 * max(1, len(rows)):
                     raise RuntimeError(f"{missed} missed reads in {path}: check the cable, and that no other program uses the port")
