@@ -2,10 +2,11 @@
 
     actuatorid-calibrate --record /dev/ttyACM0 --out my_arm      # records, then fits
 
-The arm moves around three poses, big steps, random moves and small steps at each, all joints
-at once, then one more random move to test the fit on: ten logs, two to three minutes of
-motion. On our two SO-101s six logs over three poses beat three logs at one pose by 13 to
-31%; the small steps show the friction that big ones hide.
+The arm moves around three poses, random moves and small steps at each and big steps at two of
+them, all joints at once, then one more random move to test the fit on: ten logs, two to three
+minutes of motion. On our two SO-101s six logs over three poses beat three logs at one pose by 13
+to 31%; the small steps show the friction that big ones hide. Big steps at the high pose cost 0.1
+to 0.15 mrad on held-out logs of both arms, so that pose gets a second random move instead.
 
 Each log is a CSV with t, command_<joint> and angle_<joint>, angles in radians from the
 model's zero (count `zero` of each servo, 2048 by default: the middle of a servo calibrated
@@ -42,7 +43,7 @@ POSES = {
 }
 # (pose, move, amplitude in rad, seconds); the last one is kept out of the fit
 PLAN = [("mid", "steps", 0.3, 10), ("mid", "random1", 0.25, 15), ("mid", "small", 0.1, 10),
-        ("high", "steps", 0.3, 10), ("high", "random1", 0.25, 15), ("high", "small", 0.1, 10),
+        ("high", "random3", 0.25, 10), ("high", "random1", 0.25, 15), ("high", "small", 0.1, 10),
         ("side", "steps", 0.3, 10), ("side", "random1", 0.25, 15), ("side", "small", 0.1, 10), ("mid", "random2", 0.25, 15)]
 
 

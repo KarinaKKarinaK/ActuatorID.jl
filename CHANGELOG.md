@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `--record` writes `temperatures.csv`: every servo's temperature at the start and end of each log.
+- `--record` replaces the big steps at the high pose with a second random move. Left out of the fit, those steps lowered held-out error on both followers and the leader (0.1 to 0.15 mrad); to be confirmed on new recordings.
+
 ## 0.16.0
 
 The leader arm's acceleration limit is now found correctly, and the README leads with a video and the real-arm results.
