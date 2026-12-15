@@ -14,8 +14,10 @@ multiplier times maximum. 254 units are 39 rad/s^2.
 - Leader at 0: 39 rad/s^2 on the shoulder lift and practically none elsewhere. `fit_acceleration` had found this from
   motion alone, before the registers were read: 40 on the shoulder lift, no limit on the other five
   ([fit](so101leader_per_joint_limit.md)).
-- Leader at 254: the registers say 39 everywhere; the fit of the `--record` logs finds 80 on five joints and 40 on the
-  wrist roll, from the values 20, 40, 80 and none. Not explained.
+- Leader at 254: the registers say 39 everywhere. Up to 0.15.0 the fit of the `--record` logs found 80 on five joints:
+  its 8-iteration screen ranked 80 ahead of 40, and the fit made up for the higher limit with extra delay. Peak
+  accelerations measured from the positions are 37 to 47 rad/s² (median), as a 39 ramp gives. Since 0.16.0 the two
+  best candidates are fitted to the end, and the fit finds 40 on every joint (held out 9.3 to 9.0 mrad).
 
 So record an arm with the Acceleration it will run with. LeRobot writes 254, and so does `--record`. The leader logs in
 `logs_leader2` were recorded at 0 and the control runs played at 254: fits of those logs, of either tool, describe a

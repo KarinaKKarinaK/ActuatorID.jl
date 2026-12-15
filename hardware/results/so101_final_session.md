@@ -43,7 +43,7 @@ Final real-arm session on the SO-101 follower, 2026-12-12. Every run pinned the 
   three stable policies and misses the step-fit policy, whose error comes from the shoulder pan,
   the joint the fits pin down worst.
 - The simulation does not rank the good policies: the best on the arm (6.3) was trained
-  without the acceleration limit, and the limit-aware ones (9.1, 10.7) looked better in MuJoCo.
+  without the acceleration limit, and the limit-aware ones (9.4, 10.7) looked better in MuJoCo.
 - The refit round did not help here (9.4 before, 9.8 after): it started from this arm's own fit.
 - The designed pan sweep (`logs_design/so101_mid_pansweep.csv`) did not pin the pan gain:
   added to the mixed fit it sends the gain from 28 to 186 with no usable error bar, and the
