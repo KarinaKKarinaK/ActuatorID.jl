@@ -44,7 +44,7 @@ def main() -> None:
     parser.add_argument("--speed", type=float, default=3.0, help="fastest the follower is asked to move, rad/s")
     parser.add_argument("--duration", type=float, default=60.0, help="length of the log, s")
     parser.add_argument("--rate", type=float, default=150.0, help="target samples per second")
-    parser.add_argument("--full", action="store_true", help="also record speed, load, voltage and current of every follower servo")
+    parser.add_argument("--full", action="store_true", help="also record speed, load, voltage, current and temperature of every follower servo")
     args = parser.parse_args()
 
     order = [tuple(int(v) for v in item.split(":")) for item in args.pose.split(",")]
@@ -120,7 +120,7 @@ def main() -> None:
             if None in positions:
                 missed += 1
             else:
-                extra = [state[k] * (TO_RAD if k == 1 else 1) for k in range(1, 5) for state in states] if args.full else []
+                extra = [state[k] * (TO_RAD if k == 1 else 1) for k in range(1, 6) for state in states] if args.full else []
                 rows.append((now, [(g - c) * TO_RAD for g, c in zip(goals, pose)], [(p - c) * TO_RAD for p, c in zip(positions, pose)] + extra))
             time.sleep(max(0.0, 1 / args.rate - (time.perf_counter() - began - now)))
     finally:
@@ -139,7 +139,7 @@ def main() -> None:
         follower.close()
 
     with open(args.out, "w") as file:
-        kinds = ["command", "angle"] + (["speed", "load", "voltage", "current"] if args.full else [])
+        kinds = ["command", "angle"] + (["speed", "load", "voltage", "current", "temperature"] if args.full else [])
         file.write("t," + ",".join(f"{kind}_{n}" for kind in kinds for n in names) + "\n")
         file.writelines(f"{t:.5f}," + ",".join(f"{v:.6g}" for v in commands + angles) + "\n" for t, commands, angles in rows)
     print(f"wrote {len(rows)} samples to {args.out} ({len(rows) / args.duration:.0f} per second, {missed} missed reads)")
