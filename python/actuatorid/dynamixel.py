@@ -36,8 +36,9 @@ POSITION_MODES = {3: "position", 4: "extended position", 5: "current-based posit
 KOCH_ZERO = [2047] * 6
 KOCH_POSES = {  # servo: count, in the order the servos go to the pose
     "mid": [(3, 2047), (2, 2047), (1, 2047), (4, 2047), (5, 2047), (6, 2047)],  # the pose LeRobot calibrates in
-    "high": [(3, 2297), (2, 1797), (1, 2047), (4, 2047), (5, 2047), (6, 2047)],
-    "side": [(3, 2047), (2, 2047), (1, 2447), (4, 2297), (5, 2047), (6, 2047)],
+    # every pose moves some joint more than 250 counts from the last, so that a joint held back is noticed
+    "high": [(3, 2397), (2, 1697), (1, 2047), (4, 2047), (5, 2047), (6, 2047)],
+    "side": [(3, 2047), (2, 2047), (1, 2497), (4, 2347), (5, 2047), (6, 2047)],
 }
 
 

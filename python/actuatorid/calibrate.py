@@ -2,6 +2,7 @@
 
     actuatorid-calibrate LOG [LOG ...] --out my_arm [--model so101_new_calib.xml]
     actuatorid-calibrate --record /dev/ttyACM0 --out my_arm      # records the logs first (SO-100, SO-101)
+    actuatorid-calibrate --record /dev/ttyUSB0 --servos dynamixel --out my_arm   # Koch v1.1, not run on hardware
 
 Each LOG is a LeRobot episode file (.parquet; every episode in it is used) or a CSV with the
 columns t, command_<joint> and angle_<joint>, angles in radians from the model's zero. The last
@@ -57,17 +58,22 @@ def fit(args, logs, start):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs; the last log is the test")
-    parser.add_argument("--record", metavar="PORT", default=None, help="record the logs first from a Feetech arm on this serial port (SO-100, SO-101); see actuatorid.record")
+    parser.add_argument("--record", metavar="PORT", default=None, help="record the logs first from the arm on this serial port; see actuatorid.record")
+    parser.add_argument("--servos", choices=["feetech", "dynamixel"], default="feetech",
+                        help="with --record: feetech (SO-100, SO-101, default) or dynamixel (Koch v1.1, X series; not run on hardware)")
     parser.add_argument("--yes", action="store_true", help="with --record, start moving without asking")
     parser.add_argument("--out", required=True, help="path of the files to write, without the ending")
     parser.add_argument("--model", default=None, help="MuJoCo model of the arm: also write a calibrated copy, next to it")
-    parser.add_argument("--arm", default=HERE / "so101.toml", help="description of the links (default: SO-101)")
-    parser.add_argument("--start", default=HERE / "so101_start.toml", help="starting values (default: a neutral servo in every SO-101 joint)")
+    parser.add_argument("--arm", default=None, help="description of the links (default: SO-101, or the Koch with --servos dynamixel)")
+    parser.add_argument("--start", default=None, help="starting values (default: a neutral servo in every joint of that arm)")
     parser.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, 'none', or 'fit' (default) to choose it on the fitted logs")
     parser.add_argument("--units", choices=["degrees", "normalized"], default="degrees", help="for LeRobot files")
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints")
     parser.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab and mjlab simulations, s")
     args = parser.parse_args(argv)
+    arm_name = "koch" if args.servos == "dynamixel" else "so101"
+    args.arm = args.arm or HERE / f"{arm_name}.toml"
+    args.start = args.start or HERE / f"{arm_name}_start.toml"
     if args.units == "normalized" and args.range_deg is None:
         parser.error("--units normalized needs --range-deg")
     if args.model:
@@ -89,7 +95,7 @@ def main(argv=None):
         if not args.yes and input("start? [y/N] ").strip().lower() != "y":
             return 1
         try:
-            args.logs = [str(p) for p in record(args.record, f"{args.out}_logs")]
+            args.logs = [str(p) for p in record(args.record, f"{args.out}_logs", names=names, servos=args.servos)]
         except (OSError, RuntimeError) as problem:  # a wrong port, no power, a joint held back
             hint = "" if isinstance(problem, RuntimeError) else "; list the ports with: ls /dev/tty.usbmodem* /dev/ttyACM*"
             parser.exit(1, f"recording stopped: {problem}{hint}\n")
