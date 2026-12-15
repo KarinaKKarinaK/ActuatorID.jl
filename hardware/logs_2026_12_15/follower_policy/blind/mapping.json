@@ -1,0 +1,45 @@
+{
+ "arm": "follower",
+ "letters": {
+  "A": {
+   "label": "ours",
+   "policy": "actuatorid_v016",
+   "file": "hwday/policies/learned_actuatorid_v016.npz"
+  },
+  "B": {
+   "label": "stock",
+   "policy": "official",
+   "file": "hwday/policies/learned_official.npz"
+  },
+  "C": {
+   "label": "sysid",
+   "policy": "mujoco_sysid_v016",
+   "file": "hwday/policies/learned_mujoco_sysid_v016.npz"
+  },
+  "D": {
+   "label": "sysid_ramp",
+   "policy": "mujoco_sysid_ramp_v016",
+   "file": "hwday/policies/learned_mujoco_sysid_ramp_v016.npz"
+  }
+ },
+ "order": [
+  [
+   "D",
+   "A",
+   "C",
+   "B"
+  ],
+  [
+   "A",
+   "C",
+   "D",
+   "B"
+  ],
+  [
+   "D",
+   "A",
+   "B",
+   "C"
+  ]
+ ]
+}

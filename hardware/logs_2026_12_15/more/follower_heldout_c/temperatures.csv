@@ -1,0 +1,7 @@
+log,start_shoulder_pan,start_shoulder_lift,start_elbow_flex,start_wrist_flex,start_wrist_roll,start_gripper,end_shoulder_pan,end_shoulder_lift,end_elbow_flex,end_wrist_flex,end_wrist_roll,end_gripper
+mid_random40.csv,29,28,34,28,27,28,29,28,34,28,27,29
+high_random41.csv,29,29,34,28,27,28,29,29,34,28,27,28
+side_random42.csv,29,29,34,28,27,28,29,29,34,28,27,28
+mid_random43.csv,29,29,34,28,27,28,29,29,34,31,27,28
+high_random44.csv,29,29,34,28,27,28,29,29,34,28,27,28
+side_random45.csv,29,29,34,28,27,28,29,29,34,28,27,28

@@ -1,0 +1,13 @@
+name: so101_three
+rate_hz: 50
+bus: {baudrate: 1000000, ticks_per_rev: 4096}
+sim: {model: sim2servo/robots/models/so101_beam.xml}
+joints:
+  - {name: shoulder_pan, id: 1, offset: 1843, sign: 1, min: -0.3, max: 0.3, home: 0.0}
+  - {name: wrist_flex,   id: 4, offset: 2754, sign: 1, min: -0.3, max: 0.3, home: 0.0}
+  - {name: wrist_roll,   id: 5, offset: 2720, sign: 1, min: -0.3, max: 0.3, home: 0.0}
+excite: {amplitude: 0.05}
+policy:
+  inputs: [position:wrist_flex, velocity:wrist_flex]
+  outputs: [wrist_flex]
+  action_scale: 0.1

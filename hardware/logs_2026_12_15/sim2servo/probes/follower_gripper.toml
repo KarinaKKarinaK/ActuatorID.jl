@@ -1,0 +1,28 @@
+# sim2servo probe result. Times in seconds.
+robot = "so101_full"
+joint = "gripper"
+rate_hz = 100
+threshold_rad = 0.00230097
+
+[delay]
+mean = 0.0518157
+std = 0.00257434
+min = 0.0464214
+max = 0.0542665
+samples = [0.0511457, 0.0540371, 0.0542665, 0.049327, 0.0538158, 0.0522235, 0.0532886, 0.0464214]
+
+[randomization]
+delay_min = 0.0414214
+delay_max = 0.0592665
+
+[timing]
+ticks = 450
+overruns = 0
+period_mean = 0.0100023
+period_std = 0.00088987
+period_min = 0.00797292
+period_max = 0.0126805
+read_mean = 0.0010974
+read_max = 0.00213504
+write_mean = 3.12045e-05
+write_max = 0.000284541
