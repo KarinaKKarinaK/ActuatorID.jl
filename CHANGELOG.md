@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
+
+The leader arm's acceleration limit is now found correctly, and the README leads with a video and the real-arm results.
 
 - `fit_acceleration` finishes the two best candidates, not one. An 8-iteration screen ranked 80 ahead of 40 on the leader arm; fitted to the end, 40 wins and matches the servo registers (held out 9.3 to 9.0 mrad). The follower is unchanged. About 5 to 8 s more per calibration.
+- README: a MuJoCo video of one held-out run (real arm, stock model, calibrated model) and a chart of the real-arm head-to-heads first; usage, model, hardware and limits moved to `docs/`.
 
 ## 0.15.0
 
