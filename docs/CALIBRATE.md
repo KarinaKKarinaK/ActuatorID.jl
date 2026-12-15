@@ -66,6 +66,25 @@ Every arm is a little different, and other people's results are how we learn whe
 model holds. [Post yours](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues/new?template=results.yml):
 the table from step 4 is enough.
 
+## Dynamixel (untested on hardware)
+
+A Koch v1.1 follower (Dynamixel X-series servos) records the same way. This has not been run
+on a real arm yet: keep a hand on the power switch the first time.
+
+```sh
+actuatorid-calibrate --record /dev/ttyUSB0 --servos dynamixel --out my_arm --model low_cost_robot_arm.xml
+```
+
+- Calibrate the arm with LeRobot first: it sets the operating modes, puts the middle of each
+  joint at count 2047 and stores the ranges the recorder stays inside.
+- The links and joint names are those of the Koch model in MuJoCo Menagerie
+  (`low_cost_robot_arm`); there is no official Koch v1.1 MuJoCo model.
+- The poses, the zero and the joint directions are not yet checked on a real Koch. If the
+  fitted error is far above the SO-101's, check that a positive angle in the logs turns each
+  joint the same way as in the model.
+- `my_arm_logs/servos.csv` keeps each servo's operating mode and firmware profile.
+  Details: [HARDWARE.md](HARDWARE.md#dynamixel-untested-on-hardware).
+
 ## When something goes wrong
 
 | Message | What to do |
@@ -73,4 +92,6 @@ the table from step 4 is enough.
 | `no answer from servo N` | the arm's power supply is off or loose; the USB cable alone does not power the servos |
 | `servo N is held back` | something blocks the joint, or it carries a load; free it and run again |
 | `missed reads` | another program uses the port, or the cable is loose |
+| `not a position mode` (Dynamixel) | set the arm up with LeRobot first |
+| `hardware error` (Dynamixel) | the servo hit overload, overheating or a supply problem: power cycle it and find the cause |
 | `several serial ports found` | pass the port of the arm you mean |

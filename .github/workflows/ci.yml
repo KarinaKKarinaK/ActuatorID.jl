@@ -41,6 +41,7 @@ jobs:
       - run: pip install -e "python[mujoco]"
       - run: python python/test_export.py
       - run: python python/test_record.py
+      - run: python python/test_record_dynamixel.py
       - run: python python/test_actuatorid.py
         env:
           ACTUATORID_JL_PATH: ${{ github.workspace }}
