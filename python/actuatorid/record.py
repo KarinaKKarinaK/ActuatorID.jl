@@ -227,7 +227,8 @@ class Arm:
 
 
 def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
-    """One log around `centre` (servo: count). Returns rows of (t, commands, angles), counts relative to centre."""
+    """One log around `centre` (servo: count). Returns rows of (t, commands, angles, t_read): `t` is taken
+    just before the goals are written, `t_read` just after the positions come back."""
     servos = arm.servos
     if kind in ("steps", "small"):
         signals = [steps_signal(duration, amplitude, 0.37 * i) for i in range(len(servos))]
@@ -241,23 +242,24 @@ def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
         goals = [arm.clamp(s, centre[s] + o) for s, o in zip(servos, offsets)]
         arm.bus.write_goals(arm.port, servos, goals)
         positions = arm.bus.read_positions(arm.port, servos)
+        read = time.perf_counter() - began
         if None in positions:
             missed, silent = missed + 1, silent + 1
             if silent == 10:  # about 0.3 s: stop commanding an arm that cannot be seen
                 raise RuntimeError("the arm has stopped answering: unplug the USB cable and plug it in again, and check its power")
         else:
             silent = 0
-            rows.append((now, goals, positions))
+            rows.append((now, goals, positions, read))
         time.sleep(max(0.0, 1 / rate - (time.perf_counter() - began - now)))
     return rows, missed
 
 
 def write_log(path, rows, names=NAMES, zero=ZERO):
     with open(path, "w") as file:
-        file.write("t," + ",".join(f"command_{n}" for n in names) + "," + ",".join(f"angle_{n}" for n in names) + "\n")
-        for t, goals, positions in rows:
+        file.write("t," + ",".join(f"command_{n}" for n in names) + "," + ",".join(f"angle_{n}" for n in names) + ",t_read\n")
+        for t, goals, positions, read in rows:
             values = [(c - z) * TO_RAD for c, z in zip(goals, zero)] + [(p - z) * TO_RAD for p, z in zip(positions, zero)]
-            file.write(f"{t:.5f}," + ",".join(f"{v:.6f}" for v in values) + "\n")
+            file.write(f"{t:.5f}," + ",".join(f"{v:.6f}" for v in values) + f",{read:.5f}\n")
 
 
 def write_temperatures(path, log, before, after, names=NAMES):

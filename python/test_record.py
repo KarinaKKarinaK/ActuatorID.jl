@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as folder:
     heat = (Path(folder) / "temperatures.csv").read_text().splitlines()
     assert heat[0].startswith("log,start_") and [h.split(",")[0] for h in heat[1:]] == [p.name for p in paths]
     log = np.genfromtxt(paths[0], delimiter=",", names=True)
-    assert len(log) > 10 and log.dtype.names[1] == "command_shoulder_pan" and log.dtype.names[-1] == "angle_gripper"
+    assert len(log) > 10 and log.dtype.names[1] == "command_shoulder_pan" and log.dtype.names[-2] == "angle_gripper" and log.dtype.names[-1] == "t_read" and (log["t_read"] >= log["t"]).all()
     # angles from the model's zero: the elbow sits near the mid pose, 2500 counts
     assert abs(np.median(log["angle_elbow_flex"]) - (2500 - 2048) * rec.TO_RAD) < 0.35
     assert np.allclose(log["command_shoulder_pan"], log["angle_shoulder_pan"])  # these servos follow exactly

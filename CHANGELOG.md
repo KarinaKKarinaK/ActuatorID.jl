@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `--record PORT --servos dynamixel` records a Dynamixel X-series arm (Koch v1.1) with the same plan and safety checks, and fits it with the Koch links. Own Protocol 2.0 code over pyserial; each servo's operating mode and firmware profile go to `servos.csv`. Not run on hardware; checked on a simulated bus (`python/test_record_dynamixel.py`).
+- `--record` logs get a `t_read` column: the time the positions came back, next to `t`, the time the goals were sent. The angles were read 0.3 to 1.1 ms after `t`, and up to 41 ms on a slow read; the new column lets a fit use the true sample time. `t` keeps its meaning, so older logs stay comparable.
 - `--record` writes `temperatures.csv`: every servo's temperature at the start and end of each log.
 - `--record` replaces the big steps at the high pose with a second random move. Left out of the fit, those steps lowered held-out error on both followers and the leader (0.1 to 0.15 mrad); to be confirmed on new recordings.
 

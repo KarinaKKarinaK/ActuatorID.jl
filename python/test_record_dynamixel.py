@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert servos[0] == "servo,model,operating_mode,drive_mode,profile_acceleration,profile_velocity" and servos[6] == "6,1200,5,0,0,0"
     assert bus.profile_writes == 0  # the firmware profile is kept as the arm has it
     log = np.genfromtxt(paths[0], delimiter=",", names=True)
-    assert len(log) > 10 and log.dtype.names[1] == "command_shoulder_pan" and log.dtype.names[-1] == "angle_gripper"
+    assert len(log) > 10 and log.dtype.names[1] == "command_shoulder_pan" and log.dtype.names[-2] == "angle_gripper" and log.dtype.names[-1] == "t_read" and (log["t_read"] >= log["t"]).all()
     assert abs(np.median(log["angle_shoulder_pan"])) < 0.35  # angles from the Koch zero, count 2047
     assert np.allclose(log["command_shoulder_pan"], log["angle_shoulder_pan"])
     assert all(t == 0 for t in bus.torque.values()) and all(p == 2047 for p in bus.position.values()) and bus.closed
