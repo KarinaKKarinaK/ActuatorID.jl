@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `fit_acceleration` finishes the two best candidates, not one. An 8-iteration screen ranked 80 ahead of 40 on the leader arm; fitted to the end, 40 wins and matches the servo registers (held out 9.3 to 9.0 mrad). The follower is unchanged. About 5 to 8 s more per calibration.
+
+## Unreleased
+
 ## 0.15.0
 
 One command calibrates an SO-100 or SO-101: `actuatorid-calibrate --record PORT --out my_arm`.

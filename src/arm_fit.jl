@@ -497,9 +497,9 @@ end
     fit_acceleration(arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), screen = 8, iterations = 50, tolerance = 1e-4, kwargs...)
 
 Whether the servos limit their acceleration, and at what. Every candidate (`nothing` = no
-limit, otherwise rad/s²) gets a short [`fit_arm`](@ref) of `screen` iterations, and the one that
-leaves the smallest error on the logs themselves is then fitted to the end; no held-out data
-is used. `kwargs` go to `fit_arm`.
+limit, otherwise rad/s²) gets a short [`fit_arm`](@ref) of `screen` iterations; the two that
+leave the smallest error on the logs themselves are then fitted to the end, and the better one
+is kept. No held-out data is used. `kwargs` go to `fit_arm`.
 
 The servos of one arm need not agree. If another candidate leaves a joint at least a fifth less
 error than the winner does, a limit per joint (`Inf` = none) is fitted to the end too, and kept
@@ -521,14 +521,17 @@ function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.
         errors = [r.rmse[j] for r in fits]
         minimum(errors) < 0.8 * errors[best] ? argmin(errors) : best
     end
-    finals = [best]
+    # 8 iterations from a neutral start can rank two limits the wrong way round (the leader:
+    # 80 ahead of 40 after the screen, 40 ahead once both finish), so the runner-up is finished too
+    order = sortperm(error_left.(fits))
+    finals = length(order) > 1 ? order[1:2] : [best]
     if !allequal(pick)  # every joint with its own limit, from the values found under that limit
         push!(limits, [something(limits[k], Inf) for k in pick])
         push!(fits, short(limits[end]; start = [fits[k].servos[j] for (j, k) in enumerate(pick)]))
         push!(finals, length(fits))
     end
     left = error_left.(fits)
-    # a short fit is too rough to tell one limit for all from a limit per joint: finish both
+    # a short fit is too rough to tell these apart: finish them all
     finished = iterations <= screen ? fits[finals] : [fit_arm(arm, logs; kwargs..., tolerance, acceleration = limits[k],
         iterations = iterations - screen, start = fits[k].servos) for k in finals]
     winner = argmin(error_left.(finished))
