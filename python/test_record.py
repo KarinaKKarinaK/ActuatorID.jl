@@ -67,8 +67,9 @@ class Bus:
                 self.goal(servo, value)
             self.out += self.status(servo)
         elif instruction == rec.SYNC_READ:
-            for s in params[2:]:
-                self.out += self.status(s, self.position[s].to_bytes(2, "little"))
+            for s in params[2:]:  # position, then speed 0, load 0.1, 7.4 V, temperature, then current 0.065 A
+                full = self.position[s].to_bytes(2, "little") + bytes([0, 0, 100, 0, 74, self.heat, 0, 0, 0, 0, 0, 10, 0])
+                self.out += self.status(s, full[: params[1]])
         elif instruction == rec.SYNC_WRITE:
             self.silent = None if self.silent is None else self.silent - 1
             for i in range(2, len(params), 3):
@@ -83,7 +84,10 @@ with tempfile.TemporaryDirectory() as folder:
     heat = (Path(folder) / "temperatures.csv").read_text().splitlines()
     assert heat[0].startswith("log,start_") and [h.split(",")[0] for h in heat[1:]] == [p.name for p in paths]
     log = np.genfromtxt(paths[0], delimiter=",", names=True)
-    assert len(log) > 10 and log.dtype.names[1] == "command_shoulder_pan" and log.dtype.names[-2] == "angle_gripper" and log.dtype.names[-1] == "t_read" and (log["t_read"] >= log["t"]).all()
+    assert len(log) > 10 and log.dtype.names[1] == "command_shoulder_pan" and log.dtype.names[12] == "angle_gripper" and log.dtype.names[13] == "t_read" and (log["t_read"] >= log["t"]).all()
+    # telemetry from the same read: speed, load, voltage, current and temperature of every joint
+    assert log.dtype.names[-1] == "temperature_gripper" and (log["temperature_elbow_flex"] == 30).all()
+    assert np.allclose(log["load_wrist_flex"], 0.1) and np.allclose(log["voltage_shoulder_pan"], 7.4) and np.allclose(log["current_gripper"], 0.065)
     # angles from the model's zero: the elbow sits near the mid pose, 2500 counts
     assert abs(np.median(log["angle_elbow_flex"]) - (2500 - 2048) * rec.TO_RAD) < 0.35
     assert np.allclose(log["command_shoulder_pan"], log["angle_shoulder_pan"])  # these servos follow exactly

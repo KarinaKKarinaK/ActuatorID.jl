@@ -91,6 +91,24 @@ def read_positions(port, servos):
     return result
 
 
+def read_states(port, servos):
+    """Position, then speed (rad/s), load (fraction of full drive, -1 to 1), volts, amps and temperature (C)
+    of every servo from one request; None for a servo whose answer is missing or damaged."""
+    port.reset_input_buffer()
+    port.write(packet(EVERYONE, SYNC_READ, bytes([PRESENT_POSITION, 15, *servos])))
+    frames = port.read(21 * len(servos))
+    result = []
+    for i, servo in enumerate(servos):
+        frame = frames[21 * i : 21 * i + 21]
+        if not (len(frame) == 21 and frame[:3] == bytes([0xFF, 0xFF, servo]) and (~sum(frame[2:20])) & 0xFF == frame[20]):
+            result.append(None)
+            continue
+        data = frame[5:20]
+        signed = lambda low, bit: (-1 if data[low + 1] & (1 << (bit - 8)) else 1) * (int.from_bytes(data[low : low + 2], "little") & ((1 << bit) - 1))
+        result.append((int.from_bytes(data[0:2], "little"), signed(2, 15) * TO_RAD, signed(4, 10) / 1000, data[6] / 10, signed(13, 15) * 0.0065, data[7]))
+    return result
+
+
 def write_goals(port, servos, goals):
     data = b"".join(bytes([s]) + int(g).to_bytes(2, "little") for s, g in zip(servos, goals))
     port.write(packet(EVERYONE, SYNC_WRITE, bytes([GOAL_POSITION, 2]) + data))
@@ -102,6 +120,7 @@ class Feetech:
     name, baud = "feetech", 1_000_000
     registers = {"min": (MIN_LIMIT, 2), "max": (MAX_LIMIT, 2), "torque": (TORQUE_ENABLE, 1), "goal": (GOAL_POSITION, 2), "temperature": (TEMPERATURE, 1)}
     read_positions = staticmethod(read_positions)
+    read_states = staticmethod(read_states)
     write_goals = staticmethod(write_goals)
 
     def read(self, port, servo, what):
@@ -227,8 +246,9 @@ class Arm:
 
 
 def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
-    """One log around `centre` (servo: count). Returns rows of (t, commands, angles, t_read): `t` is taken
-    just before the goals are written, `t_read` just after the positions come back."""
+    """One log around `centre` (servo: count). Returns rows of (t, commands, angles, t_read, telemetry): `t` is
+    taken just before the goals are written, `t_read` just after the positions come back. `telemetry` is each
+    servo's speed, load, voltage, current and temperature from the same read, or None on a bus without it."""
     servos = arm.servos
     if kind in ("steps", "small"):
         signals = [steps_signal(duration, amplitude, 0.37 * i) for i in range(len(servos))]
@@ -241,7 +261,8 @@ def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
         offsets = [max(-reach, min(reach, round(f(now) / TO_RAD))) for f in signals]
         goals = [arm.clamp(s, centre[s] + o) for s, o in zip(servos, offsets)]
         arm.bus.write_goals(arm.port, servos, goals)
-        positions = arm.bus.read_positions(arm.port, servos)
+        states = arm.bus.read_states(arm.port, servos) if hasattr(arm.bus, "read_states") else None
+        positions = arm.bus.read_positions(arm.port, servos) if states is None else [None if s is None else s[0] for s in states]
         read = time.perf_counter() - began
         if None in positions:
             missed, silent = missed + 1, silent + 1
@@ -249,17 +270,27 @@ def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
                 raise RuntimeError("the arm has stopped answering: unplug the USB cable and plug it in again, and check its power")
         else:
             silent = 0
-            rows.append((now, goals, positions, read))
+            rows.append((now, goals, positions, read, states and [s[1:] for s in states]))
         time.sleep(max(0.0, 1 / rate - (time.perf_counter() - began - now)))
     return rows, missed
 
 
+TELEMETRY = ("speed", "load", "voltage", "current", "temperature")
+
+
 def write_log(path, rows, names=NAMES, zero=ZERO):
+    """Columns t, command_<joint>, angle_<joint>, t_read, then speed, load, voltage, current and temperature
+    of every joint when the bus reported them."""
+    extra = bool(rows) and rows[0][4] is not None
     with open(path, "w") as file:
-        file.write("t," + ",".join(f"command_{n}" for n in names) + "," + ",".join(f"angle_{n}" for n in names) + ",t_read\n")
-        for t, goals, positions, read in rows:
+        file.write("t," + ",".join(f"command_{n}" for n in names) + "," + ",".join(f"angle_{n}" for n in names) + ",t_read")
+        file.write("".join(f",{k}_{n}" for k in TELEMETRY for n in names) if extra else "")
+        file.write("\n")
+        for t, goals, positions, read, telemetry in rows:
             values = [(c - z) * TO_RAD for c, z in zip(goals, zero)] + [(p - z) * TO_RAD for p, z in zip(positions, zero)]
-            file.write(f"{t:.5f}," + ",".join(f"{v:.6f}" for v in values) + f",{read:.5f}\n")
+            file.write(f"{t:.5f}," + ",".join(f"{v:.6f}" for v in values) + f",{read:.5f}")
+            file.write("".join(f",{s[k]:.6g}" for k in range(len(TELEMETRY)) for s in telemetry) if extra else "")
+            file.write("\n")
 
 
 def write_temperatures(path, log, before, after, names=NAMES):
