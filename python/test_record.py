@@ -79,7 +79,7 @@ class Bus:
 plan = [("mid", "steps", 0.3, 0.2), ("high", "random1", 0.25, 0.2), ("side", "random2", 0.25, 0.2)]
 with tempfile.TemporaryDirectory() as folder:
     bus = Bus()
-    paths = rec.record(None, folder, plan=plan, serial_port=bus)
+    paths = rec.record(None, folder, plan=plan, serial_port=bus, telemetry=True)
     assert [p.name for p in paths] == ["mid_steps.csv", "high_random1.csv", "side_random2.csv"]
     heat = (Path(folder) / "temperatures.csv").read_text().splitlines()
     assert heat[0].startswith("log,start_") and [h.split(",")[0] for h in heat[1:]] == [p.name for p in paths]

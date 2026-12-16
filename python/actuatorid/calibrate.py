@@ -59,6 +59,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs; the last log is the test")
     parser.add_argument("--record", metavar="PORT", default=None, help="record the logs first from the arm on this serial port; see actuatorid.record")
+    parser.add_argument("--telemetry", action="store_true", help="with --record on Feetech servos, also log speed, load, voltage, current and "
+                        "temperature every tick (a longer read each tick; not yet checked to leave the fit unchanged)")
     parser.add_argument("--servos", choices=["feetech", "dynamixel"], default="feetech",
                         help="with --record: feetech (SO-100, SO-101, default) or dynamixel (Koch v1.1, X series; not run on hardware)")
     parser.add_argument("--yes", action="store_true", help="with --record, start moving without asking")
@@ -95,7 +97,7 @@ def main(argv=None):
         if not args.yes and input("start? [y/N] ").strip().lower() != "y":
             return 1
         try:
-            args.logs = [str(p) for p in record(args.record, f"{args.out}_logs", names=names, servos=args.servos)]
+            args.logs = [str(p) for p in record(args.record, f"{args.out}_logs", names=names, servos=args.servos, **({"telemetry": True} if args.telemetry else {}))]
         except (OSError, RuntimeError) as problem:  # a wrong port, no power, a joint held back
             hint = "" if isinstance(problem, RuntimeError) else "; list the ports with: ls /dev/tty.usbmodem* /dev/ttyACM*"
             parser.exit(1, f"recording stopped: {problem}{hint}\n")

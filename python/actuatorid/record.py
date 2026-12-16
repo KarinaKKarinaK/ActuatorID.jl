@@ -245,7 +245,7 @@ class Arm:
                 interrupts.signal(n, handler)
 
 
-def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
+def record_move(arm, centre, kind, amplitude, duration, rate=200.0, telemetry=False):
     """One log around `centre` (servo: count). Returns rows of (t, commands, angles, t_read, telemetry): `t` is
     taken just before the goals are written, `t_read` just after the positions come back. `telemetry` is each
     servo's speed, load, voltage, current and temperature from the same read, or None on a bus without it."""
@@ -261,7 +261,7 @@ def record_move(arm, centre, kind, amplitude, duration, rate=200.0):
         offsets = [max(-reach, min(reach, round(f(now) / TO_RAD))) for f in signals]
         goals = [arm.clamp(s, centre[s] + o) for s, o in zip(servos, offsets)]
         arm.bus.write_goals(arm.port, servos, goals)
-        states = arm.bus.read_states(arm.port, servos) if hasattr(arm.bus, "read_states") else None
+        states = arm.bus.read_states(arm.port, servos) if telemetry and hasattr(arm.bus, "read_states") else None
         positions = arm.bus.read_positions(arm.port, servos) if states is None else [None if s is None else s[0] for s in states]
         read = time.perf_counter() - began
         if None in positions:
@@ -312,7 +312,7 @@ def write_settings(path, rows):
 BACKENDS = {"feetech": (Feetech, ZERO, POSES), "dynamixel": (Dynamixel, Dynamixel.zero, Dynamixel.poses)}
 
 
-def record(port_name, folder, plan=PLAN, zero=None, names=NAMES, serial_port=None, servos="feetech"):
+def record(port_name, folder, plan=PLAN, zero=None, names=NAMES, serial_port=None, servos="feetech", telemetry=False):
     """Record every move of `plan` into `folder`; returns the CSV paths in plan order, the test last.
     `servos` is "feetech" (SO-100, SO-101) or "dynamixel" (Koch v1.1; not run on hardware)."""
     backend, default_zero, poses = BACKENDS[servos]
@@ -338,7 +338,7 @@ def record(port_name, folder, plan=PLAN, zero=None, names=NAMES, serial_port=Non
                 centre = arm.go_to(poses[pose_name], round(amplitude / TO_RAD))
                 time.sleep(1.0)  # come to rest before the log starts
                 before = [arm.bus.read(arm.port, s, "temperature") for s in arm.servos]
-                rows, missed = record_move(arm, centre, kind, amplitude, duration)
+                rows, missed = record_move(arm, centre, kind, amplitude, duration, telemetry=telemetry)
                 after = [arm.bus.read(arm.port, s, "temperature") for s in arm.servos]
                 path = folder / f"{pose_name}_{kind}.csv"
                 write_log(path, rows, names, zero)
