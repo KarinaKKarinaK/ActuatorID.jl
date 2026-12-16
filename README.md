@@ -113,7 +113,7 @@ in [docs/USAGE.md](docs/USAGE.md).
 - Two real arms measured directly, one SO-101 follower and one leader. Five more only through public datasets.
 - Not ahead everywhere: BAM's published values beat ours on the follower's elbow (5.0 against 5.6 and 6.3 mrad).
 - On the leader our lead over `mujoco.sysid` is smaller (12.5 and 11.6 against 14.7 and 13.3).
-- Most of the model's lead over `mujoco.sysid` is the servo firmware's acceleration ramp. Give `mujoco.sysid` the same ramp and the two agree within 0.1 mrad (ahead on 25 of 34 test logs). The ramp is in `actuatorid.FirmwareRamp` for any tool to use.
+- Most of the model's lead over `mujoco.sysid` is the servo firmware's acceleration ramp. Give `mujoco.sysid` the same ramp and the two agree within 0.1 mrad (closer on 23 of 34 test logs). The ramp is in `actuatorid.FirmwareRamp` for any tool to use.
 - Train policies with the fitted ramp (`hardware/learned_policy.py` does by default). A policy trained on our values without it tracked worse than stock on the real arm (33.4 mrad).
 - A fit made with cold servos does not hold once a heavily loaded joint is warm: the leader's elbow went from 6.8 to 46 mrad two hours later.
 - Error bars are the noise of one recording, not how the arm varies. Take randomization ranges from several fits.
