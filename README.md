@@ -35,11 +35,13 @@ Ours (green) is what `actuatorid-calibrate --record` wrote, unchanged.
 | **51 to 8 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration, on 38 logs in three poses recorded a day after the fit |
 | **16.9 to 3.8 mrad** | tracking error of a real SO-101 following a path, commands designed in the stock model and in the calibrated one |
 | **4.3 against 6.3 to 6.4** | the same test from one `--record` command, against `mujoco.sysid` fitted on the same logs; on a second arm 11.6 to 12.5 against 13.3 to 14.7. Ahead in all twelve rounds |
+| **6.8 against 9.1 to 9.6** | a policy trained in simulation on ActuatorID values against ones trained on `mujoco.sysid` values, run blind on the real follower: 18 paths, letters shuffled every block, scored before unblinding. Lowest error in all six blocks ([session 2026-12-15](hardware/results/so101_session_2026-12-15.md)) |
+| **2.2 mrad floor** | how much one arm differs from itself when the same command runs five times; the follower fit is at 4.2 to 4.6 on fresh logs |
 | **Two real arms** | follower and leader, different gearboxes: 3 to 8 times less simulation error than the stock model on both |
 | **Within 1.1%** | in simulation, where the truth is known: gain, damping, torque limit and rotor inertia of all six SO-101 joints, from two short logs |
 | **13 times faster than BAM** | on BAM's pendulum benchmark, simulated: 4.5 s against 58 s on one core, with the same accuracy, at the 0.44 mrad the encoder's rounding leaves |
 
-Tested on a real SO-101 follower and leader from 2026-12-10 to 2026-12-14, over 500 recordings
+Tested on a real SO-101 follower and leader from 2026-12-10 to 2026-12-15, over 900 recordings
 in the repository, every result on logs the fit never saw.
 
 ## Quick start
@@ -111,6 +113,9 @@ in [docs/USAGE.md](docs/USAGE.md).
 - Two real arms measured directly, one SO-101 follower and one leader. Five more only through public datasets.
 - Not ahead everywhere: BAM's published values beat ours on the follower's elbow (5.0 against 5.6 and 6.3 mrad).
 - On the leader our lead over `mujoco.sysid` is smaller (12.5 and 11.6 against 14.7 and 13.3).
+- Most of the model's lead over `mujoco.sysid` is the servo firmware's acceleration ramp. Give `mujoco.sysid` the same ramp and the two agree within 0.1 mrad (ahead on 25 of 34 test logs). The ramp is in `actuatorid.FirmwareRamp` for any tool to use.
+- Train policies with the fitted ramp (`hardware/learned_policy.py` does by default). A policy trained on our values without it tracked worse than stock on the real arm (33.4 mrad).
+- A fit made with cold servos does not hold once a heavily loaded joint is warm: the leader's elbow went from 6.8 to 46 mrad two hours later.
 - Error bars are the noise of one recording, not how the arm varies. Take randomization ranges from several fits.
 - One gain per joint does not cover every load, and MJX ignores MuJoCo's actuator delay.
 
