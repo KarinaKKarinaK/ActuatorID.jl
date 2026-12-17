@@ -196,6 +196,20 @@ predicted = actuatorid.simulate(result, log["t"], log["command"], angle0=log["an
 arm = actuatorid.fit_arm("arm.toml", [arm_log], start)  # whole arm; arm["mujoco_xml"] goes into the model
 ```
 
+**How long the first fit takes.** Measured with `python benchmark/startup.py` (Apple M5,
+Julia already installed, 4 threads, 2026-12-17):
+
+| | first run (empty Julia depot) | every later run |
+|---|---|---|
+| install and precompile the Julia packages | 232 s (120 s of it precompiling) | 0 s |
+| start Julia, `using ActuatorID` | 5 s | 1.5 s |
+| compiling on the first `fit` and first `fit_arm` | 9 s | 9 s |
+| the fits themselves (one joint, one SO-101 arm) | 7 s and 7 s | 7 s and 7 s |
+
+So the wait is the one-time install. After that a new Python process spends about 10 s
+starting and compiling before the fits; a second fit in the same process starts at once.
+Without Julia on PATH, juliapkg also downloads it on the first run.
+
 ## Julia
 
 <p align="center"><img src="explore.png" width="760" alt="Interactive page: commanded, measured and modelled joint angle over eight seconds, with one slider per parameter and the RMS error"></p>
