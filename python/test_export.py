@@ -130,7 +130,8 @@ import importlib.util
 source = genesis(dt=0.005, acceleration=SO101_ACCELERATION)
 assert compile(source, "genesis", "exec")
 names = list(values)
-assert f"KP = [{', '.join(f'{values[n]['kp']:.6g}' for n in names)}]" in source
+kp_list = ", ".join(f"{values[n]['kp']:.6g}" for n in names)
+assert f"KP = [{kp_list}]" in source
 assert f"DELAY_STEPS = [{', '.join(str(round(values[n]['delay'] / 0.005)) for n in names)}]" in source
 assert "ACCELERATION = [39, 39" in source and "inf" in genesis()  # the shipped values carry no ramp: inf
 GENESIS = {"get_joint", "set_dofs_kp", "set_dofs_kv", "set_dofs_force_range", "set_dofs_damping", "set_dofs_frictionloss", "set_dofs_armature"}
