@@ -137,4 +137,25 @@ with tempfile.TemporaryDirectory() as folder:
     except ValueError as error:
         assert "command_c" in str(error)
 
-print("export: delays, set_values, ranges, the Isaac Lab and mjlab configs check out")
+# the values library: the published fits unchanged, by servo and role or as "library:<entry>"
+import tomllib  # noqa: E402
+
+from actuatorid import library  # noqa: E402
+
+assert library.entries() == ["sts3215-follower", "sts3215-leader"]
+for role in ("follower", "leader"):
+    meta = library.metadata("sts3215", role)
+    source = Path(__file__).parent.parent / meta["source"]
+    with open(source, "rb") as file:
+        published = {j["name"]: j for j in tomllib.load(file)["joint"]}
+    assert library.get("sts3215", role=role) == published == load_values(f"library:sts3215-{role}"), role
+    squares = [j["heldout_mrad"] ** 2 for j in published.values()]
+    assert abs(meta["heldout_mrad"] - (sum(squares) / len(squares)) ** 0.5) < 0.01 and meta["role"] == role
+assert "BuiltinPositionActuatorCfg" in mjlab("library:sts3215-leader") and "DelayedPDActuatorCfg" in isaaclab("library:sts3215-follower")
+try:
+    library.get("sts3215", role="wrist")
+    raise AssertionError("an unknown entry must be an error")
+except ValueError as error:
+    assert "sts3215-follower" in str(error)
+
+print("export: delays, set_values, ranges, the Isaac Lab and mjlab configs, the values library check out")

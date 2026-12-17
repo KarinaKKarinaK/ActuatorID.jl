@@ -52,6 +52,41 @@ Six more arms ship as presets, fitted on other people's public LeRobot datasets:
 `calibrated_model(xml, "so101_rebeldot")`, and `presets()` lists them
 ([how well each fits](../hardware/results/presets.md)).
 
+## Calibrated with LeRobot already
+
+**Ran `lerobot-calibrate` on the arm?** Give its id and nothing else needs setting up:
+
+```sh
+actuatorid-calibrate --record /dev/ttyACM0 --lerobot-robot so101_follower --lerobot-id my_arm --out my_arm
+```
+
+The calibration JSON is read straight from LeRobot's folder (`~/.cache/huggingface/lerobot/calibration/robots/so_follower/my_arm.json`,
+or `HF_LEROBOT_CALIBRATION`, `HF_LEROBOT_HOME`, `HF_HOME`; `--calibration-dir` for a custom
+`--robot.calibration_dir`). It gives the servo ids, and the recording stops before anything moves
+if a servo's stored limits differ from the file: another arm, or a calibration LeRobot has not
+written yet. With LeRobot files instead of `--record` it fills in `--range-deg`. Leaders:
+`--lerobot-robot so101_leader`. LeRobot itself is not needed. Inverted joints (`drive_mode` 1)
+are not supported yet. LeRobot has no actuator settings for its simulated robots, so the
+values go to MuJoCo, Isaac Lab and mjlab as above.
+
+## Values library, no arm at hand
+
+Measured values per servo model and arm role, from the published fits in `hardware/results`:
+
+```sh
+actuatorid-export library                                   # list them, with source and held-out error
+actuatorid-export isaaclab library:sts3215-follower --dt 0.005 > so101_actuators.py
+```
+
+```python
+from actuatorid import library
+values = library.get("sts3215", role="leader")    # or "library:sts3215-leader" wherever a values file goes
+```
+
+Each entry is a values file as `actuatorid-calibrate` writes it, plus a `[metadata]` table.
+The files live in `python/actuatorid/library/`. They are not on the Hugging Face Hub yet; to
+publish them later as a dataset repo: `hf upload <user>/actuatorid-values python/actuatorid/library --repo-type dataset`.
+
 ## Fit a LeRobot dataset
 
 **Have your own arm, or a LeRobot dataset of it?** Fit its values in one command. The

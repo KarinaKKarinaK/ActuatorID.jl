@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `actuatorid-calibrate --lerobot-id my_arm [--lerobot-robot so101_follower|so101_leader]` reads the arm's LeRobot calibration JSON (no LeRobot install needed): it sets the servo ids, refuses to record if the limits stored in the servos differ, and fills in `--range-deg` for LeRobot files.
+- Values library: `actuatorid.library.get("sts3215", role="follower")`, and `library:sts3215-follower` or `library:sts3215-leader` wherever a values file is taken (`actuatorid-export`, `calibrated_model`), listed by `actuatorid-export library`. Starts from the 2026-12-15 SO-101 follower and leader `--record` fits, for a calibrated model without an arm.
+
 ## 0.17.0
 
 Policies train with the fitted firmware ramp, full logs carry servo temperature, and the 2026-12-15 session is in the repo.

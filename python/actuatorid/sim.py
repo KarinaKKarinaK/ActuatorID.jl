@@ -35,13 +35,18 @@ def presets():
 
 def load_values(values=SO101_VALUES):
     """Fitted values per joint name, from a file written by `actuatorid-lerobot` or `save_servos`,
-    or from a preset name such as "so101_rebeldot" (see `presets()`).
+    or from a preset name such as "so101_rebeldot" (see `presets()`), or from a library entry
+    such as "library:sts3215-follower" (see `actuatorid.library`).
 
     The default is a real SO-101 follower (Feetech STS3215 at 7.4 V), fitted on two step
     logs and one minute of teleoperation; see hardware/results in the repository.
     """
     if isinstance(values, str) and not Path(values).exists() and (PRESETS / f"{values}.toml").exists():
         values = PRESETS / f"{values}.toml"
+    elif isinstance(values, str) and values.startswith("library:"):
+        from .library import path
+
+        values = path(values)
     with open(values, "rb") as file:
         return {joint["name"]: joint for joint in tomllib.load(file)["joint"]}
 

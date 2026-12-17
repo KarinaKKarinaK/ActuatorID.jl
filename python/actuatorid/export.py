@@ -5,6 +5,8 @@ Isaac Lab 3.x: one actuator config per joint (`--kind delayed_pd`, `delayed_impl
 
     python -m actuatorid.export isaaclab values.toml --dt 0.005 > so101_actuators.py
     python -m actuatorid.export mjlab values.toml --dt 0.005 > so101_mjlab.py
+    python -m actuatorid.export mjlab library:sts3215-follower       # no arm: measured values, see actuatorid.library
+    python -m actuatorid.export library                              # list those
 
 Domain randomization: ranges from several fits (other arms, other loads, other days), and
 a draw from them for each episode, put straight into a compiled MuJoCo model.
@@ -227,11 +229,18 @@ def main():
     spread.add_argument("values", nargs="+")
     spread.add_argument("--margin", type=float, default=0.0)
     spread.add_argument("--out", required=True)
+    sub.add_parser("library", help="list the shipped values per servo and arm role")
     args = parser.parse_args()
     if args.command == "isaaclab":
         print(isaaclab(args.values, args.dt, args.ranges, args.kind, args.vin, args.kp_fw), end="")
     elif args.command == "mjlab":
         print(mjlab(args.values, args.dt, args.ranges), end="")
+    elif args.command == "library":
+        from . import library
+
+        for name in library.entries():
+            meta = library.metadata(*name.split("-", 1))
+            print(f"library:{name}  {meta['arm']}, {meta['date']}, held-out {meta['heldout_mrad']} mrad, from {meta['source']}")
     else:
         if len(args.values) < 2:
             parser.error("ranges need at least two fits")
