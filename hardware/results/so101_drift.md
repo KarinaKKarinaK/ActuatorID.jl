@@ -21,3 +21,7 @@ The same step log played again and again on the follower (`hardware/drift.sh`), 
 
 Over 12 minutes of motion the error grows by 0.3 mrad, about the scatter between runs: a fit
 made on a cold arm still holds after a quarter of an hour of work.
+
+The minutes column is read from the log files' modification times, which a git checkout
+does not keep, so a rerun of `hardware/drift.py` on a fresh clone prints 0.0 there. The error
+column reproduces.

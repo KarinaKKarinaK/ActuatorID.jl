@@ -12,13 +12,13 @@ These numbers and tables were the results section of the README.
 | **39 to 5 mrad** | the same on natural motion: a leader arm moved by hand, five runs in no fit (the fit saw a sixth such run), with the servos' acceleration limit in the model |
 | **16.9 to 3.8 mrad** | tracking error of a real SO-101 following a path, commands designed in the stock model and in the calibrated one |
 | **4.3 against 6.3 to 6.4** | the same test from one `--record` command, against `mujoco.sysid` fitted on the same logs; on a second arm 11.6 to 12.5 against 13.3 to 14.7. Ahead in all twelve rounds |
-| **Two real arms** | follower and leader, different gearboxes: 3 to 8 times less simulation error than the stock model on both |
+| **Two real arms** | follower and leader, different gearboxes: 3 to 9 times less simulation error than the stock model on both |
 | **One command** | from the arm, or your logs, to calibrated MuJoCo, Isaac Lab and mjlab files: `actuatorid-calibrate --record /dev/ttyACM0 --out my_arm` |
 | **Within 1.1%** | in simulation, where the truth is known: gain, damping, torque limit and rotor inertia of all six SO-101 joints, from two short logs |
 | **13 times faster than BAM** | on BAM's pendulum benchmark, simulated: 4.5 s against 58 s on one core, with the same accuracy, at the 0.44 mrad the encoder's rounding leaves |
 
-> **Status.** Tested on a real SO-101 follower and leader from 2026-12-10 to 2026-12-14:
-> over 500 recordings in the repository, every result on logs the fit never saw. Numbers from
+> **Status.** Tested on a real SO-101 follower and leader from 2026-12-10 to 2026-12-15:
+> over 900 recordings in the repository, every result on logs the fit never saw. Numbers from
 > robot models running in MuJoCo are marked as simulated.
 
 **Both tools on the same six logs** ([table](../hardware/results/compare_6logs.md)), scored on
@@ -308,8 +308,8 @@ and 36.5 with the follower's values. Shoulder lift and elbow are at 14 to 17 mra
 links are taken to be the follower's, which is not exact.
 
 The elbow stays the weakest joint. The servo's own telemetry shows why this model form
-has a floor there: at rest the motor drive follows the position error at 3.4 to 6.2 per
-radian on every joint, a much softer law than the gain the motion needs, so the real
+has a floor there: at rest the motor drive follows the position error at 3.4 to 6.1 per
+radian on every joint (`hardware/drive_check.py`), a much softer law than the gain the motion needs, so the real
 servo does something between the two that one gain and one delay cannot express.
 
 **From a LeRobot dataset in one command.** `pip install "actuatorid[lerobot]"`, then
@@ -419,4 +419,5 @@ set of values (official, `mujoco.sysid` with and without our delays, ActuatorID.
 from step logs and mixed), and once sends the path itself. Inside its own model each
 design follows the path to 0.1 to 1.7 mrad. `sh hardware/sim_to_real_policy.sh` plays
 all six on the real arm three times in turns, and `score` reports how closely the
-real arm followed the path. Not run yet: the arm was not connected.
+real arm followed the path. The results are the control table at the top of this page
+(`python hardware/sim_to_real_policy.py score`).

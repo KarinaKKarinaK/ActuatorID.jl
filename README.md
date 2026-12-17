@@ -37,7 +37,7 @@ Ours (green) is what `actuatorid-calibrate --record` wrote, unchanged.
 | **4.3 against 6.3 to 6.4** | the same test from one `--record` command, against `mujoco.sysid` fitted on the same logs; on a second arm 11.6 to 12.5 against 13.3 to 14.7. Ahead in all twelve rounds |
 | **6.8 against 9.1 to 9.6** | a policy trained in simulation on ActuatorID values against ones trained on `mujoco.sysid` values, run blind on the real follower: 18 paths, letters shuffled every block, scored before unblinding. Lowest error in all six blocks ([session 2026-12-15](hardware/results/so101_session_2026-12-15.md)) |
 | **2.2 mrad floor** | how much one arm differs from itself when the same command runs five times; the follower fit is at 4.2 to 4.6 on fresh logs |
-| **Two real arms** | follower and leader, different gearboxes: 3 to 8 times less simulation error than the stock model on both |
+| **Two real arms** | follower and leader, different gearboxes: 3 to 9 times less simulation error than the stock model on both |
 | **Within 1.1%** | in simulation, where the truth is known: gain, damping, torque limit and rotor inertia of all six SO-101 joints, from two short logs |
 | **13 times faster than BAM** | on BAM's pendulum benchmark, simulated: 4.5 s against 58 s on one core, with the same accuracy, at the 0.44 mrad the encoder's rounding leaves |
 
@@ -140,7 +140,7 @@ The full list: [docs/LIMITS.md](docs/LIMITS.md).
 ActuatorID.jl differs in four ways: exact derivatives through the solver, no simulator
 or test rig needed to fit, a fitted command delay as part of the actuator, and a
 learned friction term. Both give error bars that say when a value cannot be measured. It is validated on a real SO-101 follower and leader, with
-over 500 recordings in the repository. The papers
+over 900 recordings in the repository. The papers
 behind each method are listed in [docs/REFERENCES.md](docs/REFERENCES.md).
 
 ## Development

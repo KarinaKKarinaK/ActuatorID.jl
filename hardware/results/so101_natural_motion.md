@@ -77,3 +77,25 @@ mujoco.sysid, mixed fit, given the delays of the mixed fit here
 | teleop5 | 4.5 | 7.6 | 4.0 | 15.7 | 5.7 | 45.0 | 20.0 |
 | teleop6 | 5.3 | 5.9 | 14.1 | 5.9 | 5.3 | 19.8 | 10.9 |
 | mean of 5 runs | 4.7 | 5.8 | 5.6 | 9.7 | 6.6 | 17.8 | 10.2 |
+
+mujoco.sysid, fitting its own delay (hardware/sysid_so101.py ... fit)
+
+| Log | shoulder_pan | shoulder_lift | elbow_flex | wrist_flex | wrist_roll | gripper | all joints |
+|---|---|---|---|---|---|---|---|
+| teleop2 | 6.7 | 5.9 | 6.7 | 6.8 | 8.6 | 4.6 | 6.7 |
+| teleop3 | 6.9 | 7.1 | 6.1 | 12.5 | 9.8 | 4.2 | 8.2 |
+| teleop4 | 5.7 | 8.7 | 6.8 | 9.1 | 8.4 | 4.8 | 7.5 |
+| teleop5 | 6.6 | 9.4 | 5.7 | 12.2 | 7.1 | 10.0 | 8.8 |
+| teleop6 | 7.4 | 8.6 | 12.9 | 7.3 | 6.6 | 6.2 | 8.5 |
+| mean of 5 runs | 6.7 | 7.9 | 7.6 | 9.6 | 8.1 | 6.0 | 7.9 |
+
+mujoco.sysid, mixed fit, fitting its own delay
+
+| Log | shoulder_pan | shoulder_lift | elbow_flex | wrist_flex | wrist_roll | gripper | all joints |
+|---|---|---|---|---|---|---|---|
+| teleop2 | 6.6 | 5.5 | 4.0 | 6.5 | 8.6 | 5.1 | 6.2 |
+| teleop3 | 6.8 | 5.8 | 4.0 | 11.8 | 9.8 | 5.0 | 7.7 |
+| teleop4 | 5.6 | 7.5 | 4.7 | 8.6 | 8.4 | 5.3 | 6.9 |
+| teleop5 | 6.6 | 8.6 | 4.6 | 11.8 | 7.1 | 7.1 | 7.9 |
+| teleop6 | 7.1 | 7.8 | 10.1 | 7.0 | 6.5 | 6.4 | 7.6 |
+| mean of 5 runs | 6.5 | 7.0 | 5.5 | 9.1 | 8.1 | 5.8 | 7.3 |

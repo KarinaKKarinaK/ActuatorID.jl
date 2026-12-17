@@ -1,6 +1,7 @@
 """Do fitted actuator values predict the motor's own drive signal, which no fit has seen?
 
-    python hardware/drive_check.py hardware/results/so101_calibrated.toml hardware/results/so101_calibrated_loads.toml
+    python hardware/drive_check.py hardware/results/so101_calibrated.toml hardware/results/so101_calibrated_loads.toml \
+        hardware/results/so101_sysid_delay.toml > hardware/results/so101_drive_check.md
 
 The whole-arm logs recorded with `--full` hold the drive each servo reports ("load", a
 fraction of full drive). A position actuator with gains kp and kv and a force range
