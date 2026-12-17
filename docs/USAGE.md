@@ -87,6 +87,16 @@ Each entry is a values file as `actuatorid-calibrate` writes it, plus a `[metada
 The files live in `python/actuatorid/library/`. The same files are on the Hugging Face Hub as
 [karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values).
 
+To see how close an entry is to your arm, calibrate with `--compare`. The table then scores the
+entry, unfitted, on the log kept out, next to your own fit:
+
+```bash
+actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --compare library:sts3215-follower
+```
+
+On our leader's test log the follower entry gave 22.2 mrad, the leader's own fit 7.0 and no model
+76.3: an entry from another arm role is a start, not a substitute for a fit.
+
 ## Fit a LeRobot dataset
 
 **Have your own arm, or a LeRobot dataset of it?** Fit its values in one command. The

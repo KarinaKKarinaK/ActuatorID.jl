@@ -16,6 +16,9 @@ fit's error bars), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py, my_arm_mjl
 With --lerobot-id the arm's LeRobot calibration is read (see actuatorid.lerobot): servo ids,
 a check that the arm on the port is the one calibrated, and --range-deg for LeRobot files.
 
+With --compare library:sts3215-follower (or any values file) the table also scores those
+values, unfitted, on the log kept out: how much this arm gains from its own fit.
+
 Record varied logs: on our two SO-101s, six logs over three poses cut the held-out error by
 13 to 31% against three logs at one pose (hardware/results/more_logs.md).
 """
@@ -80,6 +83,8 @@ def main(argv=None):
     parser.add_argument("--lerobot-id", default=None, help="the arm's --robot.id (or --teleop.id) in LeRobot: read its calibration")
     parser.add_argument("--lerobot-robot", choices=list(LEROBOT_TYPES), default="so101_follower", help="with --lerobot-id: the LeRobot type of the arm")
     parser.add_argument("--calibration-dir", default=None, help="with --lerobot-id: LeRobot's --robot.calibration_dir, if one was given")
+    parser.add_argument("--compare", metavar="VALUES", default=None, help="also score these values on the log kept out, unfitted: a values file "
+                        "or a library entry such as library:sts3215-follower, to see how far they are from this arm")
     parser.add_argument("--ranges-k", type=float, default=2.0, help="width of the ranges file, in standard errors each side; 0 skips it")
     args = parser.parse_args(argv)
     arm_name = "koch" if args.servos == "dynamixel" else "so101"
@@ -128,6 +133,18 @@ def main(argv=None):
     if len(logs) < 4:
         print(f"note: {len(logs) - 1} log(s) to fit on; three or more, over several poses, predict the arm better")
 
+    reference = None
+    if args.compare:
+        from .sim import load_values
+
+        try:
+            reference = load_values(args.compare)
+            missing = [n for n in names if n not in reference]
+            if missing:
+                parser.error(f"--compare {args.compare} has no values for {', '.join(missing)}")
+        except (OSError, ValueError) as problem:
+            parser.error(str(problem))
+
     import actuatorid  # starts Julia, so only after the arguments are checked
     from .core import describe_acceleration
 
@@ -137,14 +154,21 @@ def main(argv=None):
     model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=acceleration)
     rms = lambda e: 1000 * float(np.sqrt(np.mean(e**2)))
     print(f"\nfitted on {len(logs) - 1} log(s); error on the log kept out, mrad RMS\n")
-    print("| Joint | No model | Fitted | kp | delay, ms |\n|---|---|---|---|---|")
+    other = None
+    if reference is not None:
+        ramp = [reference[n].get("acceleration", np.inf) for n in names]
+        other = actuatorid.simulate_arm(args.arm, [reference[n] for n in names], test["t"], test["commands"], test["angles"][0], acceleration=ramp)
+    extra = (" | " + args.compare, "|---") if other is not None else ("", "")
+    print(f"| Joint | No model | Fitted{extra[0]} | kp | delay, ms |\n|---|---|---{extra[1]}|---|---|")
     for i, joint in enumerate(result["joints"]):
         joint["values"]["heldout_mrad"] = rms(model[:, i] - test["angles"][:, i])
         if np.isfinite(acceleration[i]):
             joint["values"]["acceleration"] = acceleration[i]  # a note: simulate with actuatorid.FirmwareRamp
         print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {joint['values']['heldout_mrad']:.1f} | "
-              f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
-    print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | | |\n")
+              + (f"{rms(other[:, i] - test['angles'][:, i]):.1f} | " if other is not None else "")
+              + f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
+    print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | "
+          + (f"{rms(other - test['angles']):.1f} | " if other is not None else "") + "| |\n")
 
     from . import ranges
     from .export import genesis, isaaclab, mjlab

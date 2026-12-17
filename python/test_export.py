@@ -186,6 +186,26 @@ with tempfile.TemporaryDirectory() as folder:
         raise AssertionError("a missing joint must be an error")
     except ValueError as error:
         assert "command_c" in str(error)
+    # calibrate --compare: a wrong entry or a file short of joints stops before Julia starts
+    import contextlib  # noqa: E402
+    import io  # noqa: E402
+
+    from actuatorid.calibrate import main as calibrate  # noqa: E402
+
+    joints = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+    so101 = Path(folder) / "so101.csv"
+    so101.write_text("t," + ",".join(f"command_{j}" for j in joints) + "," + ",".join(f"angle_{j}" for j in joints) + "\n"
+                     + "".join(f"{t}," + ",".join(["0.1"] * 12) + "\n" for t in (0.0, 0.5)))
+    short = Path(folder) / "short.toml"
+    short.write_text('[[joint]]\nname = "shoulder_pan"\nkp = 20\n')
+    for wrong, said in (("library:nope", "sts3215-follower"), (str(short), "elbow_flex")):
+        stderr = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(stderr):
+                calibrate([str(so101), str(so101), "--compare", wrong, "--out", str(Path(folder) / "x")])
+            raise AssertionError("a wrong --compare must stop calibrate")
+        except SystemExit:
+            assert said in stderr.getvalue() and "juliacall" not in sys.modules
 
 # the values library: the published fits unchanged, by servo and role or as "library:<entry>"
 import tomllib  # noqa: E402
