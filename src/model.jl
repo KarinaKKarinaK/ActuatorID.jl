@@ -146,15 +146,12 @@ end
 # Solve and return the states at the times `t`, or `nothing` if the solver gave up or
 # the state ran off to infinity, which wild trial parameters can cause.
 function quiet_solve(problem, t, tol)
-    solution = try
-        with_logger(NullLogger()) do
-            solve(problem, Tsit5(); saveat = t, abstol = tol, reltol = tol)
-        end
+    try
+        return tsit5(problem, t, tol)
     catch error
         error isa DomainError || rethrow()
         return nothing
     end
-    return length(solution.u) == length(t) ? solution : nothing
 end
 
 """
@@ -184,5 +181,5 @@ function simulate(p::ServoParams, t, command; angle0 = command[1], speed0 = 0.0,
     solution = quiet_solve(problem, t, tol)
     solution === nothing && return nothing
     read = loose ? 3 : 1
-    return [x[read] for x in solution.u]
+    return [x[read] for x in solution]
 end

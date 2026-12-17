@@ -2,8 +2,6 @@ module ActuatorID
 
 using ForwardDiff
 using LinearAlgebra: Diagonal, I, LAPACKException, SingularException, cond, cross, diag, dot, logdet
-using Logging: NullLogger, with_logger
-using OrdinaryDiffEqTsit5
 using Printf
 using Random
 using StaticArrays
@@ -22,6 +20,7 @@ export ArmFitResult, fit_arm, fit_payload, first_guess, gravity_amplitude
 export mujoco_xml, urdf_xml, save_servos, load_servos
 
 include("optimize.jl")
+include("tsit5.jl")
 include("model.jl")
 include("signals.jl")
 include("fit.jl")

@@ -75,9 +75,10 @@ and says what the package takes from it.
   The optimizer in `src/optimize.jl`.
 - Ch. Tsitouras. *Runge-Kutta Pairs of Order 5(4) Satisfying Only the First Column
   Simplifying Assumption.* Computers and Mathematics with Applications 62(2), 2011.
-  The Tsit5 solver.
+  The adaptive solver in `src/tsit5.jl`.
 - C. Rackauckas, Q. Nie. *DifferentialEquations.jl: A Performant and Feature-Rich Ecosystem
   for Solving Differential Equations in Julia.* Journal of Open Research Software 5(1), 2017.
+  `src/tsit5.jl` takes the same steps as its Tsit5.
 - J. Revels, M. Lubin, T. Papamarkou. *Forward-Mode Automatic Differentiation in Julia.*
   2016. [arXiv:1607.07892](https://arxiv.org/abs/1607.07892).
 

@@ -57,7 +57,7 @@ The arm moves around three poses for about three minutes, then the tool fits, sc
 it kept out, and writes a calibrated MuJoCo model plus Isaac Lab and mjlab files. It also writes
 `my_arm_ranges.toml`, each value -/+ 2 standard errors, for domain randomization. Already calibrated the
 arm in LeRobot? Add `--lerobot-id my_arm` to record with its ids and limits. Keep a hand
-on the power switch the first time. The first run installs Julia, about five minutes once.
+on the power switch the first time. The first run installs Julia, about two to three minutes once.
 `so101_new_calib.xml` is the official model from the
 [SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`).
 Details: [calibration guide](docs/CALIBRATE.md).
@@ -65,7 +65,7 @@ Details: [calibration guide](docs/CALIBRATE.md).
 ## Install
 
 Python ([python/](python)). Using fitted values needs only Python; fitting runs in
-Julia, which the package installs on the first fit (about five minutes once, then a
+Julia, which the package installs on the first fit (about two to three minutes once, then a
 few seconds to start):
 
 ```sh
@@ -173,8 +173,8 @@ To cite, see [CITATION.cff](CITATION.cff).
 Validation uses the official SO-101 model by
 [TheRobotStudio](https://github.com/TheRobotStudio/SO-ARM100) and the Koch arm from
 [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie), both Apache-2.0;
-the link data in `validation/data/*/arm.toml` is derived from them. The solver and
-automatic differentiation are from the [SciML](https://sciml.ai) and
-[JuliaDiff](https://juliadiff.org) communities.
+the link data in `validation/data/*/arm.toml` is derived from them. The built-in solver
+follows the Tsit5 method of the [SciML](https://sciml.ai) OrdinaryDiffEq package, and automatic
+differentiation is from the [JuliaDiff](https://juliadiff.org) community.
 
 [MIT](LICENSE)

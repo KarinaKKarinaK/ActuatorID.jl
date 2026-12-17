@@ -171,7 +171,7 @@ function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], v
     problem = ODEProblem(arm!, x0, (t[1], t[end]), (arm, servos, t, commands, ramp))
     solution = quiet_solve(problem, t, tol)
     solution === nothing && return nothing
-    return permutedims(reduce(hcat, [x[1:n] for x in solution.u]))
+    return permutedims(reduce(hcat, [x[1:n] for x in solution]))
 end
 
 # Below this speed, in rad/s, friction lets a joint creep. The fixed-step solvers take friction

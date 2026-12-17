@@ -8,6 +8,7 @@
 - `actuatorid-export genesis values.toml --dt 0.005 --acceleration 40`: a Genesis file with the per-joint setters (kp, kv, force range, damping, frictionloss, armature) and a command filter for the delay, which Genesis lacks. `--acceleration` also adds the firmware ramp, as a small torch `FirmwareRamp`, to the Isaac Lab export. Genesis checked on a six-joint chain in Genesis 1.6.0 (`python/test_genesis.py`, skipped when Genesis is not installed); Isaac Lab checked against its source only.
 - `benchmark/startup.py` times a new user's first fit in a fresh venv and Julia depot: about 4 minutes once, almost all of it installing and precompiling Julia packages; later runs spend about 10 s starting Julia and compiling before the fits. Numbers in docs/USAGE.md.
 - `import actuatorid` sets `PYTHON_JULIACALL_HANDLE_SIGNALS` before anything can start juliacall; importing juliacall first with several Julia threads crashed the first fit.
+- Dropped the OrdinaryDiffEqTsit5 dependency: the adaptive solver is built in (`src/tsit5.jl`) and takes the same steps as Tsit5, so every result is unchanged (`benchmark/solver_compare.py`). A first install is about 50 s shorter (41 s of precompiling instead of 92 s, `benchmark/startup.py`), and a single-joint fit about 1 s faster.
 
 ## 0.17.0
 
