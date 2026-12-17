@@ -6,7 +6,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from actuatorid.export import isaaclab, load_ranges, mjlab, ranges_from, sample, save_ranges, set_values
+from actuatorid.export import genesis, isaaclab, load_ranges, mjlab, ranges_from, sample, save_ranges, set_values
 from actuatorid.sim import SO101_VALUES, DelayedCommands, apply_values, load_values, prime, save_values
 
 XML = """<mujoco><worldbody><body><joint name="elbow_flex" axis="0 1 0"/><geom size="0.05" mass="0.2"/>
@@ -108,7 +108,6 @@ for name, cfg in built["bam"].items():
         torque = m.kt * (duty * cfg.vin - m.kt * v) / m.resistance
         assert abs(duty) < 1 and np.isclose(torque, joint["kp"] * error - joint["kv"] * v, rtol=1e-4), (name, error, v)
     assert np.isclose(cfg.vin * m.kt / m.resistance, joint["limit"], rtol=1e-4)  # stall torque at full duty
-del sys.modules["isaaclab.actuators"], sys.modules["mjlab.actuator"]
 # presets load by name
 from actuatorid.sim import presets
 assert "so101_rebeldot" in presets() and load_values("so101_rebeldot")["shoulder_lift"]["kp"] > 0
@@ -124,6 +123,57 @@ assert np.max(np.abs(np.diff(goals[:, 0], 2))) / 0.001**2 <= SO101_ACCELERATION 
 ramp = FirmwareRamp([SO101_ACCELERATION, np.inf], start=[0.0, 0.0], timestep=0.001)
 both = np.array([ramp([0.2, 0.2]) for _ in range(500)])
 assert np.array_equal(both[:, 0], goals[:, 0]) and np.all(both[:, 1] == 0.2)
+
+# Genesis: valid Python carrying the fitted numbers, put in with setters the real RigidEntity has,
+# copied from Genesis-Embodied-AI/Genesis main, genesis/engine/entities/rigid_entity/rigid_entity.py (2026-12-17)
+import importlib.util
+source = genesis(dt=0.005, acceleration=SO101_ACCELERATION)
+assert compile(source, "genesis", "exec")
+names = list(values)
+assert f"KP = [{', '.join(f'{values[n]['kp']:.6g}' for n in names)}]" in source
+assert f"DELAY_STEPS = [{', '.join(str(round(values[n]['delay'] / 0.005)) for n in names)}]" in source
+assert "ACCELERATION = [39, 39" in source and "inf" in genesis()  # the shipped values carry no ramp: inf
+GENESIS = {"get_joint", "set_dofs_kp", "set_dofs_kv", "set_dofs_force_range", "set_dofs_damping", "set_dofs_frictionloss", "set_dofs_armature"}
+class Entity:
+    def __init__(self):
+        self.calls = {}
+    def __getattr__(self, name):
+        assert name in GENESIS, name
+        if name == "get_joint":
+            return lambda joint: types.SimpleNamespace(dofs_idx_local=[10 + names.index(joint)])
+        return lambda *args: self.calls.setdefault(name, args)
+has_torch = importlib.util.find_spec("torch") is not None
+if not has_torch:
+    sys.modules["torch"] = types.SimpleNamespace()  # apply() needs no torch, the command filter does
+exec(source, space := {})
+entity = Entity()
+dofs = space["apply"](entity)
+assert dofs == [10 + i for i in range(len(names))] and set(entity.calls) == GENESIS - {"get_joint"}
+assert np.allclose(entity.calls["set_dofs_kp"][0], [values[n]["kp"] for n in names], rtol=1e-5)
+assert np.allclose(entity.calls["set_dofs_force_range"][1], [values[n]["limit"] for n in names], rtol=1e-5)
+assert np.allclose(entity.calls["set_dofs_force_range"][0], [-values[n]["limit"] for n in names], rtol=1e-5)
+assert np.allclose(entity.calls["set_dofs_frictionloss"][0], [values[n]["friction"] for n in names], rtol=1e-5)
+assert all(entity.calls[k][-1] == dofs for k in entity.calls)
+# Isaac Lab with a ramp: ACCELERATION and FirmwareRamp come along, and torch only then
+assert "torch" not in isaaclab() and compile(ramped := isaaclab(acceleration=SO101_ACCELERATION), "cfg", "exec")
+assert '"elbow_flex": 39' in ramped and "class FirmwareRamp" in ramped
+if not has_torch:
+    del sys.modules["torch"]
+    print("torch not installed: the generated FirmwareRamp and Commands were not run")
+else:
+    import torch
+    # the torch ramp in the generated files moves as actuatorid.FirmwareRamp, here batched over two envs
+    reference = FirmwareRamp([SO101_ACCELERATION, np.inf], start=[0.0, 0.0], timestep=0.001)
+    copied = space["FirmwareRamp"]([SO101_ACCELERATION, float("inf")], torch.zeros(2, 2), 0.001)
+    for step in range(500):
+        command = [0.2 if step < 300 else -0.1, 0.2]
+        assert torch.allclose(copied(torch.tensor([command, command])), torch.tensor(reference(command), dtype=torch.float32).expand(2, 2), atol=1e-5)
+    # Commands holds each joint back by its own steps, and without a ramp gives the command as it was then
+    commands = space["Commands"](torch.zeros(3), steps=[0, 2, 5], acceleration=[float("inf")] * 3, timestep=0.005)
+    out = torch.stack([commands(torch.full((3,), float(k))) for k in range(10)])
+    assert torch.equal(out[:, 0], torch.arange(10.0)) and torch.equal(out[:, 1], torch.arange(10.0).sub(2).clamp(min=0))
+    assert torch.equal(out[:, 2], torch.arange(10.0).sub(5).clamp(min=0))
+    exec(ramped, {})  # the Isaac Lab file runs too, with the stand-in config classes
 from actuatorid.calibrate import read_logs
 
 with tempfile.TemporaryDirectory() as folder:
@@ -158,4 +208,5 @@ try:
 except ValueError as error:
     assert "sts3215-follower" in str(error)
 
-print("export: delays, set_values, ranges, the Isaac Lab and mjlab configs, the values library check out")
+del sys.modules["isaaclab.actuators"], sys.modules["mjlab.actuator"]
+print("export: delays, set_values, ranges, the Isaac Lab, mjlab and Genesis exports, the values library check out")

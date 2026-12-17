@@ -1,12 +1,16 @@
-"""Fitted values for Isaac Lab and mjlab, and ranges for domain randomization. Plain Python, no Julia.
+"""Fitted values for Isaac Lab, mjlab and Genesis, and ranges for domain randomization. Plain Python, no Julia.
 
 Isaac Lab 3.x: one actuator config per joint (`--kind delayed_pd`, `delayed_implicit` or
-`bam`), mjlab: one `BuiltinPositionActuatorCfg` per joint, delays in physics steps.
+`bam`), mjlab: one `BuiltinPositionActuatorCfg` per joint, Genesis: an `apply(entity)` that
+sets the gains, friction and force range, and a command filter for the delay. Delays are
+in physics steps. With `--acceleration` (or an acceleration in the values file) the Isaac
+Lab and Genesis files also carry a torch `FirmwareRamp`, the same ramp as `actuatorid.FirmwareRamp`.
 
     python -m actuatorid.export isaaclab values.toml --dt 0.005 > so101_actuators.py
     python -m actuatorid.export mjlab values.toml --dt 0.005 > so101_mjlab.py
     python -m actuatorid.export mjlab library:sts3215-follower       # no arm: measured values, see actuatorid.library
     python -m actuatorid.export library                              # list those
+    python -m actuatorid.export genesis values.toml --dt 0.005 --acceleration 39 > so101_genesis.py
 
 Domain randomization: ranges from several fits (other arms, other loads, other days), and
 a draw from them for each episode, put straight into a compiled MuJoCo model.
@@ -20,6 +24,7 @@ a draw from them for each episode, put straight into a compiled MuJoCo model.
 """
 
 import argparse
+import math
 import tomllib
 from pathlib import Path
 
@@ -38,7 +43,44 @@ def _steps(name, joint, dt, spread):
     return [round(joint["delay"] / dt)] * 2
 
 
-def isaaclab(values=SO101_VALUES, dt=0.005, ranges=None, kind="delayed_pd", vin=7.4, kp_fw=32):
+def _accelerations(table, acceleration):
+    """The ramp's limit per joint, rad/s^2: `acceleration` (one value or one per joint) or the file's, inf for none."""
+    if acceleration is None:
+        return [float(j.get("acceleration", math.inf)) for j in table.values()]
+    return [float(a) for a in np.broadcast_to(np.asarray(acceleration, dtype=float), (len(table),))]
+
+
+# The same ramp as actuatorid.FirmwareRamp, in torch, which Isaac Lab and Genesis both run on.
+_RAMP = '''
+
+class FirmwareRamp:
+    """The goal the servo really tracks: commands ramped at its acceleration limit, as actuatorid.FirmwareRamp.
+
+    Call once per physics step with the commands, shape (n_joints,) or (n_envs, n_joints),
+    and send what it returns as the position target. `reset(start, envs)` at a reset.
+    """
+
+    def __init__(self, acceleration, start, timestep):
+        start = torch.as_tensor(start, dtype=torch.float32)
+        self.acceleration = torch.as_tensor(acceleration, dtype=start.dtype, device=start.device).expand_as(start).clone()
+        self.goal, self.speed, self.timestep = start.clone(), torch.zeros_like(start), timestep
+
+    def reset(self, start, envs=...):
+        self.goal[envs], self.speed[envs] = torch.as_tensor(start, dtype=self.goal.dtype, device=self.goal.device), 0.0
+
+    def __call__(self, command):
+        a, h = self.acceleration, self.timestep
+        command, limited = torch.as_tensor(command, dtype=self.goal.dtype, device=self.goal.device), torch.isfinite(a)
+        a = torch.where(limited, a, torch.ones_like(a))
+        gap = command - self.goal
+        wanted = torch.sign(gap) * torch.minimum(torch.sqrt(2 * a * gap.abs()), gap.abs() / h)
+        self.speed += torch.clamp(wanted - self.speed, -a * h, a * h)
+        self.goal = torch.where(limited, self.goal + self.speed * h, command)
+        return self.goal.clone()
+'''
+
+
+def isaaclab(values=SO101_VALUES, dt=0.005, ranges=None, kind="delayed_pd", vin=7.4, kp_fw=32, acceleration=None):
     """Python source of Isaac Lab 3.x actuator configs, one per joint.
 
     `kind` picks the actuator:
@@ -61,16 +103,23 @@ def isaaclab(values=SO101_VALUES, dt=0.005, ranges=None, kind="delayed_pd", vin=
     and `friction` (BAM: `friction_viscous`, `friction_base`). The delay is rounded to
     physics steps of `dt` seconds; with `ranges` it is drawn per environment between the
     smallest and largest one.
+
+    Isaac Lab has no firmware ramp. With `acceleration` (rad/s^2, one value or one per
+    joint; default: the values file's) the file also defines `ACCELERATION` and a torch
+    `FirmwareRamp`: pass the targets through it in an action term's `apply_actions`, which
+    runs once per physics step, with `timestep` = sim.dt.
     """
     if kind not in ("delayed_pd", "delayed_implicit", "bam"):
         raise ValueError("kind must be delayed_pd, delayed_implicit or bam")
     table = load_values(values) if isinstance(values, (str, Path)) else values
     spread = load_ranges(ranges) if isinstance(ranges, (str, Path)) else ranges
     imports = {"delayed_pd": "DelayedPDActuatorCfg", "delayed_implicit": "DelayedImplicitActuatorCfg", "bam": "BamActuatorCfg, BamMotorCfg"}
+    ramp = _accelerations(table, acceleration)
     lines = [
         f"# Fitted with ActuatorID.jl. Delays in physics steps of {dt} s: set sim.dt = {dt}.",
         "# Field names of Isaac Lab 3.x; 2.x calls actuator_effort_limit effort_limit and friction is not a torque there.",
         f"from isaaclab.actuators import {imports[kind]}",
+        *(["import torch"] if any(map(math.isfinite, ramp)) else []),
         "",
         "ACTUATORS = {",
     ]
@@ -104,7 +153,13 @@ def isaaclab(values=SO101_VALUES, dt=0.005, ranges=None, kind="delayed_pd", vin=
                 f"        armature={joint['armature']:.6g},",
             ]
         lines += [f"        min_delay={low},", f"        max_delay={high},", "    ),"]
-    return "\n".join(lines + ["}", ""])
+    lines.append("}")
+    if any(map(math.isfinite, ramp)):
+        lines += ["", "# firmware acceleration limit per joint, rad/s^2 (inf: none), for FirmwareRamp(ACCELERATION_LIST, start, sim.dt)",
+                  "ACCELERATION = {" + ", ".join(f'"{n}": {_number(a)}' for n, a in zip(table, ramp)) + "}",
+                  "ACCELERATION_LIST = list(ACCELERATION.values())"]
+        lines += _RAMP.split("\n")[1:-1]
+    return "\n".join(lines + [""])
 
 
 def mjlab(values=SO101_VALUES, dt=0.005, ranges=None):
@@ -140,6 +195,82 @@ def mjlab(values=SO101_VALUES, dt=0.005, ranges=None):
             "    ),",
         ]
     return "\n".join(lines + [")", ""])
+
+
+def _number(x):
+    return f"{x:.6g}" if math.isfinite(x) else "float(\"inf\")"
+
+
+def genesis(values=SO101_VALUES, dt=0.005, acceleration=None):
+    """Python source that puts fitted values into a built Genesis rigid entity, and filters its commands.
+
+    Genesis' position control is an explicit PD law, computed each substep from the target
+    set by `control_dofs_position`: kp * (target - q) - kv * v, clipped to the force range.
+    So `kp`, `kv` and `limit` go to `set_dofs_kp`, `set_dofs_kv` and `set_dofs_force_range`,
+    the joint's damping and friction to `set_dofs_damping` and `set_dofs_frictionloss`, the
+    armature to `set_dofs_armature`. Genesis has no actuator delay: `Commands` holds each
+    joint's command back by its delay, rounded to steps of `dt` (one `scene.step()`, set
+    with `gs.options.SimOptions(dt=dt)`), and with `acceleration` (rad/s^2, one value or
+    one per joint; default: the values file's) ramps it as the servo firmware does.
+    """
+    table = load_values(values) if isinstance(values, (str, Path)) else values
+    names = list(table)
+    ramp = _accelerations(table, acceleration)
+    column = lambda key: "[" + ", ".join(f"{table[n][key]:.6g}" for n in names) + "]"
+    lines = [
+        f"# Fitted with ActuatorID.jl. Delays in steps of {dt} s: build the scene with gs.options.SimOptions(dt={dt}).",
+        "import torch",
+        "",
+        "JOINTS = [" + ", ".join(f'"{n}"' for n in names) + "]",
+        f"KP = {column('kp')}  # set_dofs_kp, N m/rad",
+        f"KV = {column('kv')}  # set_dofs_kv, N m s/rad",
+        f"LIMIT = {column('limit')}  # set_dofs_force_range(-LIMIT, LIMIT), N m",
+        f"DAMPING = {column('damping')}  # set_dofs_damping, N m s/rad",
+        f"FRICTION = {column('friction')}  # set_dofs_frictionloss, N m",
+        f"ARMATURE = {column('armature')}  # set_dofs_armature, kg m^2",
+        "DELAY_STEPS = [" + ", ".join(str(_steps(n, table[n], dt, None)[0]) for n in names) + "]",
+        "ACCELERATION = [" + ", ".join(map(_number, ramp)) + "]  # rad/s^2, inf: no ramp",
+        f"DT = {dt}",
+        "",
+        "",
+        "def apply(entity):",
+        '    """Put the values into a built entity; returns the local dof index of each joint, for control_dofs_position."""',
+        "    dofs = [entity.get_joint(name).dofs_idx_local[0] for name in JOINTS]",
+        "    entity.set_dofs_kp(KP, dofs)",
+        "    entity.set_dofs_kv(KV, dofs)",
+        "    entity.set_dofs_force_range([-x for x in LIMIT], LIMIT, dofs)",
+        "    entity.set_dofs_damping(DAMPING, dofs)",
+        "    entity.set_dofs_frictionloss(FRICTION, dofs)",
+        "    entity.set_dofs_armature(ARMATURE, dofs)",
+        "    return dofs",
+        "",
+        "",
+        "class Commands:",
+        '    """Each joint\'s command held back by its delay, then ramped. Once per scene.step():',
+        "",
+        "        commands = Commands(start=entity.get_dofs_position(dofs))",
+        "        entity.control_dofs_position(commands(action), dofs)",
+        "        scene.step()",
+        "",
+        "    Until a command is old enough, the first one given is used. `reset(start)` at a reset.",
+        '    """',
+        "",
+        "    def __init__(self, start, steps=DELAY_STEPS, acceleration=ACCELERATION, timestep=DT):",
+        "        self.steps, self.history = torch.as_tensor(steps), []",
+        "        self.ramp = FirmwareRamp(acceleration, start, timestep)",
+        "",
+        "    def reset(self, start, envs=...):",
+        "        self.history = []",
+        "        self.ramp.reset(start, envs)",
+        "",
+        "    def __call__(self, command):",
+        "        command = torch.as_tensor(command, dtype=self.ramp.goal.dtype, device=self.ramp.goal.device)",
+        "        self.history = (self.history + [command.clone()])[-(int(self.steps.max()) + 1):]",
+        "        past = torch.stack(self.history).movedim(0, -1)  # (..., n_joints, history)",
+        "        age = (len(self.history) - 1 - self.steps.to(command.device)).clamp(min=0).expand(command.shape)",
+        "        return self.ramp(past.gather(-1, age.unsqueeze(-1)).squeeze(-1))",
+    ]
+    return "\n".join(lines + _RAMP.split("\n")[1:])
 
 
 def ranges_from(files, margin=0.0):
@@ -221,10 +352,15 @@ def main():
     isaac.add_argument("--kind", default="delayed_pd", choices=["delayed_pd", "delayed_implicit", "bam"], help="actuator model, see isaaclab()")
     isaac.add_argument("--vin", type=float, default=7.4, help="bam: supply voltage, V")
     isaac.add_argument("--kp-fw", type=float, default=32, help="bam: the servo's P setting")
+    isaac.add_argument("--acceleration", type=float, default=None, help="firmware acceleration limit, rad/s^2 (about 39 on the SO-101): adds FirmwareRamp; default: the values file's")
     lab = sub.add_parser("mjlab", help="print mjlab actuator configs")
     lab.add_argument("values", nargs="?", default=SO101_VALUES)
     lab.add_argument("--dt", type=float, default=0.005, help="physics step of the mjlab simulation, s")
     lab.add_argument("--ranges", default=None, help="ranges file: the span of the delay")
+    gen = sub.add_parser("genesis", help="print Genesis setters and a command filter")
+    gen.add_argument("values", nargs="?", default=SO101_VALUES)
+    gen.add_argument("--dt", type=float, default=0.005, help="time of one scene.step() in the Genesis simulation, s")
+    gen.add_argument("--acceleration", type=float, default=None, help="firmware acceleration limit, rad/s^2 (about 39 on the SO-101); default: the values file's, none if it has none")
     spread = sub.add_parser("ranges", help="write ranges for domain randomization from several fits")
     spread.add_argument("values", nargs="+")
     spread.add_argument("--margin", type=float, default=0.0)
@@ -232,7 +368,7 @@ def main():
     sub.add_parser("library", help="list the shipped values per servo and arm role")
     args = parser.parse_args()
     if args.command == "isaaclab":
-        print(isaaclab(args.values, args.dt, args.ranges, args.kind, args.vin, args.kp_fw), end="")
+        print(isaaclab(args.values, args.dt, args.ranges, args.kind, args.vin, args.kp_fw, args.acceleration), end="")
     elif args.command == "mjlab":
         print(mjlab(args.values, args.dt, args.ranges), end="")
     elif args.command == "library":
@@ -241,6 +377,8 @@ def main():
         for name in library.entries():
             meta = library.metadata(*name.split("-", 1))
             print(f"library:{name}  {meta['arm']}, {meta['date']}, held-out {meta['heldout_mrad']} mrad, from {meta['source']}")
+    elif args.command == "genesis":
+        print(genesis(args.values, args.dt, args.acceleration), end="")
     else:
         if len(args.values) < 2:
             parser.error("ranges need at least two fits")

@@ -101,15 +101,54 @@ It fits all episodes but the last, prints the error on the last one, and writes
 `my_arm_model.xml`, a calibrated copy of the model with the delays in it.
 [Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes, no install: paste the name of your own LeRobot dataset into the form to fit your arm.
 
-## Isaac Lab, mjlab and domain randomization
+## Isaac Lab, mjlab, Genesis and domain randomization
 
-**Training in Isaac Lab, mjlab, or with domain randomization?** The same values, without Julia:
+**Training in Isaac Lab, mjlab, Genesis, or with domain randomization?** The same values, without Julia:
 
 ```sh
 actuatorid-export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py   # one DelayedPDActuatorCfg per joint
 actuatorid-export isaaclab my_arm.toml --kind delayed_implicit             # or PD in the solver; or --kind bam
 actuatorid-export mjlab my_arm.toml --dt 0.005 > my_arm_mjlab.py           # mjlab, delay as its command lag
+actuatorid-export genesis my_arm.toml --dt 0.005 --acceleration 39 > my_arm_genesis.py   # Genesis setters, delay and ramp
 ```
+
+In Genesis, after `scene.build()`:
+
+```python
+from my_arm_genesis import Commands, apply
+dofs = apply(arm)                                   # arm = scene.add_entity(gs.morphs.MJCF(...))
+commands = Commands(start=arm.get_dofs_position(dofs))
+while running:
+    arm.control_dofs_position(commands(action), dofs)   # once per scene.step()
+    scene.step()
+```
+
+| Fitted | Isaac Lab (`delayed_pd`) | Genesis | MuJoCo |
+|---|---|---|---|
+| `kp` | `stiffness` | `set_dofs_kp` | position actuator `kp` |
+| `kv` | `damping` | `set_dofs_kv` | position actuator `kv` |
+| `limit` | `actuator_effort_limit` (`joint_effort_limit` for `delayed_implicit`) | `set_dofs_force_range(-limit, limit)` | `forcerange` |
+| `damping` | `viscous_friction` | `set_dofs_damping` | joint `damping` |
+| `friction` | `friction` | `set_dofs_frictionloss` | joint `frictionloss` |
+| `armature` | `armature` | `set_dofs_armature` | joint `armature` |
+| `delay` | `min_delay`, `max_delay`, physics steps | `Commands`, steps of `dt` | actuator `delay` |
+| `acceleration` | `FirmwareRamp` in the file | `FirmwareRamp` inside `Commands` | `actuatorid.FirmwareRamp` |
+
+- Units are SI throughout: N m/rad, N m s/rad, N m, kg m^2, s. Gains are joint-space
+  torques, not the servo's register values, so no unit conversion is needed.
+- Both PD laws are kp * (target - q) - kv * v, clipped at the limit. Isaac Lab's
+  `delayed_pd` and Genesis compute it explicitly each physics step (Genesis each
+  substep); `delayed_implicit` and MuJoCo put it in the solver. At large `kv` or `dt` the
+  explicit form can ring where the implicit one does not: keep `dt` at 5 ms or less.
+- Neither has a firmware ramp. The file carries a torch `FirmwareRamp` with the same
+  math as `actuatorid.FirmwareRamp` when `--acceleration` is given or the values file has
+  one. In Isaac Lab, ramp the targets in an action term's `apply_actions`, which runs once
+  per physics step, with `timestep` = `sim.dt`.
+- Genesis has no actuator delay, so `Commands` holds each joint back by its own number of
+  steps. Delays are rounded to whole steps of `dt`: pass the `dt` the scene runs at.
+- The Isaac Lab export is checked against the Isaac Lab sources, not run in Isaac Lab. The
+  Genesis export was run in Genesis 1.6.0 on a six-joint chain with the SO-101 joint
+  names (`python python/test_genesis.py`), not on the full SO-101 model.
 
 ```python
 from actuatorid.export import load_ranges, sample, set_values
