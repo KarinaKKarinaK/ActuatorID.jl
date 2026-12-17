@@ -372,7 +372,8 @@ same robot holding a known payload ([`with_payload`](@ref)). Fitting logs with a
 without a payload together pins the position gain, which a single load cannot.
 
 The search stops after `iterations`, or when a step improves the squared error by less than
-the share `tolerance`.
+the share `tolerance`. `errors = false` skips the standard errors (`NaN`), which cost about one
+step of the search.
 
 `window`, in seconds, cuts every longer log into pieces that start from the measured
 angles and speed. The pieces are simulated in parallel (start Julia with `-t auto`), so
@@ -406,7 +407,7 @@ end
 function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptive, step = 0.001,
         start = first_guess(arm, logs[1].t, logs[1].commands, logs[1].angles; hold),
         free = DEFAULT_FREE, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf, drive_gain = nothing,
-        acceleration = nothing, tolerance = 1e-9)
+        acceleration = nothing, tolerance = 1e-9, errors = true)
     n = length(arm)
     for log in logs
         size(log.commands) == size(log.angles) == (length(log.t), n) ||
@@ -470,6 +471,7 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
     samples = sum(length(log.t) for log in logs)
     rmse = [sqrt(sum(sum(abs2, model[:, i] .- log.angles[:, i]) for (model, log) in zip(models, logs)) / samples)
             for i in 1:n]
+    errors || return ArmFitResult(servos, fill(JointServo(fill(NaN, 8)...), n), free, rmse, converged)
 
     # standard errors from the sensitivity of all joint angles to each fitted value
     q = [getfield(servos[joint], name) for joint in 1:n for name in own]
@@ -480,12 +482,12 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
         return reduce(vcat, [vec(model) for model in models]) .- measured
     end
     jacobian = ForwardDiff.jacobian(miss, q, ForwardDiff.JacobianConfig(miss, q, ForwardDiff.Chunk(min(length(q), 14))))
-    errors = errors_from(jacobian, q, miss(q))
+    bars = errors_from(jacobian, q, miss(q))
     stderr = map(1:n) do joint
         values = map(SERVO_FIELDS) do name
             i = findfirst(==(name), own)
-            i !== nothing ? errors[(joint-1)*length(own)+i] :
-            tied && name === :armature ? errors[end] : NaN
+            i !== nothing ? bars[(joint-1)*length(own)+i] :
+            tied && name === :armature ? bars[end] : NaN
         end
         JointServo(values...)
     end
@@ -510,16 +512,19 @@ Returns the chosen acceleration (one value, or one per joint), its fit, and the 
 limit cuts held-out error by a third; on six public LeRobot datasets a fixed limit made it
 worse, so fit it rather than assume it.
 """
-function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), screen = 8, iterations = 50, tolerance = 1e-4, kwargs...)
+function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), screen = 8, iterations = 50, tolerance = 1e-4,
+        errors = true, kwargs...)
     logs = collect(logs)
     error_left(r) = sqrt(sum(abs2, r.rmse) / length(r.rmse))
-    short(a; more...) = fit_arm(arm, logs; kwargs..., tolerance, acceleration = a, iterations = min(screen, iterations), more...)
+    # standard errors only for the fit kept, below
+    short(a; more...) = fit_arm(arm, logs; kwargs..., tolerance, errors = false, acceleration = a, iterations = min(screen, iterations), more...)
     limits = Any[candidates...]
-    fits = [short(a) for a in limits]
+    # the candidates are fitted side by side: each fit alone leaves threads idle between its windows
+    fits = fetch.([Threads.@spawn short(a) for a in limits])
     best = argmin(error_left.(fits))
     pick = map(1:length(arm)) do j
-        errors = [r.rmse[j] for r in fits]
-        minimum(errors) < 0.8 * errors[best] ? argmin(errors) : best
+        joint_errors = [r.rmse[j] for r in fits]
+        minimum(joint_errors) < 0.8 * joint_errors[best] ? argmin(joint_errors) : best
     end
     # 8 iterations from a neutral start can rank two limits the wrong way round (the leader:
     # 80 ahead of 40 after the screen, 40 ahead once both finish), so the runner-up is finished too
@@ -532,10 +537,14 @@ function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.
     end
     left = error_left.(fits)
     # a short fit is too rough to tell these apart: finish them all
-    finished = iterations <= screen ? fits[finals] : [fit_arm(arm, logs; kwargs..., tolerance, acceleration = limits[k],
-        iterations = iterations - screen, start = fits[k].servos) for k in finals]
+    finished = iterations <= screen ? fits[finals] : fetch.([Threads.@spawn fit_arm(arm, logs; kwargs..., tolerance, errors = false,
+        acceleration = limits[k], iterations = iterations - screen, start = fits[k].servos) for k in finals])
     winner = argmin(error_left.(finished))
     best, result = finals[winner], finished[winner]
+    if errors  # no further steps, only the standard errors at the values found
+        bars = fit_arm(arm, logs; kwargs..., acceleration = limits[best], iterations = 0, start = result.servos).stderr
+        result = ArmFitResult(result.servos, bars, result.free, result.rmse, result.converged)
+    end
     return limits[best], result, collect(zip(limits, left))
 end
 

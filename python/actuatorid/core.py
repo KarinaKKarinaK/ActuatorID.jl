@@ -93,24 +93,30 @@ def _per_joint(acceleration, joints):
 
 
 _fit_arm = jl.seval("""
-function (path, ts, commands, angles, start, free, tie_armature, hold, window, iterations, acceleration)
+function (path, ts, commands, angles, start, free, tie_armature, hold, window, iterations, acceleration, tolerance, errors, separately)
     arm, joints = load_arm(path)
     names = [joint["name"] for joint in joints]
     logs = [(; t = collect(Float64, t), commands = Matrix{Float64}(u), angles = Matrix{Float64}(q)) for (t, u, q) in zip(ts, commands, angles)]
     servos = [JointServo(; (Symbol(k) => Float64(v) for (k, v) in joint)...) for joint in start]
-    options = (; start = servos, hold, solver = :semi_implicit, tie_armature, free = Tuple(Symbol.(free)), iterations, window)
-    if acceleration == "fit"
-        chosen, result, tried = fit_acceleration(arm, logs; options...)
-    else
-        chosen, result, tried = acceleration, fit_arm(arm, logs; acceleration, options...), []
-    end
+    options = (; start = servos, hold, solver = :semi_implicit, tie_armature, free = Tuple(Symbol.(free)), iterations, window, errors)
+    tolerance === nothing || (options = (; options..., tolerance))
     each(a) = a === nothing ? fill(Inf, length(arm)) : a isa Number ? fill(Float64(a), length(arm)) : collect(Float64, a)
-    return names, result, mujoco_xml(names, result.servos), each(chosen), [(each(a), e) for (a, e) in tried]
+    function fitted(logs)
+        if acceleration == "fit"
+            chosen, result, tried = fit_acceleration(arm, logs; options...)
+        else
+            chosen, result, tried = acceleration, fit_arm(arm, logs; acceleration, options...), []
+        end
+        return names, result, mujoco_xml(names, result.servos), each(chosen), [(each(a), e) for (a, e) in tried]
+    end
+    # logs fitted alone run side by side: a short log has too few windows to fill the threads
+    return separately ? fetch.([Threads.@spawn fitted([log]) for log in logs]) : [fitted(logs)]
 end
 """)
 
 
-def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, window=float("inf"), iterations=100, acceleration=None):
+def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, window=float("inf"), iterations=100, acceleration=None,
+            tolerance=None, errors=True, separately=False):
     """Fit the actuators of a whole arm, all joints moving at once.
 
     `arm_toml` describes the links (as `validation/mujoco_arm.py` writes it from a
@@ -122,7 +128,10 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
     fitted in parallel: use about 10 for teleoperated episodes. `acceleration` (rad/s^2, one
     number or one per joint) puts the servos' acceleration limit in front of the motors
     (SO101_ACCELERATION on the SO-101); "fit" chooses it on these logs, per joint if the
-    servos differ.
+    servos differ. `tolerance` stops the search once a step improves the squared error by less
+    than that share (default: Julia's, 1e-4 when choosing the limit); `errors=False` skips the
+    standard errors (nan), which cost about one step of the search. `separately=True` fits every
+    log alone, all at once, and returns a list of such dicts, one per log.
 
     Returns a dict with `joints` (name, fitted values and standard errors of every
     joint), `rmse` per joint in radians, `converged`, and `mujoco_xml`, the joint and
@@ -133,7 +142,7 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
     if isinstance(logs, dict):
         logs = [logs]
     as_list = jl.seval("(items...) -> collect(Any, items)")
-    names, result, xml, limits, tried = _fit_arm(
+    fits = _fit_arm(
         str(arm_toml),
         as_list(*[np.asarray(log["t"], float) for log in logs]),
         as_list(*[np.asarray(log["commands"], float) for log in logs]),
@@ -145,14 +154,19 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
         float(window),
         int(iterations),
         "fit" if isinstance(acceleration, str) and acceleration == "fit" else _limits(_per_joint(acceleration, len(start))),
+        None if tolerance is None else float(tolerance),
+        bool(errors),
+        bool(separately),
     )
-    limits = np.asarray(limits, dtype=float)
-    joints = [
-        {"name": str(name), "values": {f: float(getattr(servo, f)) for f in _SERVO}, "stderr": {f: float(getattr(error, f)) for f in _SERVO}}
-        for name, servo, error in zip(names, result.servos, result.stderr)
-    ]
-    return {"joints": joints, "rmse": [float(v) for v in result.rmse], "converged": bool(result.converged), "mujoco_xml": str(xml),
-            "acceleration": limits, "tried": [(np.asarray(a, dtype=float), float(e)) for a, e in tried]}
+    out = []
+    for names, result, xml, limits, tried in fits:
+        joints = [
+            {"name": str(name), "values": {f: float(getattr(servo, f)) for f in _SERVO}, "stderr": {f: float(getattr(error, f)) for f in _SERVO}}
+            for name, servo, error in zip(names, result.servos, result.stderr)
+        ]
+        out.append({"joints": joints, "rmse": [float(v) for v in result.rmse], "converged": bool(result.converged), "mujoco_xml": str(xml),
+                    "acceleration": np.asarray(limits, dtype=float), "tried": [(np.asarray(a, dtype=float), float(e)) for a, e in tried]})
+    return out if separately else out[0]
 
 
 def describe_acceleration(limits):

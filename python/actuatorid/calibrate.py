@@ -64,11 +64,15 @@ def fit(args, logs, start):
 
 
 def fit_each(args, logs, joints, acceleration):
-    """Each log fitted alone from the joint fit's values, with its acceleration limit, for `ranges.from_logs`."""
+    """Each log fitted alone from the joint fit's values, with its acceleration limit, for `ranges.from_logs`.
+
+    All at once and without standard errors. They start near their optimum, so they stop once a step gains
+    less than 1e-6 of the error: on the 2026-12-15 leader logs a quarter of the time, ranges within 1.4%."""
     import actuatorid
 
     start = [joint["values"] for joint in joints]
-    return [actuatorid.fit_arm(args.arm, log, start, window=10.0, iterations=40, acceleration=acceleration)["joints"] for log in logs]
+    return [fit["joints"] for fit in actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=acceleration,
+                                                         tolerance=1e-6, errors=False, separately=True)]
 
 
 def main(argv=None):
@@ -96,7 +100,7 @@ def main(argv=None):
     parser.add_argument("--ranges-k", type=float, default=2.0, help="width of the ranges file, in standard errors each side; 0 skips it")
     parser.add_argument("--ranges-per-log", action=argparse.BooleanOptionalAction, default=True,
                         help="with 3 or more logs to fit on, also fit each alone and widen the ranges to hold the spread between them (default; "
-                        "in simulation 2 to 3 times the time of the fit itself)")
+                        "about a fifth more time)")
     args = parser.parse_args(argv)
     arm_name = "koch" if args.servos == "dynamixel" else "so101"
     args.arm = args.arm or HERE / f"{arm_name}.toml"
