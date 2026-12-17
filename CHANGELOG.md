@@ -43,7 +43,7 @@ Policies train with the fitted firmware ramp, full logs carry servo temperature,
 - `--record --telemetry` (Feetech) also logs every servo's speed (rad/s), load (fraction of full drive), voltage, current (A) and temperature (C) each tick, as `speed_<joint>` and so on after `t_read`, from the same sync read (about 0.8 ms more bus time per tick). Off by default: on the leader, logs recorded this way fitted with about twice the elbow damping of plain logs at the same temperature, so the longer read may change what the fit sees. To be checked on hardware before it becomes the default.
 - `hardware/log_feetech_arm.py --full` and `hardware/teleoperate.py --full` record each servo's temperature every tick (`temperature_<joint>`, C), from the same sync read, at no extra bus time.
 - `hardware/logs_2026_12_15/`: all logs, fits and blinded keys of the 2026-12-15 session, with a README.
-- Session 2026-12-15 (`hardware/results/so101_session_2026-12-15.md`): fresh fits 4.2 (follower) and 6.8 mrad (leader), a measured repeatability floor of 2.2 mrad, and a blinded policy test. Train policies on ActuatorID values with the fitted acceleration ramp: without it the policy tracked at 33.4 mrad, with it 8.5 (mujoco.sysid 9.6).
+- Session 2026-12-15 (`hardware/results/so101_session_2026-12-15.md`): fresh fits 4.2 (follower) and 6.8 mrad (leader), a measured repeatability floor of 2.2 mrad, and a blinded policy test. Train policies on ActuatorID values with the fitted acceleration ramp: without it the policy tracked at 33.4 mrad, with it 8.4 (mujoco.sysid 9.6).
 - `--record` logs get a `t_read` column: the time the positions came back, next to `t`, the time the goals were sent. The angles were read 0.3 to 1.1 ms after `t`, and up to 41 ms on a slow read; the new column lets a fit use the true sample time. `t` keeps its meaning, so older logs stay comparable.
 - `--record` writes `temperatures.csv`: every servo's temperature at the start and end of each log.
 - `--record` replaces the big steps at the high pose with a second random move. Left out of the fit, those steps lowered held-out error on both followers and the leader (0.1 to 0.15 mrad); to be confirmed on new recordings.
@@ -144,8 +144,7 @@ One command calibrates an SO-100 or SO-101: `actuatorid-calibrate --record PORT 
   In MuJoCo against held-out real logs: hand motion 6.1 to 4.6 mrad, 250 g payload 8.5 to 7.3,
   second-day step moves 9.6 to 9.0 (`hardware/compare_mujoco.py`). New values
   `so101_calibrated_mixed_ramp.toml`, `so101_calibrated_loads_ramp.toml` (and `_stickslip`).
-- The real SO-101 repeats a move to 2.5 mrad across days, so about 96% of the model's error
-  is deterministic and can still be learned.
+- The real SO-101 repeats a move to 2.9 mrad across days (1.9 to 3.7 per log, `hardware/day_to_day.py`).
 - `learned_policy.py lm`: policy training by Levenberg-Marquardt in MuJoCo itself, the
   Jacobian by finite differences of rollouts, MuJoCo's own delay and the ramp included.
   New policies `learned_mujoco_ramp.csv` (2.6 mrad with the ramp) and

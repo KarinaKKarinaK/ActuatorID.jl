@@ -8,7 +8,7 @@ These numbers and tables were the results section of the README.
 
 | | |
 |---|---|
-| **51 to 8 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration, on 38 logs in three poses recorded a day after the fit |
+| **51 to 8 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration (50.7 to 8.2), on 42 logs in three poses recorded a day after the fit (`hardware/second_day.sh`) |
 | **39 to 5 mrad** | the same on natural motion: a leader arm moved by hand, five runs in no fit (the fit saw a sixth such run), with the servos' acceleration limit in the model |
 | **16.9 to 3.8 mrad** | tracking error of a real SO-101 following a path, commands designed in the stock model and in the calibrated one |
 | **4.3 against 6.3 to 6.4** | the same test from one `--record` command, against `mujoco.sysid` fitted on the same logs; on a second arm 11.6 to 12.5 against 13.3 to 14.7. Ahead in all twelve rounds |
@@ -101,7 +101,8 @@ is left is the elbow, whose motor runs hot holding the arm up; at 57 °C its err
 **With the servos' acceleration limit.** The SO-101's servos do not jump to a new command:
 they ramp toward it at about 39 rad/s². Put in front of the motors (`acceleration = 39.0` in
 `fit_arm` and `simulate_arm`, `FirmwareRamp` in Python), it is the largest single gain since
-the delay. The real arm repeats a move to 2.5 mrad from one day to the next, so nearly all
+the delay. The real arm repeats a move to 2.9 mrad from one day to the next
+([table](../hardware/results/so101_day_to_day.md), `hardware/day_to_day.py`), so most
 of the error left is in the model, not noise. Same logs, same MuJoCo replay
 ([table](../hardware/results/so101_compare_mujoco.md), `hardware/compare_mujoco.py`):
 
@@ -116,7 +117,7 @@ of the error left is in the model, not noise. Same logs, same MuJoCo replay
 How 39 was found, in full: a grid of values was scored on the held-out logs above (39 and 40
 came out best), so those logs helped pick it. A recording made afterwards and in no fit
 settles it: replaying one step log on the arm, the ramp takes the error from 7.5 to 4.9 mrad
-([check](../hardware/results/so101_ramp_check.md)). The limit is the one the servos' registers
+([check](../hardware/results/so101_ramp_check.md), `hardware/ramp_check.py`). The limit is the one the servos' registers
 give, and it depends on them: record an arm with the Acceleration it will run with
 ([registers](../hardware/results/acceleration_registers.md)). `mujoco.sysid` has no
 such ramp; given ramped commands it would likely gain too (not tried). Fits in the package's simulator: [so101_firmware_ramp.md](../hardware/results/so101_firmware_ramp.md).

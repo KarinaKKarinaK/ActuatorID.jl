@@ -1,6 +1,8 @@
 Six episodes of lerobot/svla_so101_pickplace (Hugging Face hub, an SO-100 follower teleoperated at 30 frames per second),
 converted with a nominal joint range of 200 degrees. Fitted on episodes 0 to 3, error on episodes 4 and 5 in nominal mrad RMS.
 The gripper closes on objects in these episodes, which no actuator model predicts.
+Converted with `hardware/lerobot_to_csv.py` and fitted with `julia --project -t auto hardware/fit_lerobot.jl episodes`
+(commands in that script's header).
 
 | Joint | No model | Fitted | Time constant, ms | Delay, ms |
 |---|---|---|---|---|
