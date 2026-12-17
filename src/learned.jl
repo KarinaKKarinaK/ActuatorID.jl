@@ -86,7 +86,7 @@ end
 
 """
     fit_friction(t, command, angle; physical = fit(t, command, angle), hidden = 6,
-                 penalty = 1e-4, iterations = 300, rng = Random.Xoshiro(0))
+                 penalty = 1e-4, iterations = 300, rng = Random.Xoshiro(0), starts = 3)
 
 Refine a physical fit with a learned friction term. Starting from `physical`, the
 physical parameters and a small neural network of joint speed are fitted together.
@@ -95,10 +95,11 @@ extra resistance when the joint starts to move.
 
 `penalty` keeps the network small: it only grows where that lowers the error by more
 than it costs, so a joint the physical model already describes gets a network close
-to zero. Trust the learned curve only over the speeds present in the log.
+to zero. The network is fitted from `starts` random starts and the best is kept.
+Trust the learned curve only over the speeds present in the log.
 """
 function fit_friction(t, command, angle; physical::FitResult = fit(t, command, angle), hidden = 6,
-        penalty = 1e-4, iterations = 300, max_delay = 0.2, rng = Random.Xoshiro(0))
+        penalty = 1e-4, iterations = 300, max_delay = 0.2, rng = Random.Xoshiro(0), starts = 3)
     free = physical.free
     count = length(free)
     rates = diff(angle) ./ diff(t)
@@ -116,9 +117,11 @@ function fit_friction(t, command, angle; physical::FitResult = fit(t, command, a
         return vcat((model .- angle) ./ scale, sqrt(penalty / weights) .* net.weights)
     end
 
-    x0 = vcat([encode(name, getfield(physical.params, name), max_delay) for name in free],
-        initial_weights(hidden, rng))
-    x, _, converged = levenberg_marquardt(residual, x0; iterations)
+    # a few network starts, the best kept: one start can stall in a local minimum, and which
+    # one does changes with the last bits of floating point on a given machine
+    physical_x = [encode(name, getfield(physical.params, name), max_delay) for name in free]
+    results = [levenberg_marquardt(residual, vcat(physical_x, initial_weights(hidden, rng)); iterations) for _ in 1:starts]
+    x, _, converged = results[argmin([cost for (_, cost, _) in results])]
     p = with_free(physical.params, free, x[1:count], max_delay)
     net = FrictionNet(x[count+1:end], hidden, speed_scale)
     model = simulate(p, t, command; angle0 = angle[1], extra_friction = net)
