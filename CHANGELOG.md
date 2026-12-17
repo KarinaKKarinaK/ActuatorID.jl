@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
+
+Calibrate from a LeRobot setup, use measured values without an arm, export to Genesis, get randomization ranges from every fit, and install faster.
 
 - `actuatorid-calibrate --lerobot-id my_arm [--lerobot-robot so101_follower|so101_leader]` reads the arm's LeRobot calibration JSON (no LeRobot install needed): it sets the servo ids, refuses to record if the limits stored in the servos differ, and fills in `--range-deg` for LeRobot files.
 - Values library: `actuatorid.library.get("sts3215", role="follower")`, and `library:sts3215-follower` or `library:sts3215-leader` wherever a values file is taken (`actuatorid-export`, `calibrated_model`), listed by `actuatorid-export library`. Starts from the 2026-12-15 SO-101 follower and leader `--record` fits, for a calibrated model without an arm.
