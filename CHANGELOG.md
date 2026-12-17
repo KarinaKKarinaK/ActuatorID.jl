@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
+
+Policies train with the fitted firmware ramp, full logs carry servo temperature, and the 2026-12-15 session is in the repo.
 
 - `--record PORT --servos dynamixel` records a Dynamixel X-series arm (Koch v1.1) with the same plan and safety checks, and fits it with the Koch links. Own Protocol 2.0 code over pyserial; each servo's operating mode and firmware profile go to `servos.csv`. Not run on hardware; checked on a simulated bus (`python/test_record_dynamixel.py`).
 - `hardware/learned_policy.py` builds its training model with the acceleration ramp the fit found, unless told otherwise (`acceleration=None`). Values without a ramp (mujoco.sysid, stock) are unchanged.
