@@ -10,7 +10,7 @@ columns t, command_<joint> and angle_<joint>, angles in radians from the model's
 log is kept out of the fit and scored. The acceleration limit is chosen on the fitted logs.
 
 Writes my_arm.toml (the values), my_arm_ranges.toml (domain randomization ranges from the
-fit's error bars), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py, my_arm_mjlab.py and my_arm_genesis.py
+fit's error bars and, with 3 or more logs to fit on, the spread between logs fitted alone), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py, my_arm_mjlab.py and my_arm_genesis.py
 (actuator configs), and with --model a calibrated copy of the model.
 
 With --lerobot-id the arm's LeRobot calibration is read (see actuatorid.lerobot): servo ids,
@@ -63,6 +63,14 @@ def fit(args, logs, start):
     return result, result["acceleration"]
 
 
+def fit_each(args, logs, joints, acceleration):
+    """Each log fitted alone from the joint fit's values, with its acceleration limit, for `ranges.from_logs`."""
+    import actuatorid
+
+    start = [joint["values"] for joint in joints]
+    return [actuatorid.fit_arm(args.arm, log, start, window=10.0, iterations=40, acceleration=acceleration)["joints"] for log in logs]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs; the last log is the test")
@@ -86,6 +94,9 @@ def main(argv=None):
     parser.add_argument("--compare", metavar="VALUES", default=None, help="also score these values on the log kept out, unfitted: a values file "
                         "or a library entry such as library:sts3215-follower, to see how far they are from this arm")
     parser.add_argument("--ranges-k", type=float, default=2.0, help="width of the ranges file, in standard errors each side; 0 skips it")
+    parser.add_argument("--ranges-per-log", action=argparse.BooleanOptionalAction, default=True,
+                        help="with 3 or more logs to fit on, also fit each alone and widen the ranges to hold the spread between them (default; "
+                        "in simulation 2 to 3 times the time of the fit itself)")
     args = parser.parse_args(argv)
     arm_name = "koch" if args.servos == "dynamixel" else "so101"
     args.arm = args.arm or HERE / f"{arm_name}.toml"
@@ -149,6 +160,7 @@ def main(argv=None):
     from .core import describe_acceleration
 
     result, acceleration = fit(args, logs[:-1], start)
+    per_log = fit_each(args, logs[:-1], result["joints"], acceleration) if args.ranges_k > 0 and args.ranges_per_log and len(logs) > 3 else None
 
     test = logs[-1]
     model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=acceleration)
@@ -182,8 +194,10 @@ def main(argv=None):
     Path(f"{out}_genesis.py").write_text(genesis(f"{out}.toml", args.dt))
     print(f"wrote {out}.toml, {out}.xml, {out}_isaaclab.py, {out}_mjlab.py, {out}_genesis.py")
     if args.ranges_k > 0:
-        ranges.save(ranges.from_fit(result["joints"], args.ranges_k), f"{out}_ranges.toml", args.ranges_k)
-        print(f"wrote {out}_ranges.toml: each value -/+ {args.ranges_k:g} standard errors, for domain randomization")
+        spread = ranges.from_logs(result["joints"], per_log, args.ranges_k) if per_log else ranges.from_fit(result["joints"], args.ranges_k)
+        ranges.save(spread, f"{out}_ranges.toml", args.ranges_k, per_log=bool(per_log))
+        print(f"wrote {out}_ranges.toml: each value -/+ {args.ranges_k:g} standard errors" + (f", widened to the spread of {len(per_log)} logs fitted alone" if per_log else "")
+              + ", for domain randomization")
     if np.isfinite(acceleration).any():
         print(f"the servos limit their acceleration, rad/s^2: {describe_acceleration(acceleration)}; in MuJoCo pass commands through "
               f"actuatorid.FirmwareRamp(acceleration_limits('{out}.toml'), ...)")

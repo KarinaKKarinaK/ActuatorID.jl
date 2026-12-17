@@ -183,10 +183,21 @@ spread = ranges.load("my_arm_ranges.toml")
 delays = set_values(model, ranges.sample(spread, rng))   # at each reset
 ```
 
-They still run a little narrow: on simulated logs of known values, 2 standard errors held
-88% of the true values with white noise and about 60% with noise that drifts over 0.1 s.
-And they cover only the noise of the logs you recorded, not other days, loads or arms:
-other fits of the same arm have landed 2 to 9 standard errors away. For that, widen them
+Error bars alone run narrow, and miss how much the values move from log to log. So with
+3 or more logs to fit on, `actuatorid-calibrate` also fits each log alone, starting from
+the joint fit's values, and widens every range to also hold the mean -/+ 2 sample standard
+deviations of those per-log values (`ranges.from_logs`). `--no-ranges-per-log` skips it.
+
+On simulated logs of known values (4 logs of 5 s, 6 runs):
+
+| Noise | Error bars alone | With the per-log spread | Median width, against error bars alone |
+|---|---|---|---|
+| white | 87% of true values | 91% | 1.3 |
+| drifting over 0.1 s, values moving 5% from log to log, scored on a new log | 76% | 94% | 1.3 |
+
+The per-log fits took about 12 s next to 4 to 5 s for the joint fit there. They cover only
+the variation between the logs you recorded, not other days, loads or arms: other fits of
+the same arm have landed 2 to 9 standard errors away. For that, widen them
 (`--ranges-k 4`) or use ranges from several fits.
 
 ## Check an arm again later

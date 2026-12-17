@@ -84,3 +84,40 @@ assert np.median(widths[1] / widths[0]) < 0.8, np.median(widths[1] / widths[0])
 draw = ranges.sample(spread, np.random.default_rng(0))
 assert all(lo <= draw[n][k] <= hi for n, joint in spread.items() for k, (lo, hi) in joint.items())
 print(f"ranges: {np.mean(inside):.0%} of true values inside -/+ 2 standard errors, 4 logs narrow them to {np.median(widths[1] / widths[0]):.2f} of 1 log")
+
+# ranges from 3 or more logs: each log fitted alone widens them to the spread between logs.
+# White noise first, then the real-world case: noise drifting over 0.1 s and values moving 5% from log to log,
+# scored on the values of a new log
+fit_all = lambda used, start: actuatorid.fit_arm(arm_toml, used, start, iterations=40, window=10.0)["joints"]
+fit_each = lambda used, joints: [fit_all(log, [j["values"] for j in joints]) for log in used]
+joints = fit_all(sim_logs, near)
+white = ranges.from_logs(joints, fit_each(sim_logs, joints))
+inside_white = [lo <= true[j][k] <= hi for j, joint in enumerate(white.values()) for k, (lo, hi) in joint.items() if k in true[0]]
+assert np.mean(inside_white) >= np.mean(inside), (np.mean(inside_white), np.mean(inside))
+
+drift = lambda: [{k: v * (1 + 0.05 * rng.normal()) for k, v in joint.items()} for joint in true]
+phi = np.exp(-0.01 / 0.1)
+drift_logs = []
+for _ in range(4):
+    t = np.arange(0, 5, 0.01)
+    commands = rng.uniform(-0.4, 0.4, size=(5, 6))[t.astype(int)]
+    angles = actuatorid.simulate_arm(arm_toml, drift(), t, commands, commands[0])
+    noise = np.zeros(angles.shape)
+    noise[0] = rng.normal(0, 0.001, 6)
+    for i in range(1, len(t)):
+        noise[i] = phi * noise[i - 1] + rng.normal(0, 0.001 * np.sqrt(1 - phi**2), 6)
+    drift_logs.append({"t": t, "commands": commands, "angles": angles + noise})
+joints = fit_all(drift_logs, near)
+old, new = ranges.from_fit(joints), ranges.from_logs(joints, fit_each(drift_logs, joints))
+fresh = drift()
+held = lambda spread: np.mean([lo <= fresh[j][k] <= hi for j, joint in enumerate(spread.values()) for k, (lo, hi) in joint.items() if k in true[0]])
+width = lambda spread: np.array([hi - lo for joint in spread.values() for k, (lo, hi) in joint.items() if k in true[0]])
+ratio = np.median((width(new) / width(old))[width(old) > 0])
+assert held(new) >= held(old) + 0.05 and held(new) >= 0.85 and ratio < 2, (held(old), held(new), ratio)
+try:
+    ranges.from_logs(joints, [joints, joints])
+    raise AssertionError("two logs should be refused")
+except ValueError:
+    pass
+print(f"ranges per log: white noise {np.mean(inside_white):.0%} inside (stderr alone {np.mean(inside):.0%}); "
+      f"drifting {held(new):.0%} of a new log's values against {held(old):.0%}, median width {ratio:.2f} of stderr alone")

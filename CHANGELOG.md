@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `actuatorid-calibrate --compare VALUES` also scores a values file or library entry, unfitted, on the log kept out, next to the fit.
+- `actuatorid-calibrate` with 3 or more logs to fit on also fits each log alone, from the joint fit's values, and widens `<out>_ranges.toml` to hold the mean -/+ k standard deviations of the per-log values as well as the error bars (`ranges.from_logs`; `--no-ranges-per-log` skips it). On simulated logs with noise drifting over 0.1 s and values moving 5% from log to log, the ranges held 94% of a new log's values against 76% for the error bars alone (87% against 91% with white noise), at a median 1.3 times the width. The per-log fits took about 12 s next to 4 to 5 s for the joint fit. The file header now says which method made the ranges and what it held in simulation.
 
 ## 0.18.2
 

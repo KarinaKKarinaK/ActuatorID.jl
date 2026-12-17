@@ -55,7 +55,7 @@ actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.
 
 The arm moves around three poses for about three minutes, then the tool fits, scores a log
 it kept out, and writes a calibrated MuJoCo model plus Isaac Lab, mjlab and Genesis files. It also writes
-`my_arm_ranges.toml`, each value -/+ 2 standard errors, for domain randomization. Already calibrated the
+`my_arm_ranges.toml`, each value -/+ 2 standard errors widened to the spread between logs fitted alone, for domain randomization. Already calibrated the
 arm in LeRobot? Add `--lerobot-id my_arm` to record with its ids and limits. Keep a hand
 on the power switch the first time. The first run installs Julia, about two to three minutes once.
 `so101_new_calib.xml` is the official model from the
