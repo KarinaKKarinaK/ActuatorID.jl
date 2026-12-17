@@ -55,6 +55,8 @@ POSES = {
 PLAN = [("mid", "steps", 0.3, 10), ("mid", "random1", 0.25, 15), ("mid", "small", 0.1, 10),
         ("high", "random3", 0.25, 10), ("high", "random1", 0.25, 15), ("high", "small", 0.1, 10),
         ("side", "steps", 0.3, 10), ("side", "random1", 0.25, 15), ("side", "small", 0.1, 10), ("mid", "random2", 0.25, 15)]
+# one pose, under a minute of motion, for a drift check against an earlier fit (actuatorid-calibrate --quick --compare)
+QUICK = [("mid", "steps", 0.3, 10), ("mid", "random1", 0.25, 15), ("mid", "small", 0.1, 10), ("mid", "random2", 0.25, 15)]
 
 
 def packet(servo, instruction, params=b""):

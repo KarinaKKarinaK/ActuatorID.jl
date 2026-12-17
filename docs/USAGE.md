@@ -26,6 +26,12 @@ installs Julia, about two to three minutes once. Already have logs? `actuatorid-
 [results issue](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues/new?template=results.yml);
 the [guide](CALIBRATE.md) has the details.
 
+The links default to the SO-101. For an SO-100 add `--arm so100` (from the MuJoCo Menagerie
+`trs_so_arm100` model, zero moved to the middle of each joint's range as LeRobot calibrates it);
+for LeKiwi's arm `--arm lekiwi`, which is the SO-101 file. `--arm koch` is the Koch (also the
+default with `--servos dynamixel`), and `--arm path/to/arm.toml` takes any description written by
+`validation/mujoco_arm.py`.
+
 ## Use measured values, nothing to record
 
 **Using an SO-100 or SO-101 in MuJoCo, nothing to record?** Use values measured on a real arm. Plain
@@ -224,6 +230,35 @@ the same arm have landed 2 to 9 standard errors away. For that, widen them
 replays the new episodes with the saved values and flags any joint whose error grew by
 more than half: a worn servo, a loose horn or a changed calibration. Given values from
 another user's arm, it flagged three of five joints at 3 to 24 times their error.
+
+### Before a session: is the arm still the one you calibrated?
+
+```sh
+actuatorid-calibrate --record /dev/ttyACM0 --quick --compare my_arm.toml --out today
+```
+
+`--quick` records one pose instead of three: three logs to fit and one to test, 50 s of
+motion, about a minute and a half with the moves between them, then the fit. With `--compare`
+the table scores `my_arm.toml` on today's test log next to today's fit, and a second table gives
+the % change of every value (kp, kv, damping, friction, limit, delay, armature, the acceleration
+limit) against `my_arm.toml`. A change is marked DRIFT only when it is larger than 2 standard
+errors of today's fit, so noise is not called drift, and also large enough to matter: above 15%
+for the gains, friction, damping, limit and armature, above 3 ms for the delay
+(`drift.compare(..., relative=0.15, delay=0.003)`); `?` means today's fit has no finite error
+bar for that value (the acceleration limit never has one).
+
+Be careful with what a quick log can say. Its error bars are wider than the full plan's (less
+data, one pose), so a small real change can hide inside them: no DRIFT means "no change this log
+can see", not "no change". One pose also pins gravity-dependent values less well, so a value can
+move only because the pose differs from the ones `my_arm.toml` was fitted on. The compared file
+has no error bars of its own, so its own error counts as drift too. In a simulated quick check (SO-101 links, library
+values, 1 mrad noise) with wrist_flex friction raised 60% and elbow_flex delay raised 8 ms, both were
+marked DRIFT and nothing else was, with two noise seeds. Without the 15% and 3 ms floors, two
+unchanged delays were marked too (shoulder_pan +0.5 ms, gripper +1.9 ms): one fit's error bars
+are on the narrow side, so the floors are what keep small changes from being called drift. Trust the held-out errors
+first: if `my_arm.toml` scores about as well as today's fit on today's log, the arm is the one
+you calibrated. If a joint is marked DRIFT and its held-out error also grew, recalibrate with the
+full plan.
 
 ## Python
 

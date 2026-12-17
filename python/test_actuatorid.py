@@ -121,3 +121,18 @@ except ValueError:
     pass
 print(f"ranges per log: white noise {np.mean(inside_white):.0%} inside (stderr alone {np.mean(inside):.0%}); "
       f"drifting {held(new):.0%} of a new log's values against {held(old):.0%}, median width {ratio:.2f} of stderr alone")
+
+# every arm preset runs a short simulation from its starting values, and holds still when commanded to stay
+import tomllib
+from actuatorid import arms
+for name in arms.ARMS:
+    links, start = arms.resolve(name)
+    with open(start, "rb") as file:
+        first = tomllib.load(file)["joint"]
+    t = np.arange(0, 1.0, 0.005)
+    commands = np.tile(np.linspace(-0.1, 0.1, len(first)), (len(t), 1))
+    commands[len(t) // 2:] += 0.1
+    angles = actuatorid.simulate_arm(links, first, t, commands)
+    assert angles.shape == commands.shape and np.isfinite(angles).all(), name
+    assert np.abs(angles[-1] - commands[-1]).max() < 0.1, (name, angles[-1] - commands[-1])
+print("arm presets simulate:", ", ".join(arms.ARMS))

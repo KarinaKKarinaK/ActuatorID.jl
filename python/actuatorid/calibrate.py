@@ -87,9 +87,11 @@ def main(argv=None):
     parser.add_argument("--servos", choices=["feetech", "dynamixel"], default="feetech",
                         help="with --record: feetech (SO-100, SO-101, default) or dynamixel (Koch v1.1, X series; not run on hardware)")
     parser.add_argument("--yes", action="store_true", help="with --record, start moving without asking")
+    parser.add_argument("--quick", action="store_true", help="with --record: one pose, under a minute of motion, for a drift check with --compare "
+                        "against an earlier fit; wider error bars than the full plan")
     parser.add_argument("--out", required=True, help="path of the files to write, without the ending")
     parser.add_argument("--model", default=None, help="MuJoCo model of the arm: also write a calibrated copy, next to it")
-    parser.add_argument("--arm", default=None, help="description of the links (default: SO-101, or the Koch with --servos dynamixel)")
+    parser.add_argument("--arm", default=None, help="description of the links: a file, or so101, so100, lekiwi, koch (default: so101, or koch with --servos dynamixel)")
     parser.add_argument("--start", default=None, help="starting values (default: a neutral servo in every joint of that arm)")
     parser.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, 'none', or 'fit' (default) to choose it on the fitted logs")
     parser.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset of an SO-100 or SO-101 on the Hugging Face Hub, "
@@ -110,9 +112,14 @@ def main(argv=None):
                         help="with 3 or more logs to fit on, also fit each alone and widen the ranges to hold the spread between them (default; "
                         "about a fifth more time)")
     args = parser.parse_args(argv)
-    arm_name = "koch" if args.servos == "dynamixel" else "so101"
-    args.arm = args.arm or HERE / f"{arm_name}.toml"
-    args.start = args.start or HERE / f"{arm_name}_start.toml"
+    from .arms import resolve
+
+    args.arm, start_file = resolve(args.arm, args.servos)
+    args.start = args.start or start_file
+    if args.quick:
+        if not args.record:
+            parser.error("--quick goes with --record PORT")
+        args.ranges_per_log = False  # a check, not a fit to keep: skip the per-log fits
     if args.hf_dataset and args.units is None:
         parser.error("--hf-dataset needs --units degrees or --units normalized --range-deg: LeRobot datasets do not record which")
     if args.hf_dataset and args.servos != "feetech":
@@ -143,14 +150,15 @@ def main(argv=None):
         print(f"LeRobot calibration: {path}, servo ids {[calibration[n]['id'] for n in names]}")
         args.range_deg = args.range_deg or range_degrees(calibration)
     if args.record:
-        from .record import PLAN, record
+        from .record import PLAN, QUICK, record
 
-        moving = sum(seconds for *_, seconds in PLAN)
-        print(f"the arm on {args.record} will move around three poses for about {moving // 60 + 1} minutes; clear the space around it and stay next to it")
+        plan = QUICK if args.quick else PLAN
+        moving = sum(seconds for *_, seconds in plan)
+        print(f"the arm on {args.record} will move around {len({p for p, *_ in plan})} pose(s) for about {moving // 60 + 1} minute(s); clear the space around it and stay next to it")
         if not args.yes and input("start? [y/N] ").strip().lower() != "y":
             return 1
         try:
-            args.logs = [str(p) for p in record(args.record, f"{args.out}_logs", names=names, servos=args.servos, **({"telemetry": True} if args.telemetry else {}),
+            args.logs = [str(p) for p in record(args.record, f"{args.out}_logs", names=names, servos=args.servos, **({"plan": QUICK} if args.quick else {}), **({"telemetry": True} if args.telemetry else {}),
                                                 **({"calibration": calibration} if calibration else {}))]
         except (OSError, RuntimeError) as problem:  # a wrong port, no power, a joint held back
             hint = "" if isinstance(problem, RuntimeError) else "; list the ports with: ls /dev/tty.usbmodem* /dev/ttyACM*"
@@ -206,6 +214,10 @@ def main(argv=None):
               + f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
     print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | "
           + (f"{rms(other - test['angles']):.1f} | " if other is not None else "") + "| |\n")
+    if reference is not None:
+        from . import drift
+
+        print(f"values against {args.compare} (drift: a change beyond 2 standard errors of this fit, and above 15%, or 3 ms for the delay)\n\n" + drift.table(drift.compare(result["joints"], reference)) + "\n")
 
     from . import ranges
     from .export import genesis, isaaclab, mjlab

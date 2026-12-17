@@ -32,4 +32,4 @@ actuatorid-calibrate = "actuatorid.calibrate:main"
 Homepage = "https://github.com/KarinaKKarinaK/ActuatorID.jl"
 
 [tool.setuptools.package-data]
-actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml", "so101_calibrated.toml", "so101_ranges.toml", "koch.toml", "koch_start.toml", "presets/*.toml", "library/*.toml"]
+actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml", "so101_calibrated.toml", "so101_ranges.toml", "so100.toml", "koch.toml", "koch_start.toml", "presets/*.toml", "library/*.toml"]

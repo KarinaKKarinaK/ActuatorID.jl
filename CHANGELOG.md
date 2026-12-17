@@ -5,6 +5,9 @@
 - Faster `actuatorid-calibrate`: standard errors only for the fit kept, the acceleration limits tried side by side, and the per-log refits in parallel at tolerance 1e-6 (34 s to 9.5 s on three leader logs). Fitted values and held-out error unchanged.
 - CI also runs Python 3.11 and 3.13, Windows and Linux arm64.
 - `actuatorid-calibrate --hf-dataset user/repo --units degrees|normalized [--episodes ...]` fits an SO-100 or SO-101 LeRobot dataset from the Hugging Face Hub, no arm needed (`actuatorid.hub`). Downloads only `meta/` and the chosen episodes' data files, reads v2.x and v3 layouts, checks `robot_type` and the joint names, and asks for the units, which datasets do not record. `huggingface_hub` joins the `lerobot` extra.
+- `actuatorid-calibrate --compare VALUES` also prints, per joint, the % change of every fitted value against VALUES, and marks DRIFT where the change is larger than 2 standard errors of the fit and also above 15% (3 ms for the delay; `actuatorid.drift.compare`, plain Python). In a simulated check, with two noise seeds, both changed values were marked and nothing else; without the floors two unchanged delays were marked too.
+- `actuatorid-calibrate --record PORT --quick --compare my_arm.toml --out today`: a drift check before a session, one pose and 50 s of motion (`record.QUICK`), with wider error bars than the full plan. docs/USAGE.md, "Before a session".
+- `--arm so100`, `--arm lekiwi` and `--arm koch` pick the shipped arm descriptions (`actuatorid.arms`). `so100.toml` is written from MuJoCo Menagerie `trs_so_arm100` (Apache-2.0) by `validation/so100_arm.py`, with each zero moved to the middle of its range as LeRobot calibrates; not checked on an SO-100. LeKiwi's arm is the SO-101, so `lekiwi` is the SO-101 file.
 
 ## 0.18.3
 
