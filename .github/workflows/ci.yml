@@ -27,8 +27,16 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
 
   python:
-    name: Python interface
-    runs-on: ubuntu-latest
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+        os: [ubuntu-latest]
+        include:
+          - python: "3.12"
+            os: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -37,7 +45,7 @@ jobs:
       - uses: julia-actions/cache@v2
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - run: pip install -e "python[mujoco]"
       - run: python python/test_export.py
       - run: python python/test_record.py
