@@ -55,6 +55,7 @@ simulation is from the arm, on the log kept out. On our two SO-101s the fitted e
 | `my_arm_model.xml` | MuJoCo: the model with your actuator values and delays. Call `actuatorid.sim.prime(model, data)` after each reset |
 | `my_arm_isaaclab.py` | Isaac Lab: one actuator config per joint |
 | `my_arm_mjlab.py` | mjlab: one actuator config per joint |
+| `my_arm_genesis.py` | Genesis: per-joint setters, plus a command filter for the delay and the firmware ramp |
 | `my_arm.toml` | the values, for `actuatorid-export` (other physics steps, domain randomization ranges) |
 
 If the fit chose an acceleration limit, pass commands through `actuatorid.FirmwareRamp` in

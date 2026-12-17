@@ -10,7 +10,7 @@ columns t, command_<joint> and angle_<joint>, angles in radians from the model's
 log is kept out of the fit and scored. The acceleration limit is chosen on the fitted logs.
 
 Writes my_arm.toml (the values), my_arm_ranges.toml (domain randomization ranges from the
-fit's error bars), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py and my_arm_mjlab.py
+fit's error bars), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py, my_arm_mjlab.py and my_arm_genesis.py
 (actuator configs), and with --model a calibrated copy of the model.
 
 With --lerobot-id the arm's LeRobot calibration is read (see actuatorid.lerobot): servo ids,
@@ -76,7 +76,7 @@ def main(argv=None):
     parser.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, 'none', or 'fit' (default) to choose it on the fitted logs")
     parser.add_argument("--units", choices=["degrees", "normalized"], default="degrees", help="for LeRobot files")
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints")
-    parser.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab and mjlab simulations, s")
+    parser.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab, mjlab and Genesis simulations, s")
     parser.add_argument("--lerobot-id", default=None, help="the arm's --robot.id (or --teleop.id) in LeRobot: read its calibration")
     parser.add_argument("--lerobot-robot", choices=list(LEROBOT_TYPES), default="so101_follower", help="with --lerobot-id: the LeRobot type of the arm")
     parser.add_argument("--calibration-dir", default=None, help="with --lerobot-id: LeRobot's --robot.calibration_dir, if one was given")
@@ -147,7 +147,7 @@ def main(argv=None):
     print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | | |\n")
 
     from . import ranges
-    from .export import isaaclab, mjlab
+    from .export import genesis, isaaclab, mjlab
     from .sim import save_values
 
     out = Path(args.out)
@@ -155,7 +155,8 @@ def main(argv=None):
     Path(f"{out}.xml").write_text(result["mujoco_xml"])
     Path(f"{out}_isaaclab.py").write_text(isaaclab(f"{out}.toml", args.dt))
     Path(f"{out}_mjlab.py").write_text(mjlab(f"{out}.toml", args.dt))
-    print(f"wrote {out}.toml, {out}.xml, {out}_isaaclab.py, {out}_mjlab.py")
+    Path(f"{out}_genesis.py").write_text(genesis(f"{out}.toml", args.dt))
+    print(f"wrote {out}.toml, {out}.xml, {out}_isaaclab.py, {out}_mjlab.py, {out}_genesis.py")
     if args.ranges_k > 0:
         ranges.save(ranges.from_fit(result["joints"], args.ranges_k), f"{out}_ranges.toml", args.ranges_k)
         print(f"wrote {out}_ranges.toml: each value -/+ {args.ranges_k:g} standard errors, for domain randomization")

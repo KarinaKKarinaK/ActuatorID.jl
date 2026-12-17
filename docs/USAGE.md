@@ -20,7 +20,7 @@ between the commands and the arm. Keep a hand on the power switch the first time
 The arm moves around three poses for about three minutes (it stays inside each servo's
 stored limits, stops if a joint is held back, and always goes home and switches off). Then
 it fits, scores a log it kept out, and writes `my_arm.toml`, `my_arm_model.xml` (the
-calibrated MuJoCo model), `my_arm_isaaclab.py` and `my_arm_mjlab.py`. The first run
+calibrated MuJoCo model), `my_arm_isaaclab.py`, `my_arm_mjlab.py` and `my_arm_genesis.py`. The first run
 installs Julia, about two to three minutes once. Already have logs? `actuatorid-calibrate a.csv b.csv
 ... --out my_arm`. Post your before and after numbers in a
 [results issue](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues/new?template=results.yml);

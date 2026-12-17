@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+- `actuatorid-calibrate` also writes `my_arm_genesis.py`, next to the Isaac Lab and mjlab files.
+
 ## 0.18.0
 
 Calibrate from a LeRobot setup, use measured values without an arm, export to Genesis, get randomization ranges from every fit, and install faster.
