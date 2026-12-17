@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.2
 
 - `fit_friction` fits the network from 3 random starts (`starts`) and keeps the best. One start could stall in a local minimum on some machines (learned error 1.4 against 1.0 mrad in the test); the best of three reached the noise level everywhere it was run.
 
