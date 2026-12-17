@@ -111,6 +111,24 @@ It fits all episodes but the last, prints the error on the last one, and writes
 `my_arm_model.xml`, a calibrated copy of the model with the delays in it.
 [Try both in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb), about ten minutes, no install: paste the name of your own LeRobot dataset into the form to fit your arm.
 
+**A dataset on the Hugging Face Hub, no arm at hand?** Name it:
+
+```sh
+actuatorid-calibrate --hf-dataset user/repo --units degrees --episodes 0 1 2 3 --out my_arm
+actuatorid-calibrate --hf-dataset user/repo --units normalized --range-deg 200 --out my_arm
+```
+
+Only `meta/` and the data files of those episodes are downloaded (no videos), from v2.x and
+v3 datasets alike. The dataset's `robot_type` must be an SO-100 or SO-101 and its `action` and
+`observation.state` joints the six of the arm, else it stops and says why. Episodes 0 to 3 by
+default; the last one given is kept out and scored. `--units` has no default here because
+`meta/info.json` does not record it: joint names like `main_shoulder_pan` come from LeRobot
+before 0.2, which stored degrees; names like `shoulder_pan.pos` from LeRobot 0.2 and later,
+which stores -100 to 100 over each joint's calibrated range unless the robot had `use_degrees`.
+Normalized data with values past 100 in `meta/stats.json` is refused. For normalized data the
+range is the arm's own and is not in the dataset: a wrong `--range-deg` scales the angles, and
+so the fitted stiffness and gains, but not the delay.
+
 ## Isaac Lab, mjlab, Genesis and domain randomization
 
 **Training in Isaac Lab, mjlab, Genesis, or with domain randomization?** The same values, without Julia:

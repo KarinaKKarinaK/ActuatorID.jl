@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Faster `actuatorid-calibrate`: standard errors only for the fit kept, the acceleration limits tried side by side, and the per-log refits in parallel at tolerance 1e-6 (34 s to 9.5 s on three leader logs). Fitted values and held-out error unchanged.
+- CI also runs Python 3.11 and 3.13, Windows and Linux arm64.
+- `actuatorid-calibrate --hf-dataset user/repo --units degrees|normalized [--episodes ...]` fits an SO-100 or SO-101 LeRobot dataset from the Hugging Face Hub, no arm needed (`actuatorid.hub`). Downloads only `meta/` and the chosen episodes' data files, reads v2.x and v3 layouts, checks `robot_type` and the joint names, and asks for the units, which datasets do not record. `huggingface_hub` joins the `lerobot` extra.
+
 ## 0.18.3
 
 - `actuatorid-calibrate --compare VALUES` also scores a values file or library entry, unfitted, on the log kept out, next to the fit.

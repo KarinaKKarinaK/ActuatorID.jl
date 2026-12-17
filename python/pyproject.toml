@@ -19,7 +19,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-lerobot = ["pandas", "pyarrow", "mujoco>=3.2"]
+lerobot = ["pandas", "pyarrow", "huggingface_hub", "mujoco>=3.2"]
 mujoco = ["mujoco>=3.2"]
 arm = ["pyserial>=3.5", "mujoco>=3.2"]
 

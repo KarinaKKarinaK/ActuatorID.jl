@@ -4,10 +4,13 @@
     actuatorid-calibrate --record /dev/ttyACM0 --out my_arm      # records the logs first (SO-100, SO-101)
     actuatorid-calibrate --record /dev/ttyUSB0 --servos dynamixel --out my_arm   # Koch v1.1, not run on hardware
     actuatorid-calibrate --record /dev/ttyACM0 --lerobot-robot so101_follower --lerobot-id my_arm --out my_arm
+    actuatorid-calibrate --hf-dataset user/repo --units degrees --episodes 0 1 2 3 --out my_arm   # a public dataset, no arm
 
 Each LOG is a LeRobot episode file (.parquet; every episode in it is used) or a CSV with the
 columns t, command_<joint> and angle_<joint>, angles in radians from the model's zero. The last
-log is kept out of the fit and scored. The acceleration limit is chosen on the fitted logs.
+log is kept out of the fit and scored. --hf-dataset reads an SO-100 or SO-101 dataset from the
+Hugging Face Hub instead (see actuatorid.hub); the last episode is kept out.
+The acceleration limit is chosen on the fitted logs.
 
 Writes my_arm.toml (the values), my_arm_ranges.toml (domain randomization ranges from the
 fit's error bars and, with 3 or more logs to fit on, the spread between logs fitted alone), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py, my_arm_mjlab.py and my_arm_genesis.py
@@ -89,8 +92,13 @@ def main(argv=None):
     parser.add_argument("--arm", default=None, help="description of the links (default: SO-101, or the Koch with --servos dynamixel)")
     parser.add_argument("--start", default=None, help="starting values (default: a neutral servo in every joint of that arm)")
     parser.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, 'none', or 'fit' (default) to choose it on the fitted logs")
-    parser.add_argument("--units", choices=["degrees", "normalized"], default="degrees", help="for LeRobot files")
-    parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints")
+    parser.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset of an SO-100 or SO-101 on the Hugging Face Hub, "
+                        "such as user/repo, instead of logs; needs --units and pip install 'actuatorid[lerobot]'")
+    parser.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use (default: 0 to 3); the last is the test")
+    parser.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset (needed there, "
+                        "the dataset does not say): degrees (use_degrees, or LeRobot before 0.2) or normalized (-100 to 100, LeRobot 0.2 and later's default)")
+    parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints, "
+                        "one value or one per joint; a wrong range scales the angles and so the fitted stiffness and gains, not the delay")
     parser.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab, mjlab and Genesis simulations, s")
     parser.add_argument("--lerobot-id", default=None, help="the arm's --robot.id (or --teleop.id) in LeRobot: read its calibration")
     parser.add_argument("--lerobot-robot", choices=list(LEROBOT_TYPES), default="so101_follower", help="with --lerobot-id: the LeRobot type of the arm")
@@ -105,6 +113,11 @@ def main(argv=None):
     arm_name = "koch" if args.servos == "dynamixel" else "so101"
     args.arm = args.arm or HERE / f"{arm_name}.toml"
     args.start = args.start or HERE / f"{arm_name}_start.toml"
+    if args.hf_dataset and args.units is None:
+        parser.error("--hf-dataset needs --units degrees or --units normalized --range-deg: LeRobot datasets do not record which")
+    if args.hf_dataset and args.servos != "feetech":
+        parser.error("--hf-dataset reads SO-100 and SO-101 datasets only")
+    args.units = args.units or "degrees"
     if args.units == "normalized" and args.range_deg is None and not args.lerobot_id:
         parser.error("--units normalized needs --range-deg or --lerobot-id")
     if args.model:
@@ -116,8 +129,8 @@ def main(argv=None):
         joints = tomllib.load(file)["joint"]
     names = [j["name"] for j in joints]
     start = [{k: v for k, v in j.items() if k != "name"} for j in joints]
-    if bool(args.record) == bool(args.logs):
-        parser.error("give either logs or --record PORT")
+    if (bool(args.record) + bool(args.logs) + bool(args.hf_dataset)) != 1:
+        parser.error("give either logs, --record PORT or --hf-dataset REPO")
     calibration = None
     if args.lerobot_id:
         if args.servos != "feetech":
@@ -142,7 +155,15 @@ def main(argv=None):
         except (OSError, RuntimeError) as problem:  # a wrong port, no power, a joint held back
             hint = "" if isinstance(problem, RuntimeError) else "; list the ports with: ls /dev/tty.usbmodem* /dev/ttyACM*"
             parser.exit(1, f"recording stopped: {problem}{hint}\n")
-    logs = read_logs(args.logs, names, args.units, args.range_deg)
+    if args.hf_dataset:
+        from .hub import logs as hub_logs
+
+        try:
+            logs = hub_logs(args.hf_dataset, names, args.units, args.range_deg, args.episodes)
+        except ValueError as problem:
+            parser.error(str(problem))
+    else:
+        logs = read_logs(args.logs, names, args.units, args.range_deg)
     if len(logs) < 2:
         parser.error("need at least two logs: one to fit, one to test")
     if len(logs) < 4:

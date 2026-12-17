@@ -50,8 +50,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e "python[mujoco]"
+      - run: pip install -e "python[mujoco,lerobot]"
       - run: python python/test_export.py
+      - run: python python/test_hub.py
       - run: python python/test_record.py
       - run: python python/test_record_dynamixel.py
       - run: python python/test_actuatorid.py
