@@ -103,6 +103,15 @@ actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --compare library:sts321
 On our leader's test log the follower entry gave 22.2 mrad, the leader's own fit 7.0 and no model
 76.3: an entry from another arm role is a start, not a substitute for a fit.
 
+`library:sts3215-community` is for an SO-100 or SO-101 follower nobody measured. Per joint and
+value it is the median of `--hf-dataset` fits of 14 public LeRobot datasets (apache-2.0; list in
+its `[metadata]`), and the acceleration limit is the most common one among the arms that chose
+one. Scored leave-one-out (each arm's held-out episode, values from the other 13), its median
+error is 31.6 mrad against 34.5 for `library:sts3215-follower`, better on 12 of the 14 arms;
+counting our follower as one more arm gave 31.05. The datasets are 30 to 60 fps teleoperation
+with contact, so kp of shoulder_lift and elbow_flex is loosely pinned. A start, not a fit.
+Rebuild it and the leave-one-out number with `benchmark/community_library.py`.
+
 ## Fit a LeRobot dataset
 
 **Have your own arm, or a LeRobot dataset of it?** Fit its values in one command. The

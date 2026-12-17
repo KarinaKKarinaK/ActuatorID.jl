@@ -213,7 +213,7 @@ import tomllib  # noqa: E402
 
 from actuatorid import library  # noqa: E402
 
-assert library.entries() == ["sts3215-follower", "sts3215-leader"]
+assert library.entries() == ["sts3215-community", "sts3215-follower", "sts3215-leader"]
 for role in ("follower", "leader"):
     meta = library.metadata("sts3215", role)
     source = Path(__file__).parent.parent / meta["source"]
@@ -222,6 +222,13 @@ for role in ("follower", "leader"):
     assert library.get("sts3215", role=role) == published == load_values(f"library:sts3215-{role}"), role
     squares = [j["heldout_mrad"] ** 2 for j in published.values()]
     assert abs(meta["heldout_mrad"] - (sum(squares) / len(squares)) ** 0.5) < 0.01 and meta["role"] == role
+# the community entry: medians of public datasets, made by benchmark/community_library.py, no source file here
+meta, community = library.metadata("sts3215", "community"), load_values("library:sts3215-community")
+assert meta["role"] == "follower" and meta["n_arms"] == len(meta["source"]) == len(set(meta["source"])) >= 10
+assert set(meta["licenses"]) <= {"apache-2.0", "mit", "cc0-1.0", "cc-by-4.0"} and meta["heldout_mrad"] > 0
+assert list(community) == ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+assert all(0 < j["kp"] < 1000 and 0 <= j["delay"] < 0.2 and j["kp_load"] == 0 for j in community.values())
+assert library.get("sts3215", role="community") == community
 assert "BuiltinPositionActuatorCfg" in mjlab("library:sts3215-leader") and "DelayedPDActuatorCfg" in isaaclab("library:sts3215-follower")
 try:
     library.get("sts3215", role="wrist")

@@ -1,0 +1,87 @@
+# Per joint and value, the median of `actuatorid-calibrate --hf-dataset` fits of public SO-100 and SO-101
+# LeRobot datasets, all apache-2.0 on the Hub. Made by benchmark/community_library.py; read with
+# "library:sts3215-community" wherever a values file is taken. A start for an arm nobody measured, not a fit
+# of it: the datasets are 30 to 60 fps teleoperation, so kp of shoulder_lift and elbow_flex is loosely pinned.
+[metadata]
+servo = "sts3215"
+role = "follower"
+arm = "SO-100/SO-101, public LeRobot datasets"
+method = "median per joint and value of per-dataset fits (episodes 0 to 2 fitted, 3 held out); acceleration: the most common limit among the arms that chose one"
+data = "30 to 60 fps teleoperation with contact; kp of shoulder_lift and elbow_flex loosely pinned"
+date = "2026-12-18"
+source = ["Rorschach4153/so101_60_new", "BasedLukas/so101_test_8", "Rorschach4153/so101_30_1", "chrvngr/so101_grab", "Stevenyu8888/so101_3d_grab", "ReubenLim/so101_ball_in_cup", "StrandsAgents/so101_arm1_fill_trim", "RoboColosseum/so101-stack-cubes", "sari-abdan/vial-sort-slots-100", "VoicAndrei/so100_cubes_noaptea_companiilor_2", "aaronsu11/so100_lego", "sergiov2000/test_red_50_episodes", "Odog16/so100_cube_stacking_v1", "samsitol/so100_peg01"]
+licenses = ["apache-2.0"]
+n_arms = 14
+heldout_mrad = 31.6  # median over the arms of their episode 3, scored with the median of the other arms
+
+[[joint]]
+name = "shoulder_pan"
+kp = 17.91803209
+kv = 0.7549630564
+damping = 0.2191637035
+friction = 0.1082145885
+limit = 1.026325117
+delay = 0.01339582693
+armature = 0.001957836595
+kp_load = 0
+acceleration = 80
+
+[[joint]]
+name = "shoulder_lift"
+kp = 172.8254176
+kv = 5.224792754
+damping = 0.5864028686
+friction = 0.3468267007
+limit = 1.81930531
+delay = 0.03331538985
+armature = 0.001957836595
+kp_load = 0
+acceleration = 80
+
+[[joint]]
+name = "elbow_flex"
+kp = 92.68231019
+kv = 3.435542183
+damping = 0.2031305327
+friction = 0.9447563616
+limit = 2.82148235
+delay = 0.0003387979201
+armature = 0.001957836595
+kp_load = 0
+acceleration = 80
+
+[[joint]]
+name = "wrist_flex"
+kp = 23.38184229
+kv = 0.9439758993
+damping = 0.2724161528
+friction = 0.2613024925
+limit = 0.8814061345
+delay = 0.00693035168
+armature = 0.001957836595
+kp_load = 0
+acceleration = 80
+
+[[joint]]
+name = "wrist_roll"
+kp = 17.30465473
+kv = 0.8065599197
+damping = 0.1648134806
+friction = 0.1215279415
+limit = 0.8426131192
+delay = 0.008431260739
+armature = 0.001957836595
+kp_load = 0
+acceleration = 20
+
+[[joint]]
+name = "gripper"
+kp = 9.852055033
+kv = 0.1473439957
+damping = 0.09580152923
+friction = 0.6099351035
+limit = 0.7835004758
+delay = 1.826511838e-09
+armature = 0.001957836595
+kp_load = 0
+acceleration = 80

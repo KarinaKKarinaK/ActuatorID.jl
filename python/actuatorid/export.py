@@ -376,7 +376,8 @@ def main():
 
         for name in library.entries():
             meta = library.metadata(*name.split("-", 1))
-            print(f"library:{name}  {meta['arm']}, {meta['date']}, held-out {meta['heldout_mrad']} mrad, from {meta['source']}")
+            source = f"{len(meta['source'])} datasets" if isinstance(meta["source"], list) else meta["source"]
+            print(f"library:{name}  {meta['arm']}, {meta['date']}, held-out {meta['heldout_mrad']} mrad, from {source}")
     elif args.command == "genesis":
         print(genesis(args.values, args.dt, args.acceleration), end="")
     else:
