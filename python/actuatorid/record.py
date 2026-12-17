@@ -23,6 +23,10 @@ against a simulated servo bus that loses joints and answers (python/test_record.
 Dynamixel X-series arms (Koch v1.1): `servos="dynamixel"`, see actuatorid.dynamixel. The same
 plan and safety checks; the limits are the Min and Max Position Limit registers LeRobot's
 calibration writes, and each servo's firmware profile is kept in servos.csv. Not run on hardware.
+
+With a LeRobot calibration (`calibration=`, see actuatorid.lerobot.read_calibration) the servo
+ids come from it, and every servo's stored limits must match its range_min and range_max, as
+LeRobot writes them on connecting: a mismatch means another arm or an older calibration.
 """
 
 import math
@@ -174,7 +178,7 @@ class Arm:
     """The servos of one arm on one serial port. Use as a context manager: on leaving, every
     powered servo goes back to where it was and is switched off."""
 
-    def __init__(self, port, servos=(1, 2, 3, 4, 5, 6), bus=None):
+    def __init__(self, port, servos=(1, 2, 3, 4, 5, 6), bus=None, expected=None):
         self.port, self.servos, self.powered, self.home, self.bus = port, list(servos), [], {}, bus or Feetech()
         start = self.bus.read_positions(port, self.servos)
         if None in start:
@@ -189,6 +193,9 @@ class Arm:
             low, high = self.bus.read(port, servo, "min"), self.bus.read(port, servo, "max")
             if low is None or high is None or not low < high:
                 raise RuntimeError(f"cannot read the position limits of servo {servo}")
+            if expected and expected[servo] != (low, high):
+                raise RuntimeError(f"servo {servo} stores limits {low} to {high}, the LeRobot calibration has {expected[servo][0]} to "
+                                   f"{expected[servo][1]}: check --lerobot-id, or connect the arm with LeRobot once to write its calibration")
             self.limits[servo] = (low, high)
 
     def clamp(self, servo, count, margin=0):
@@ -312,10 +319,17 @@ def write_settings(path, rows):
 BACKENDS = {"feetech": (Feetech, ZERO, POSES), "dynamixel": (Dynamixel, Dynamixel.zero, Dynamixel.poses)}
 
 
-def record(port_name, folder, plan=PLAN, zero=None, names=NAMES, serial_port=None, servos="feetech", telemetry=False):
+def record(port_name, folder, plan=PLAN, zero=None, names=NAMES, serial_port=None, servos="feetech", telemetry=False, calibration=None):
     """Record every move of `plan` into `folder`; returns the CSV paths in plan order, the test last.
-    `servos` is "feetech" (SO-100, SO-101) or "dynamixel" (Koch v1.1; not run on hardware)."""
+    `servos` is "feetech" (SO-100, SO-101) or "dynamixel" (Koch v1.1; not run on hardware).
+    `calibration` is a LeRobot calibration from `actuatorid.lerobot.read_calibration` for `names`."""
     backend, default_zero, poses = BACKENDS[servos]
+    ids = list(range(1, len(names) + 1))
+    expected = None
+    if calibration is not None:
+        ids = [calibration[n]["id"] for n in names]
+        expected = {calibration[n]["id"]: (calibration[n]["range_min"], calibration[n]["range_max"]) for n in names}
+        poses = {pose: [(ids[servo - 1], count) for servo, count in targets] for pose, targets in poses.items()}  # servo k is joint k
     bus, zero = backend(), default_zero if zero is None else zero
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -331,7 +345,7 @@ def record(port_name, folder, plan=PLAN, zero=None, names=NAMES, serial_port=Non
 
     interrupts.signal(interrupts.SIGTERM, stop)
     try:
-        with Arm(serial_port, range(1, len(names) + 1), bus) as arm:
+        with Arm(serial_port, ids, bus, expected) as arm:
             if arm.settings:
                 write_settings(folder / "servos.csv", arm.settings)
             for pose_name, kind, amplitude, duration in plan:

@@ -24,16 +24,83 @@ otherwise -100 to 100 over each joint's calibrated range (`--units normalized
 --range-deg`, one value or one per joint). Zero is taken as the model's zero angle.
 At 30 frames per second the lag and the delay are measured well, the rest roughly, and
 a gripper that closes on objects is not something an actuator model predicts.
+
+LeRobot's calibration of an arm (`lerobot-calibrate --robot.type=so101_follower
+--robot.id=my_arm`) is read with `calibration_file` and `read_calibration`, no LeRobot
+install needed; `actuatorid-calibrate --lerobot-id my_arm` uses it for the servo ids, a check
+of each servo's stored limits and, for LeRobot files, `--range-deg`.
 """
 
 import argparse
+import json
 import math
+import os
 import tomllib
 from pathlib import Path
 
 import numpy as np
 
 HERE = Path(__file__).parent
+
+# --robot.type / --teleop.type: (folder, the class's `name`, the folder of LeRobot 0.4 and older)
+LEROBOT_TYPES = {
+    "so100_follower": ("robots", "so_follower", "so100_follower"),
+    "so101_follower": ("robots", "so_follower", "so101_follower"),
+    "so100_leader": ("teleoperators", "so_leader", "so100_leader"),
+    "so101_leader": ("teleoperators", "so_leader", "so101_leader"),
+}
+CALIBRATION_KEYS = ("id", "drive_mode", "homing_offset", "range_min", "range_max")
+
+
+def calibration_dir():
+    """LeRobot's calibration folder: $HF_LEROBOT_CALIBRATION, else $HF_LEROBOT_HOME/calibration,
+    else $HF_HOME/lerobot/calibration, by default ~/.cache/huggingface/lerobot/calibration."""
+    if os.getenv("HF_LEROBOT_CALIBRATION"):
+        return Path(os.environ["HF_LEROBOT_CALIBRATION"]).expanduser()
+    hf_home = os.getenv("HF_HOME") or os.path.join(os.getenv("XDG_CACHE_HOME", "~/.cache"), "huggingface")
+    return Path(os.getenv("HF_LEROBOT_HOME") or os.path.join(hf_home, "lerobot")).expanduser() / "calibration"
+
+
+def calibration_file(robot_type, robot_id, folder=None):
+    """The JSON LeRobot wrote for `--robot.type=robot_type --robot.id=robot_id`. `folder` is
+    LeRobot's `--robot.calibration_dir` when that was given, else the default folder is searched."""
+    if robot_type not in LEROBOT_TYPES:
+        raise ValueError(f"unknown LeRobot type {robot_type!r}; known: {', '.join(LEROBOT_TYPES)}")
+    kind, name, old = LEROBOT_TYPES[robot_type]
+    tried = [Path(folder) / f"{robot_id}.json"] if folder else [calibration_dir() / kind / d / f"{robot_id}.json" for d in (name, old)]
+    for path in tried:
+        if path.is_file():
+            return path
+    raise FileNotFoundError(f"no LeRobot calibration for id {robot_id!r}: looked for {' and '.join(map(str, tried))}; "
+                            f"run lerobot-calibrate with --{'teleop' if kind == 'teleoperators' else 'robot'}.id={robot_id} first")
+
+
+def read_calibration(path, names):
+    """{joint: {id, drive_mode, homing_offset, range_min, range_max}} from a LeRobot calibration
+    JSON, for the joints `names`, in that order. Raw counts, as LeRobot writes them to the servos."""
+    with open(path) as file:
+        table = json.load(file)
+    missing = [n for n in names if n not in table]
+    if missing:
+        raise ValueError(f"{path}: no joint {', '.join(missing)}; it has {', '.join(table)}")
+    calibration = {}
+    for name in names:
+        motor = table[name]
+        if not all(isinstance(motor.get(k), int) for k in CALIBRATION_KEYS):
+            raise ValueError(f"{path}: {name} needs integer {', '.join(CALIBRATION_KEYS)}")
+        if not motor["range_min"] < motor["range_max"]:
+            raise ValueError(f"{path}: {name} has range_min {motor['range_min']} not below range_max {motor['range_max']}")
+        if motor["drive_mode"]:  # LeRobot flips such a joint in software, the recorder does not
+            raise ValueError(f"{path}: {name} is inverted (drive_mode 1), which is not supported yet")
+        calibration[name] = {k: motor[k] for k in CALIBRATION_KEYS}
+    if len({m["id"] for m in calibration.values()}) < len(names):
+        raise ValueError(f"{path}: two joints share a servo id")
+    return calibration
+
+
+def range_degrees(calibration):
+    """Calibrated range of each joint in degrees, for `--range-deg` with LeRobot files."""
+    return [(m["range_max"] - m["range_min"]) * 360 / 4096 for m in calibration.values()]
 
 
 def episodes(parquet, units="degrees", range_deg=None, chosen=None):

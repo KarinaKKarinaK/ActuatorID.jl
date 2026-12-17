@@ -144,4 +144,88 @@ with tempfile.TemporaryDirectory() as folder:
         assert "already on" in str(error)
     assert bus.torque[3] == 1 and bus.closed
 
-print("record: plan, limits, a stuck joint, a silent arm, a hot motor, home and power off check out")
+# a LeRobot calibration, as lerobot-calibrate writes it (draccus, indent 4), read without LeRobot
+import json  # noqa: E402
+import os  # noqa: E402
+
+import actuatorid.calibrate as cal  # noqa: E402
+from actuatorid.lerobot import calibration_file, range_degrees, read_calibration  # noqa: E402
+
+REAL = {"shoulder_pan": (1, -1475, 769, 3313), "shoulder_lift": (2, 1259, 813, 3207), "elbow_flex": (3, -1028, 862, 3088),
+        "wrist_flex": (4, 1022, 869, 3229), "wrist_roll": (5, -1563, 0, 4095), "gripper": (6, 1414, 2016, 3409)}
+
+
+def lerobot_json(path, motors):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table = {name: {"id": i, "drive_mode": 0, "homing_offset": h, "range_min": low, "range_max": high} for name, (i, h, low, high) in motors.items()}
+    path.write_text(json.dumps(table, indent=4))
+
+
+with tempfile.TemporaryDirectory() as home:
+    root = Path(home) / "calibration"
+    lerobot_json(root / "robots" / "so_follower" / "my_arm.json", REAL)  # LeRobot 0.6 and newer
+    lerobot_json(root / "teleoperators" / "so101_leader" / "old_leader.json", REAL)  # LeRobot 0.4 and older
+    os.environ["HF_LEROBOT_CALIBRATION"] = str(root)
+    path = calibration_file("so101_follower", "my_arm")
+    assert path == root / "robots" / "so_follower" / "my_arm.json"
+    assert calibration_file("so101_leader", "old_leader").parent.name == "so101_leader"
+    os.environ.pop("HF_LEROBOT_CALIBRATION")
+    os.environ["HF_HOME"] = home  # then $HF_HOME/lerobot/calibration
+    (Path(home) / "lerobot").mkdir()
+    root.rename(Path(home) / "lerobot" / "calibration")
+    assert calibration_file("so100_follower", "my_arm").name == "my_arm.json"
+    try:
+        calibration_file("so101_follower", "nobody")
+        raise AssertionError("a missing calibration must be an error")
+    except FileNotFoundError as error:
+        assert "lerobot-calibrate" in str(error)
+    os.environ.pop("HF_HOME")
+    calibration = read_calibration(Path(home) / "lerobot" / "calibration" / "robots" / "so_follower" / "my_arm.json", rec.NAMES)
+    assert list(calibration) == rec.NAMES and calibration["gripper"]["range_min"] == 2016
+    assert abs(range_degrees(calibration)[4] - 359.9) < 0.1  # wrist_roll spans the whole turn
+
+    bad = Path(home) / "bad.json"
+    for change, message in [({"gripper": (6, 0, 3409, 2016)}, "not below"), ({"elbow": REAL["elbow_flex"]}, "no joint elbow_flex")]:
+        motors = {k: v for k, v in REAL.items() if not (k == "elbow_flex" and "elbow" in change)} | change
+        lerobot_json(bad, motors)
+        try:
+            read_calibration(bad, rec.NAMES)
+            raise AssertionError(message)
+        except ValueError as error:
+            assert message in str(error), error
+
+    # the recorder takes the ids from it and checks the limits stored in each servo against it
+    same = {name: (i, h, 500, 3600) for name, (i, h, _, _) in REAL.items()}
+    lerobot_json(Path(home) / "same.json", same)
+    bus = Bus()
+    paths = rec.record(None, home + "/logs", plan=plan[:1], serial_port=bus, calibration=read_calibration(Path(home) / "same.json", rec.NAMES))
+    assert len(paths) == 1 and bus.closed and not any(bus.torque.values())
+    bus = Bus()
+    try:
+        rec.record(None, home + "/logs", plan=plan[:1], serial_port=bus, calibration=calibration)
+        raise AssertionError("limits that differ from the calibration must stop the recording")
+    except RuntimeError as error:
+        assert "stores limits 500 to 3600, the LeRobot calibration has 769 to 3313" in str(error)
+    assert not any(bus.torque.values()) and all(p == 2048 for p in bus.position.values()) and bus.closed  # nothing moved
+
+    # actuatorid-calibrate --lerobot-id finds it and hands it to the recorder
+    seen = {}
+
+    def fake_record(port, folder, names, servos, calibration):
+        seen.update(names=names, calibration=calibration)
+        raise RuntimeError("stop here")
+
+    real_record, rec.record = rec.record, fake_record
+    try:
+        cal.main(["--record", "/dev/null", "--lerobot-id", "same", "--calibration-dir", home, "--out", home + "/x", "--yes"])
+    except SystemExit as exit:
+        assert exit.code == 1
+    rec.record = real_record
+    assert seen["names"] == rec.NAMES and seen["calibration"]["shoulder_pan"]["range_max"] == 3600
+    try:
+        cal.main(["--record", "/dev/null", "--lerobot-id", "nobody", "--calibration-dir", home, "--out", home + "/x", "--yes"])
+        raise AssertionError("a missing calibration must stop the command")
+    except SystemExit as exit:
+        assert exit.code == 2
+
+print("record: plan, limits, a stuck joint, a silent arm, a hot motor, home and power off, LeRobot calibration check out")

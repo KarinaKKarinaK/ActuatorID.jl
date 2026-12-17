@@ -3,6 +3,7 @@
     actuatorid-calibrate LOG [LOG ...] --out my_arm [--model so101_new_calib.xml]
     actuatorid-calibrate --record /dev/ttyACM0 --out my_arm      # records the logs first (SO-100, SO-101)
     actuatorid-calibrate --record /dev/ttyUSB0 --servos dynamixel --out my_arm   # Koch v1.1, not run on hardware
+    actuatorid-calibrate --record /dev/ttyACM0 --lerobot-robot so101_follower --lerobot-id my_arm --out my_arm
 
 Each LOG is a LeRobot episode file (.parquet; every episode in it is used) or a CSV with the
 columns t, command_<joint> and angle_<joint>, angles in radians from the model's zero. The last
@@ -10,6 +11,9 @@ log is kept out of the fit and scored. The acceleration limit is chosen on the f
 
 Writes my_arm.toml (the values), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py and
 my_arm_mjlab.py (actuator configs), and with --model a calibrated copy of the model.
+
+With --lerobot-id the arm's LeRobot calibration is read (see actuatorid.lerobot): servo ids,
+a check that the arm on the port is the one calibrated, and --range-deg for LeRobot files.
 
 Record varied logs: on our two SO-101s, six logs over three poses cut the held-out error by
 13 to 31% against three logs at one pose (hardware/results/more_logs.md).
@@ -21,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .lerobot import episodes
+from .lerobot import LEROBOT_TYPES, calibration_file, episodes, range_degrees, read_calibration
 
 HERE = Path(__file__).parent
 
@@ -72,12 +76,15 @@ def main(argv=None):
     parser.add_argument("--units", choices=["degrees", "normalized"], default="degrees", help="for LeRobot files")
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints")
     parser.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab and mjlab simulations, s")
+    parser.add_argument("--lerobot-id", default=None, help="the arm's --robot.id (or --teleop.id) in LeRobot: read its calibration")
+    parser.add_argument("--lerobot-robot", choices=list(LEROBOT_TYPES), default="so101_follower", help="with --lerobot-id: the LeRobot type of the arm")
+    parser.add_argument("--calibration-dir", default=None, help="with --lerobot-id: LeRobot's --robot.calibration_dir, if one was given")
     args = parser.parse_args(argv)
     arm_name = "koch" if args.servos == "dynamixel" else "so101"
     args.arm = args.arm or HERE / f"{arm_name}.toml"
     args.start = args.start or HERE / f"{arm_name}_start.toml"
-    if args.units == "normalized" and args.range_deg is None:
-        parser.error("--units normalized needs --range-deg")
+    if args.units == "normalized" and args.range_deg is None and not args.lerobot_id:
+        parser.error("--units normalized needs --range-deg or --lerobot-id")
     if args.model:
         try:
             import mujoco  # noqa: F401
@@ -89,6 +96,17 @@ def main(argv=None):
     start = [{k: v for k, v in j.items() if k != "name"} for j in joints]
     if bool(args.record) == bool(args.logs):
         parser.error("give either logs or --record PORT")
+    calibration = None
+    if args.lerobot_id:
+        if args.servos != "feetech":
+            parser.error("--lerobot-id reads SO-100 and SO-101 calibrations only")
+        try:
+            path = calibration_file(args.lerobot_robot, args.lerobot_id, args.calibration_dir)
+            calibration = read_calibration(path, names)
+        except (OSError, ValueError) as problem:
+            parser.error(str(problem))
+        print(f"LeRobot calibration: {path}, servo ids {[calibration[n]['id'] for n in names]}")
+        args.range_deg = args.range_deg or range_degrees(calibration)
     if args.record:
         from .record import PLAN, record
 
@@ -97,7 +115,8 @@ def main(argv=None):
         if not args.yes and input("start? [y/N] ").strip().lower() != "y":
             return 1
         try:
-            args.logs = [str(p) for p in record(args.record, f"{args.out}_logs", names=names, servos=args.servos, **({"telemetry": True} if args.telemetry else {}))]
+            args.logs = [str(p) for p in record(args.record, f"{args.out}_logs", names=names, servos=args.servos, **({"telemetry": True} if args.telemetry else {}),
+                                                **({"calibration": calibration} if calibration else {}))]
         except (OSError, RuntimeError) as problem:  # a wrong port, no power, a joint held back
             hint = "" if isinstance(problem, RuntimeError) else "; list the ports with: ls /dev/tty.usbmodem* /dev/ttyACM*"
             parser.exit(1, f"recording stopped: {problem}{hint}\n")
