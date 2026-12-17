@@ -119,6 +119,27 @@ delays = set_values(model, sample(load_ranges(), rng))   # at each reset: a draw
 The shipped ranges span three fits of one real arm: step moves, teleoperation and a
 250 g payload. `actuatorid-export ranges a.toml b.toml ...` makes them from your own fits.
 
+### Ranges from one fit
+
+`actuatorid-calibrate` also writes `my_arm_ranges.toml`: every value -/+ 2 standard errors
+(`--ranges-k` sets the 2, 0 skips the file), clamped at 0. The standard errors come from the
+final Jacobian of the fit, with the residual's own autocorrelation accounted for
+(Newey-West), since neighbouring samples of a log err alike and the plain
+sigma^2 (J'J)^-1 would come out too narrow. A value the logs do not pin down gets its own
+size as the error.
+
+```python
+from actuatorid import ranges
+spread = ranges.load("my_arm_ranges.toml")
+delays = set_values(model, ranges.sample(spread, rng))   # at each reset
+```
+
+They still run a little narrow: on simulated logs of known values, 2 standard errors held
+88% of the true values with white noise and about 60% with noise that drifts over 0.1 s.
+And they cover only the noise of the logs you recorded, not other days, loads or arms:
+other fits of the same arm have landed 2 to 9 standard errors away. For that, widen them
+(`--ranges-k 4`) or use ranges from several fits.
+
 ## Check an arm again later
 
 **Recording again weeks later?** `actuatorid-lerobot new.parquet ... --check my_arm.toml`

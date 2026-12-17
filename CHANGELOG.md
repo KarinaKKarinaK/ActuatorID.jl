@@ -4,6 +4,7 @@
 
 - `actuatorid-calibrate --lerobot-id my_arm [--lerobot-robot so101_follower|so101_leader]` reads the arm's LeRobot calibration JSON (no LeRobot install needed): it sets the servo ids, refuses to record if the limits stored in the servos differ, and fills in `--range-deg` for LeRobot files.
 - Values library: `actuatorid.library.get("sts3215", role="follower")`, and `library:sts3215-follower` or `library:sts3215-leader` wherever a values file is taken (`actuatorid-export`, `calibrated_model`), listed by `actuatorid-export library`. Starts from the 2026-12-15 SO-101 follower and leader `--record` fits, for a calibrated model without an arm.
+- `actuatorid-calibrate` writes `<out>_ranges.toml` for domain randomization: every fitted value -/+ 2 standard errors (`--ranges-k`, 0 skips it), from the fit's Newey-West error bars; `actuatorid.ranges.load` and `sample` read and draw from it. In simulation 2 standard errors held 88% of the true values (about 60% with noise correlated over 0.1 s), and they cover one session's noise only, so widen them, or use ranges from several fits, for arm-to-arm variation.
 
 ## 0.17.0
 

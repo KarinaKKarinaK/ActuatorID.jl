@@ -9,8 +9,9 @@ Each LOG is a LeRobot episode file (.parquet; every episode in it is used) or a 
 columns t, command_<joint> and angle_<joint>, angles in radians from the model's zero. The last
 log is kept out of the fit and scored. The acceleration limit is chosen on the fitted logs.
 
-Writes my_arm.toml (the values), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py and
-my_arm_mjlab.py (actuator configs), and with --model a calibrated copy of the model.
+Writes my_arm.toml (the values), my_arm_ranges.toml (domain randomization ranges from the
+fit's error bars), my_arm.xml (MuJoCo actuators), my_arm_isaaclab.py and my_arm_mjlab.py
+(actuator configs), and with --model a calibrated copy of the model.
 
 With --lerobot-id the arm's LeRobot calibration is read (see actuatorid.lerobot): servo ids,
 a check that the arm on the port is the one calibrated, and --range-deg for LeRobot files.
@@ -79,6 +80,7 @@ def main(argv=None):
     parser.add_argument("--lerobot-id", default=None, help="the arm's --robot.id (or --teleop.id) in LeRobot: read its calibration")
     parser.add_argument("--lerobot-robot", choices=list(LEROBOT_TYPES), default="so101_follower", help="with --lerobot-id: the LeRobot type of the arm")
     parser.add_argument("--calibration-dir", default=None, help="with --lerobot-id: LeRobot's --robot.calibration_dir, if one was given")
+    parser.add_argument("--ranges-k", type=float, default=2.0, help="width of the ranges file, in standard errors each side; 0 skips it")
     args = parser.parse_args(argv)
     arm_name = "koch" if args.servos == "dynamixel" else "so101"
     args.arm = args.arm or HERE / f"{arm_name}.toml"
@@ -144,6 +146,7 @@ def main(argv=None):
               f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
     print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | | |\n")
 
+    from . import ranges
     from .export import isaaclab, mjlab
     from .sim import save_values
 
@@ -153,6 +156,9 @@ def main(argv=None):
     Path(f"{out}_isaaclab.py").write_text(isaaclab(f"{out}.toml", args.dt))
     Path(f"{out}_mjlab.py").write_text(mjlab(f"{out}.toml", args.dt))
     print(f"wrote {out}.toml, {out}.xml, {out}_isaaclab.py, {out}_mjlab.py")
+    if args.ranges_k > 0:
+        ranges.save(ranges.from_fit(result["joints"], args.ranges_k), f"{out}_ranges.toml", args.ranges_k)
+        print(f"wrote {out}_ranges.toml: each value -/+ {args.ranges_k:g} standard errors, for domain randomization")
     if np.isfinite(acceleration).any():
         print(f"the servos limit their acceleration, rad/s^2: {describe_acceleration(acceleration)}; in MuJoCo pass commands through "
               f"actuatorid.FirmwareRamp(acceleration_limits('{out}.toml'), ...)")

@@ -55,3 +55,32 @@ assert model.shape == arm_logs[0]["angles"].shape and miss < 20, miss
 from actuatorid import lerobot
 assert (lerobot.HERE / "so101.toml").exists() and (lerobot.HERE / "so101_start.toml").exists()
 print(f"simulate_arm: {miss:.1f} mrad")
+
+# ranges from one fit: simulated logs of known values, -/+ 2 standard errors hold the truth and narrow with more data
+import tempfile
+from actuatorid import ranges
+
+arm_toml = root / "validation" / "data" / "arm" / "arm.toml"
+true = [dict(kp=17.8 * p / 16, kv=1.0 * p / 16, damping=0.3, friction=0.05, limit=1.5, delay=0.008, armature=0.028) for p in (16, 32, 32, 16, 16, 16)]
+rng = np.random.default_rng(1)
+sim_logs = []
+for _ in range(4):
+    t = np.arange(0, 5, 0.01)
+    commands = rng.uniform(-0.4, 0.4, size=(5, 6))[t.astype(int)]  # a new target for every joint each second
+    angles = actuatorid.simulate_arm(arm_toml, true, t, commands, commands[0])
+    sim_logs.append({"t": t, "commands": commands, "angles": angles + rng.normal(0, 0.001, angles.shape)})
+near = [{k: 1.05 * v for k, v in joint.items()} for joint in true]
+widths = []
+for used in (sim_logs[:1], sim_logs):
+    spread = ranges.from_fit(actuatorid.fit_arm(arm_toml, used, near, iterations=40)["joints"])
+    widths.append(np.array([hi - lo for joint in spread.values() for lo, hi in joint.values()]))
+with tempfile.TemporaryDirectory() as folder:
+    ranges.save(spread, Path(folder, "r.toml"))
+    assert Path(folder, "r.toml").read_text().startswith("# Domain randomization ranges")
+    spread = ranges.load(Path(folder, "r.toml"))
+inside = [lo <= true[j][k] <= hi for j, joint in enumerate(spread.values()) for k, (lo, hi) in joint.items()]
+assert np.mean(inside) >= 0.8, np.mean(inside)  # 88% here against 95% for exact error bars: they run a little narrow
+assert np.median(widths[1] / widths[0]) < 0.8, np.median(widths[1] / widths[0])
+draw = ranges.sample(spread, np.random.default_rng(0))
+assert all(lo <= draw[n][k] <= hi for n, joint in spread.items() for k, (lo, hi) in joint.items())
+print(f"ranges: {np.mean(inside):.0%} of true values inside -/+ 2 standard errors, 4 logs narrow them to {np.median(widths[1] / widths[0]):.2f} of 1 log")
