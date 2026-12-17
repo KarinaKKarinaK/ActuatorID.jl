@@ -1,0 +1,38 @@
+name: TagBot
+
+# Tags and makes a GitHub release for each version merged into the Julia General
+# registry. It uses the default GITHUB_TOKEN, and releases made with that token do
+# not start other workflows, so publish.yml (PyPI) never runs from a TagBot release.
+# Usual order: make the GitHub release yourself (this publishes to PyPI), then
+# register that commit. TagBot then finds the tag already there and does nothing.
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      lookback:
+        default: "3"
+
+permissions:
+  actions: read
+  checks: read
+  contents: write
+  deployments: read
+  issues: read
+  discussions: read
+  packages: read
+  pages: read
+  pull-requests: read
+  repository-projects: read
+  security-events: read
+  statuses: read
+
+jobs:
+  TagBot:
+    if: github.event_name == 'workflow_dispatch' || github.actor == 'JuliaTagBot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: JuliaRegistries/TagBot@v1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
