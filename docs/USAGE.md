@@ -84,8 +84,8 @@ values = library.get("sts3215", role="leader")    # or "library:sts3215-leader" 
 ```
 
 Each entry is a values file as `actuatorid-calibrate` writes it, plus a `[metadata]` table.
-The files live in `python/actuatorid/library/`. They are not on the Hugging Face Hub yet; to
-publish them later as a dataset repo: `hf upload <user>/actuatorid-values python/actuatorid/library --repo-type dataset`.
+The files live in `python/actuatorid/library/`. The same files are on the Hugging Face Hub as
+[karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values).
 
 ## Fit a LeRobot dataset
 

@@ -54,7 +54,9 @@ actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.
 ```
 
 The arm moves around three poses for about three minutes, then the tool fits, scores a log
-it kept out, and writes a calibrated MuJoCo model plus Isaac Lab and mjlab files. Keep a hand
+it kept out, and writes a calibrated MuJoCo model plus Isaac Lab and mjlab files. It also writes
+`my_arm_ranges.toml`, each value -/+ 2 standard errors, for domain randomization. Already calibrated the
+arm in LeRobot? Add `--lerobot-id my_arm` to record with its ids and limits. Keep a hand
 on the power switch the first time. The first run installs Julia, about five minutes once.
 `so101_new_calib.xml` is the official model from the
 [SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`).
@@ -92,10 +94,16 @@ data.ctrl[:] = first_command
 prime(model, data)                                   # after every reset
 ```
 
+The values also come per servo model as `library:sts3215-follower` and `library:sts3215-leader`, wherever a
+values file is taken, and on the Hugging Face Hub as
+[karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values).
+
 **Have a LeRobot dataset?** `actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml`
 ([try it in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)).
 
-**Training in Isaac Lab or mjlab?** `actuatorid-export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py`
+**Training in Isaac Lab, mjlab or Genesis?** `actuatorid-export isaaclab my_arm.toml --dt 0.005 --acceleration 40 > my_arm_actuators.py`
+(or `mjlab`, `genesis`). Genesis has no actuator delay, so its file carries a small command filter for the delay and
+the firmware ramp.
 
 Presets for six more arms, domain randomization ranges, drift checks and the Julia API are
 in [docs/USAGE.md](docs/USAGE.md).
