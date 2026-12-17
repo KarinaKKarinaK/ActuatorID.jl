@@ -10,7 +10,8 @@ Units: meta/info.json says nothing about them, so they are asked for. Joint name
 `main_shoulder_pan` come from LeRobot before 0.2, which stored degrees; names
 `shoulder_pan.pos` from LeRobot 0.2 and later, which stores -100 to 100 over each joint's
 calibrated range unless the robot was set to `use_degrees`. Values past 100 in
-meta/stats.json rule out normalized data.
+meta/stats.json rule out normalized data; no value past 3.2 looks like radians, which neither
+unit covers, and is refused.
 """
 
 import json
@@ -49,14 +50,23 @@ def check_info(repo, info, names):
             raise ValueError(f"{repo}: {key} joints are {found}, not {names}")
 
 
-def check_units(repo, root, units):
-    """Raise ValueError if `units` is normalized but meta/stats.json has joint values past 100."""
+def stats_largest(root):
+    """Largest |value| of action and observation.state in meta/stats.json, or None without one (v2.1)."""
     path = root / "meta" / "stats.json"
-    if units != "normalized" or not path.is_file():
-        return
+    if not path.is_file():
+        return None
     stats = json.loads(path.read_text())
-    largest = max(abs(v) for key in ("action", "observation.state") for kind in ("min", "max") for v in stats.get(key, {}).get(kind, [0]))
-    if largest > 100.5:
+    return max(abs(v) for key in ("action", "observation.state") for kind in ("min", "max") for v in stats.get(key, {}).get(kind, [0]))
+
+
+def check_units(repo, largest, units):
+    """Raise ValueError if the joint values look like radians (none past 3.2), or are normalized but go past 100."""
+    if largest is None:
+        return
+    if largest < 3.2:
+        raise ValueError(f"{repo}: no joint value past {largest:.2f}, which looks like radians; --units takes degrees or normalized "
+                         "(-100 to 100) only, so fitting this dataset would give values in the wrong units")
+    if units == "normalized" and largest > 100.5:
         raise ValueError(f"{repo}: values reach {largest:.0f}, past the -100 to 100 of normalized data; use --units degrees")
 
 
@@ -90,7 +100,7 @@ def logs(repo, names, units, range_deg=None, chosen=None):
     root = download(repo, ["meta/*", "meta/**"])
     info = json.loads((root / "meta" / "info.json").read_text())
     check_info(repo, info, names)
-    check_units(repo, root, units)
+    check_units(repo, stats_largest(root), units)
     total = info.get("total_episodes", 0)
     chosen = list(chosen) if chosen else list(range(min(4, total)))
     missing = [e for e in chosen if not 0 <= e < total]
@@ -98,6 +108,12 @@ def logs(repo, names, units, range_deg=None, chosen=None):
         raise ValueError(f"{repo} has episodes 0 to {total - 1}, not {missing}")
     files = episode_files(root, info, chosen)
     root = download(repo, ["meta/*", "meta/**", *files])
+    if stats_largest(root) is None:  # no meta/stats.json: look at the episodes read
+        import numpy as np
+        import pandas as pd
+
+        tables = [pd.read_parquet(root / path, columns=["action", "observation.state"]) for path in files]
+        check_units(repo, max(float(np.abs(np.stack(t[k].to_numpy())).max()) for t in tables for k in t), units)
     found = {}
     for path, wanted in files.items():
         for episode, log in zip(wanted, episodes(root / path, units, range_deg, wanted)):

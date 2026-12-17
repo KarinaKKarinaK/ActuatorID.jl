@@ -76,14 +76,30 @@ with tempfile.TemporaryDirectory() as folder:
 
     for robot, names, top, problem in [("koch", None, 95.0, "not an SO-100"), ("bi_so101_follower", None, 95.0, "not an SO-100"),
                                        ("so101", [f"left_{n}.pos" for n in NAMES], 95.0, "joints are"),
-                                       ("so101", None, 170.0, "past the -100 to 100")]:
+                                       ("so101", None, 170.0, "past the -100 to 100"), ("so101", None, 1.9, "looks like radians")]:
         hub.download = fake(dataset(Path(tempfile.mkdtemp(dir=folder)), "v3.0", robot, names or [f"{n}.pos" for n in NAMES], top))
         try:
             hub.logs("user/repo", NAMES, "normalized", [200])
             raise AssertionError(f"{robot} {names} {top} accepted")
         except ValueError as error:
             assert problem in str(error), error
-    print("refused: other robots, other joints, normalized past 100: ok")
+    # v2.1 has no meta/stats.json: the episodes read are looked at instead
+    root = dataset(Path(tempfile.mkdtemp(dir=folder)), "v2.1")
+    (root / "meta" / "stats.json").unlink()
+    hub.download = fake(root)
+    assert len(hub.logs("user/repo", NAMES, "degrees", chosen=[0, 1])) == 2
+    for episode in (0, 1):
+        path = root / "data" / "chunk-000" / f"episode_{episode:06d}.parquet"
+        table = pd.read_parquet(path)
+        for key in ("action", "observation.state"):
+            table[key] = [row / 100 for row in table[key]]
+        table.to_parquet(path)
+    try:
+        hub.logs("user/repo", NAMES, "degrees", chosen=[0, 1])
+        raise AssertionError("radians without stats.json accepted")
+    except ValueError as error:
+        assert "looks like radians" in str(error), error
+    print("refused: other robots, other joints, normalized past 100, radians: ok")
 
 # the units are asked for, not guessed
 try:
