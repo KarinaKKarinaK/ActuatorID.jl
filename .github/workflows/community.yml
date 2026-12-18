@@ -1,0 +1,44 @@
+name: Community library
+
+# Monthly: look for new public SO-100/SO-101 datasets on the Hub, refit library:sts3215-community and, if the
+# datasets list or the toml changed, open a pull request for a human to review. Never pushes to main.
+# A PR opened with GITHUB_TOKEN does not start CI: the PR body says to run ci.yml (workflow_dispatch) first.
+
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      PYTHON_JULIACALL_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1"
+      - uses: julia-actions/cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "python[lerobot]"
+      - working-directory: python
+        run: |
+          python ../benchmark/community_library.py --fits "$RUNNER_TEMP/fits" --discover --write --report "$RUNNER_TEMP/report.md"
+          printf '\nPRs opened by this workflow do not start CI: run CI on this branch (Actions > CI > Run workflow) before merging.\n' >> "$RUNNER_TEMP/report.md"
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: community-library-refresh
+          delete-branch: true
+          add-paths: |
+            benchmark/community_datasets.txt
+            python/actuatorid/library/sts3215-community.toml
+          commit-message: "library:sts3215-community: monthly refresh from public Hub datasets"
+          title: "library:sts3215-community: monthly refresh"
+          body-path: ${{ runner.temp }}/report.md

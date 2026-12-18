@@ -1,0 +1,20 @@
+# Datasets of library:sts3215-community, read and appended by community_library.py --discover --write.
+# One per line: repo units. degrees: in the build if the license allows; guessed: LeRobot 0.2 normalized,
+# fitted with --range-deg 200, scored but not in the build; rejected: skipped (reason after the #).
+Rorschach4153/so101_60_new degrees
+BasedLukas/so101_test_8 degrees
+Rorschach4153/so101_30_1 degrees
+chrvngr/so101_grab degrees
+Stevenyu8888/so101_3d_grab degrees
+ReubenLim/so101_ball_in_cup degrees
+StrandsAgents/so101_arm1_fill_trim degrees
+RoboColosseum/so101-stack-cubes degrees
+sari-abdan/vial-sort-slots-100 degrees
+5hadytru/so101_bench_real guessed
+MCeut/so101_lab_openBin_putCube guessed
+zacapa/SO101_AVE_07 guessed
+VoicAndrei/so100_cubes_noaptea_companiilor_2 degrees
+aaronsu11/so100_lego degrees
+sergiov2000/test_red_50_episodes degrees
+Odog16/so100_cube_stacking_v1 degrees
+samsitol/so100_peg01 degrees

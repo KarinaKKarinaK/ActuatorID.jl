@@ -112,6 +112,15 @@ counting our follower as one more arm gave 31.05. The datasets are 30 to 60 fps 
 with contact, so kp of shoulder_lift and elbow_flex is loosely pinned. A start, not a fit.
 Rebuild it and the leave-one-out number with `benchmark/community_library.py`.
 
+The entry grows as new public datasets appear: once a month `.github/workflows/community.yml`
+searches the Hub (LeRobot tag, SO-100/SO-101, permissive license, 30 fps or more, 4 episodes or
+more, degrees proven from the data), fits up to 20 new datasets, leaves out any arm whose own fit
+misses its held-out episode by more than 3 times the others' median, and opens a pull request with
+the new list and leave-one-out table; nothing changes until a person merges it. The list is
+`benchmark/community_datasets.txt`. Locally, a dry run (no files written):
+`cd python && python ../benchmark/community_library.py --fits fits --discover --max-new 2`;
+add `--write` to update the list and the toml.
+
 ## Fit a LeRobot dataset
 
 **Have your own arm, or a LeRobot dataset of it?** Fit its values in one command. The
