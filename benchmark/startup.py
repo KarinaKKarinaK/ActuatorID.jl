@@ -4,10 +4,9 @@
     python benchmark/startup.py --keep DIR      # reuse DIR: the second run times a warm install
 
 Makes a venv, installs `python/` into it, points its juliapkg.json at this checkout (so the
-Julia code timed is the code here, not the released one), and uses an empty depot first in
-JULIA_DEPOT_PATH, so the Julia registry, every package and every precompile cache is fetched and
-built from scratch. The path ends in ":" to keep Julia's own depot behind it, as a user has it:
-without it Julia recompiles its standard library, about 50 s no user waits for. Julia itself is taken from PATH (a user without Julia also downloads it once).
+Julia code timed is the code here, not the released one), and uses an empty JULIA_DEPOT_PATH,
+so the Julia registry, every package and every precompile cache is fetched and built from
+scratch. Julia itself is taken from PATH (a user without Julia also downloads it once).
 
 Then two processes run the same steps one after the other. The first one meets an empty depot,
 the second one a warm one. Each step is timed:
@@ -101,7 +100,7 @@ def main():
         spec["packages"]["ActuatorID"] = {"uuid": spec["packages"]["ActuatorID"]["uuid"], "path": str(ROOT), "dev": True}
         (site / "juliapkg.json").write_text(json.dumps(spec, indent=2))
 
-    env = dict(os.environ, JULIA_DEPOT_PATH=f"{depot}:", PYTHON_JULIACALL_THREADS="4", JULIA_NUM_THREADS="4",
+    env = dict(os.environ, JULIA_DEPOT_PATH=str(depot), PYTHON_JULIACALL_THREADS="4", JULIA_NUM_THREADS="4",
                JULIA_NUM_PRECOMPILE_TASKS="4", PYTHON_JULIACALL_HANDLE_SIGNALS="yes", PYTHONPATH="")
     env.pop("ACTUATORID_JL_PATH", None)
     runs = []
