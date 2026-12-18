@@ -60,6 +60,11 @@ for name in blocks[0]:
     v = [b[name] for b in blocks]
     print(f"| {name} | {np.mean(v):.1f} | {min(v):.1f} to {max(v):.1f} | {sum(min(b, key=b.get) == name for b in blocks)} of {len(blocks)} |")
 
+print("\nThe 14 Dec policies on 14 Dec (hardware/policy_launch, paths 1 to 3), scored the same way:\n")
+print("| Policy | mrad |\n|---|---|")
+for name in ("actuatorid_mixed", "mujoco_sysid_mixed"):
+    print(f"| {name} | {np.mean([tracking(R / 'policy_launch' / f'real_learned_{name}_{k}.csv') for k in (1, 2, 3)]):.1f} |")
+
 import actuatorid  # noqa: E402  starts Julia
 
 print("\nLocked held-out test (more/<arm>_heldout_b), mean mrad RMS over the six logs.\n")

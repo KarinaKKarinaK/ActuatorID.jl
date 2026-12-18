@@ -5,7 +5,7 @@
 Replays every held-out log with every set of values (hardware/replay_mujoco.py), then
 compares two sets log by log: the mean difference, a 95% interval for it from 10000
 bootstrap resamples of the logs, and on how many logs each set is closer to the real arm.
-Logs: the 42 whole-arm logs of the second day and teleoperation runs 2 to 6, all in no fit.
+Logs: the 42 whole-arm logs of the second day and teleoperation runs 2 to 6; the mixed fits were trained on two of them (mid_small, mid_big), see second_day_summary.py for the 40 logs in no fit.
 """
 import glob
 import subprocess

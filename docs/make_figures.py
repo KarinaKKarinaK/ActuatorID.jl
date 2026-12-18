@@ -1,11 +1,14 @@
 """Make the README figures: the scoreboard chart and the replay animation.
 
-    python docs/make_figures.py so101_new_calib.xml
+    python docs/make_figures.py so101_new_calib.xml    # both
+    python docs/make_figures.py                        # the scoreboard only
 
 `so101_new_calib.xml` is the official SO-101 MuJoCo model (TheRobotStudio/SO-ARM100).
 The chart numbers are copied from docs/RESULTS_REAL.md and docs/RESULTS_SIM.md, where
-each has the script that measures it. The animation replays teleoperation run 2 of the
-real arm, which is in no fit, with the official values and with the calibrated ones.
+each has the script that measures it: step moves from hardware/second_day_summary.py,
+hand-moved leader from hardware/natural_motion.sh, 250 g from hardware/results/so101_loads.md,
+BAM's rig from benchmark/bam_logs.py and benchmark/bam_compare.jl. The animation replays
+teleoperation run 2 of the real arm, which is in no fit, with the official values and with the calibrated ones.
 Needs mujoco, numpy, matplotlib and pillow.
 """
 import sys
@@ -23,9 +26,9 @@ INK, MUTED, OURS, OTHER, BASE = "#1f2328", "#6e7781", "#0969da", "#bf8700", "#d0
 
 
 def scoreboard(path):
-    tests = ["Step moves\n38 logs, next day", "Hand-moved leader\n5 runs", "250 g in the gripper, 3 logs\nfitted with payload logs"]
+    tests = ["Step moves\n40 logs, next day", "Hand-moved leader\n5 runs", "250 g in the gripper, 3 logs\nfitted with payload logs"]
     bars = {  # mrad RMS, all joints, in MuJoCo, on logs in no fit
-        "Official model": ([50.9, 40.5, 35.7], BASE),
+        "Official model": ([50.8, 40.5, 35.7], BASE),
         "mujoco.sysid": ([12.9, 8.0, np.nan], "#f2cc60"),
         "mujoco.sysid, own delay": ([9.1, 7.3, 11.4], "#d4a72c"),
         "mujoco.sysid + our delays": ([9.1, 7.2, 10.5], OTHER),
@@ -104,4 +107,5 @@ def animation(xml, path, log_path="hardware/logs_teleop/so101_teleop2.csv", seco
 
 if __name__ == "__main__":
     scoreboard("docs/scoreboard.png")
-    animation(sys.argv[1], "docs/so101_replay.gif")
+    if len(sys.argv) > 1:
+        animation(sys.argv[1], "docs/so101_replay.gif")

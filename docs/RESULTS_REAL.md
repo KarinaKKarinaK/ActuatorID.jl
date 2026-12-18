@@ -36,14 +36,15 @@ the logs: six over three poses beat three at one pose by 13 to 31% on both arms
 
 A real SO-101 following a leader arm moved by hand, replayed in MuJoCo: the 8 seconds of this run where the official model is furthest off. This run is in no fit.
 
-<p align="center"><img src="scoreboard.png" width="860" alt="Bar charts. Left: error against the real arm on three tests, official model 50.9, 40.5 and 35.7 mrad, mujoco.sysid 12.9 and 8.0, mujoco.sysid fitting its own delay 9.1, 7.3 and 11.4, mujoco.sysid given our delays 9.1, 7.2 and 10.5, ActuatorID.jl 8.3, 6.2 and 8.6. Right: BAM's simulated pendulum rig, BAM 0.50 mrad in 58 s with 3000 trials and 2.60 mrad in 20 s with 1000, ActuatorID.jl 0.49 mrad in 4.5 s"></p>
+<p align="center"><img src="scoreboard.png" width="860" alt="Bar charts. Left: error against the real arm on three tests, official model 50.8, 40.5 and 35.7 mrad, mujoco.sysid 12.9 and 8.0, mujoco.sysid fitting its own delay 9.1, 7.3 and 11.4, mujoco.sysid given our delays 9.1, 7.2 and 10.5, ActuatorID.jl 8.3, 6.2 and 8.6. Right: BAM's simulated pendulum rig, BAM 0.50 mrad in 58 s with 3000 trials and 2.60 mrad in 20 s with 1000, ActuatorID.jl 0.49 mrad in 4.5 s"></p>
 
 Error of the simulated arm against the real one in MuJoCo, all joints, mrad RMS, on logs
-kept out of every fit:
+kept out of every fit. Each row is the better of each tool's fits (step logs or mixed); the step
+row is from `hardware/second_day_summary.py`, the others from the scripts named further down:
 
 | Test on a real SO-101 | Official model | ActuatorID.jl | `mujoco.sysid` | `mujoco.sysid`, fitting its own delay | `mujoco.sysid`, given our delays |
 |---|---|---|---|---|---|
-| Step moves, 38 logs, three poses, a day after the fit | 50.9 | 8.3 | 12.9 | 9.1 | 9.1 |
+| Step moves, 40 logs, three poses, recorded the day after the step-log fit | 50.8 | 8.3 | 12.9 | 9.1 | 9.1 |
 | Leader arm moved by hand, 5 runs | 40.5 | 6.2 | 8.0 | 7.3 | 7.2 |
 | 250 g in the gripper, 3 logs, both fitted with payload logs | 35.7 | 8.6 | not run | 11.4 | 10.5 |
 
@@ -243,17 +244,19 @@ Without a delay the values fitted here would be worse than its own (17.0 mrad).
 (`hardware/teleoperate.py`): five runs of 60 s that are in no fit, the kind of motion a
 LeRobot recording holds ([results](../hardware/results/so101_natural_motion.md),
 `sh hardware/natural_motion.sh so101_new_calib.xml`). "Mixed" fits use two step logs
-and a sixth such run. Mean error, all joints, mrad RMS:
+and a sixth such run. The step column is the 42 logs of the second day without the two
+the mixed fits saw (`hardware/second_day_summary.py`; all 42 are in the
+[results](../hardware/results/so101_second_day_summary.md) too). Mean error, all joints, mrad RMS:
 
-| Values from | Natural motion, 5 runs | Step moves, 38 unseen logs |
+| Values from | Natural motion, 5 runs | Step moves, 40 unseen logs |
 |---|---|---|
-| Official model | 40.5 | 50.9 |
+| Official model | 40.5 | 50.8 |
 | ActuatorID.jl, step logs | 7.4 | 8.3 |
 | ActuatorID.jl, mixed | 6.2 | 8.6 |
-| `mujoco.sysid`, step logs | 9.4 | 13.2 |
+| `mujoco.sysid`, step logs | 9.4 | 13.1 |
 | `mujoco.sysid`, step logs, given our delays | 7.2 | 9.1 |
 | `mujoco.sysid`, mixed | 8.0 | 12.9 |
-| `mujoco.sysid`, mixed, given our delays | 10.2 | 11.6 |
+| `mujoco.sysid`, mixed, given our delays | 10.2 | 11.5 |
 | `mujoco.sysid`, step logs, fitting its own delay | 7.9 | 10.0 |
 | `mujoco.sysid`, mixed, fitting its own delay | 7.3 | 9.1 |
 
