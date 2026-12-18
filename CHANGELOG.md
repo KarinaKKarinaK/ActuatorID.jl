@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Faster start: the whole-arm fit is compiled when the package is precompiled (PrecompileTools, `src/precompile.jl`), so a new Python process spends about 4 s starting and compiling before `fit_arm` instead of 12 s, and the first install is no slower (48 s against 53 s, within noise). `benchmark/startup.py` keeps Julia's own depot behind the empty one: without it Julia rebuilt its standard library, about 50 s that no user waits for, which made the first run look like 123 s.
 - `library:sts3215-community`: the median of fits of 14 public SO-100 and SO-101 LeRobot datasets (apache-2.0), made by `benchmark/community_library.py`. Scored on each arm's held-out episode with the other arms' median, 31.6 mrad against 34.5 for the values of our one follower, better on 12 of 14 arms. The better start for an arm nobody measured.
 - `--hf-dataset` refuses datasets whose joint values look like radians (none past 3.2), which neither `--units` covers.
 - Faster `actuatorid-calibrate`: standard errors only for the fit kept, the acceleration limits tried side by side, and the per-log refits in parallel at tolerance 1e-6 (34 s to 9.5 s on three leader logs). Fitted values and held-out error unchanged.
