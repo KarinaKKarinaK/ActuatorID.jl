@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `library:sts3215-follower-noramp` and `library:sts3215-leader-noramp`: fitted on the same logs with no firmware ramp, for simulators that run a plain MJCF or PD actuator. Swapped into MuJoCo Menagerie's `so101.xml` and run as a Menagerie user loads it, the follower's held-out error goes from 50.8 mrad stock to 19.5 (29.8 with the ramp-fitted values), 7.3 with the fitted delay; the leader from 52.5 to 28.7, 21.7 with delay (`validation/menagerie_plain.py`).
+
 ## 0.19.1
 
 - Faster start: the whole-arm fit is compiled when the package is precompiled (PrecompileTools, `src/precompile.jl`), so a new Python process spends about 4 s starting and compiling before `fit_arm` instead of 12 s, and the first install is no slower (48 s against 53 s, within noise). `benchmark/startup.py` keeps Julia's own depot behind the empty one: without it Julia rebuilt its standard library, about 50 s that no user waits for, which made the first run look like 123 s.

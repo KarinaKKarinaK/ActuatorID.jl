@@ -95,7 +95,7 @@ prime(model, data)                                   # after every reset
 ```
 
 The values also come per servo model as `library:sts3215-follower` and `library:sts3215-leader`, wherever a
-values file is taken, and on the Hugging Face Hub as
+values file is taken (`-noramp` versions for simulators with no acceleration limit, see Limits), and on the Hugging Face Hub as
 [karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values).
 
 **Have a LeRobot dataset?** `actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml`
@@ -122,6 +122,7 @@ in [docs/USAGE.md](docs/USAGE.md).
 - Not ahead everywhere: BAM's published values beat ours on the follower's elbow (5.0 against 5.6 and 6.3 mrad).
 - On the leader our lead over `mujoco.sysid` is smaller (12.5 and 11.6 against 14.7 and 13.3).
 - About half of the model's lead over `mujoco.sysid` is the servo firmware's acceleration ramp. Without it ours is at 9.6 and 6.1 mrad against its 10.2 and 7.3, with it 9.0 and 4.6 (`hardware/compare_mujoco.py`). `mujoco.sysid` with the same ramp is not tried. The ramp is in `actuatorid.FirmwareRamp` for any tool to use.
+- In a plain MJCF, with no ramp, values fitted without it do better: in MuJoCo Menagerie's `so101.xml` the follower goes from 50.8 mrad stock to 19.5 with `library:sts3215-follower-noramp` (29.8 with the ramp-fitted values), and to 7.3 with its per-joint delay as well; the leader 52.5 to 28.7 and 21.7 (`validation/menagerie_plain.py`).
 - Train policies with the fitted ramp (`hardware/learned_policy.py` does by default). A policy trained on our values without it tracked worse than stock on the real arm (33.4 mrad).
 - A fit made with cold servos does not hold once a heavily loaded joint is warm: the leader's elbow went from 10.9 to 46 mrad two hours later (`hardware/session_2026_12_15.py`).
 - Error bars are the noise of one recording, not how the arm varies. Take randomization ranges from several fits.

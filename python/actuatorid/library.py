@@ -2,7 +2,7 @@
 
     from actuatorid import library
     values = library.get("sts3215", role="follower")      # joint name: values, as load_values returns
-    library.entries()                                     # ["sts3215-community", "sts3215-follower", "sts3215-leader"]
+    library.entries()                                     # ["sts3215-community", "sts3215-follower", ...]
 
 Each entry is a values file as `actuatorid-calibrate` writes it, with a `[metadata]` table
 (servo, role, arm, firmware ramp, date, source file, held-out error). Any function or command
@@ -12,7 +12,8 @@ that takes a values file also takes "library:sts3215-follower":
 
 Follower and leader are measured on one arm of each kind; "sts3215-community" is the median of
 fits of public SO-100/SO-101 datasets (benchmark/community_library.py). A close start for
-another arm, not a fit of it.
+another arm, not a fit of it. The "-noramp" entries are fitted on the same logs with no firmware
+ramp, for simulators that cannot add one (validation/menagerie_plain.py).
 """
 
 import tomllib

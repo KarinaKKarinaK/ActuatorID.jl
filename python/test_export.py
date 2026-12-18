@@ -213,8 +213,8 @@ import tomllib  # noqa: E402
 
 from actuatorid import library  # noqa: E402
 
-assert library.entries() == ["sts3215-community", "sts3215-follower", "sts3215-leader"]
-for role in ("follower", "leader"):
+assert library.entries() == ["sts3215-community", "sts3215-follower", "sts3215-follower-noramp", "sts3215-leader", "sts3215-leader-noramp"]
+for role in ("follower", "leader", "follower-noramp", "leader-noramp"):
     meta = library.metadata("sts3215", role)
     source = Path(__file__).parent.parent / meta["source"]
     with open(source, "rb") as file:
