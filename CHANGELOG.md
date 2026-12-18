@@ -1,11 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
+
+Fit public datasets with no arm, start an unknown arm from values of 14 public arms, check an arm for drift before a session, and calibrate faster.
 
 - `library:sts3215-community`: the median of fits of 14 public SO-100 and SO-101 LeRobot datasets (apache-2.0), made by `benchmark/community_library.py`. Scored on each arm's held-out episode with the other arms' median, 31.6 mrad against 34.5 for the values of our one follower, better on 12 of 14 arms. The better start for an arm nobody measured.
 - `--hf-dataset` refuses datasets whose joint values look like radians (none past 3.2), which neither `--units` covers.
 - Faster `actuatorid-calibrate`: standard errors only for the fit kept, the acceleration limits tried side by side, and the per-log refits in parallel at tolerance 1e-6 (34 s to 9.5 s on three leader logs). Fitted values and held-out error unchanged.
 - CI also runs Python 3.11 and 3.13, Windows and Linux arm64.
+- `library:sts3215-community` is refreshed monthly: `benchmark/community_library.py --discover` finds new public datasets whose units can be proven, leaves out broken fits, and a workflow opens a pull request for review.
+- Results docs: every number now comes from a script named next to it (new scripts for the 2026-12-15 session, the ramp check, day-to-day repeatability and the second-day table); claims no script backs were removed.
 - `actuatorid-calibrate --hf-dataset user/repo --units degrees|normalized [--episodes ...]` fits an SO-100 or SO-101 LeRobot dataset from the Hugging Face Hub, no arm needed (`actuatorid.hub`). Downloads only `meta/` and the chosen episodes' data files, reads v2.x and v3 layouts, checks `robot_type` and the joint names, and asks for the units, which datasets do not record. `huggingface_hub` joins the `lerobot` extra.
 - `actuatorid-calibrate --compare VALUES` also prints, per joint, the % change of every fitted value against VALUES, and marks DRIFT where the change is larger than 2 standard errors of the fit and also above 15% (3 ms for the delay; `actuatorid.drift.compare`, plain Python). In a simulated check, with two noise seeds, both changed values were marked and nothing else; without the floors two unchanged delays were marked too.
 - `actuatorid-calibrate --record PORT --quick --compare my_arm.toml --out today`: a drift check before a session, one pose and 50 s of motion (`record.QUICK`), with wider error bars than the full plan. docs/USAGE.md, "Before a session".
