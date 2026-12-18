@@ -9,7 +9,7 @@ them with the arm moving.
 pip install "actuatorid[arm]"
 ```
 
-The first fit installs Julia, about two to three minutes once.
+The first fit installs Julia, about one to two minutes once.
 
 ## 2. Get ready
 

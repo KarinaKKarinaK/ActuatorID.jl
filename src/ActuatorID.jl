@@ -2,6 +2,7 @@ module ActuatorID
 
 using ForwardDiff
 using LinearAlgebra: Diagonal, I, LAPACKException, SingularException, cond, cross, diag, dot, logdet
+using PrecompileTools: @compile_workload, @setup_workload
 using Printf
 using Random
 using StaticArrays
@@ -33,5 +34,6 @@ include("learned.jl")
 include("arm.jl")
 include("arm_fit.jl")
 include("export.jl")
+include("precompile.jl")
 
 end

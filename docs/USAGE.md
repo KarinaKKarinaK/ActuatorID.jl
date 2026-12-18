@@ -21,7 +21,7 @@ The arm moves around three poses for about three minutes (it stays inside each s
 stored limits, stops if a joint is held back, and always goes home and switches off). Then
 it fits, scores a log it kept out, and writes `my_arm.toml`, `my_arm_model.xml` (the
 calibrated MuJoCo model), `my_arm_isaaclab.py`, `my_arm_mjlab.py` and `my_arm_genesis.py`. The first run
-installs Julia, about two to three minutes once. Already have logs? `actuatorid-calibrate a.csv b.csv
+installs Julia, about one to two minutes once. Already have logs? `actuatorid-calibrate a.csv b.csv
 ... --out my_arm`. Post your before and after numbers in a
 [results issue](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues/new?template=results.yml);
 the [guide](CALIBRATE.md) has the details.
@@ -124,7 +124,7 @@ add `--write` to update the list and the toml.
 ## Fit a LeRobot dataset
 
 **Have your own arm, or a LeRobot dataset of it?** Fit its values in one command. The
-first fit installs Julia, about two to three minutes once:
+first fit installs Julia, about one to two minutes once:
 
 ```sh
 pip install "actuatorid[lerobot]"
@@ -289,18 +289,19 @@ arm = actuatorid.fit_arm("arm.toml", [arm_log], start)  # whole arm; arm["mujoco
 ```
 
 **How long the first fit takes.** Measured with `python benchmark/startup.py` (Apple M5,
-Julia already installed, 4 threads, 2026-12-17):
+Julia already installed, 4 threads, 2026-12-18):
 
 | | first run (empty Julia depot) | every later run |
 |---|---|---|
-| install and precompile the Julia packages | 123 s (41 s of it precompiling) | 0 s |
+| install and precompile the Julia packages | 48 s (28 s of it precompiling) | 0 s |
 | start Julia, `using ActuatorID` | 3 s | 1 s |
-| compiling on the first `fit` and first `fit_arm` | 12 s | 11 s |
+| compiling on the first `fit` and first `fit_arm` | 4 s | 3 s |
 | the fits themselves (one joint, one SO-101 arm) | 5 s and 7 s | 5 s and 7 s |
 
-So the wait is the one-time install. After that a new Python process spends about 12 s
-starting and compiling before the fits; a second fit in the same process starts at once.
-Without Julia on PATH, juliapkg also downloads it on the first run.
+So the wait is the one-time install. After that a new Python process spends about 4 s
+starting and compiling before the fits: the whole-arm fit is compiled when the package is
+precompiled (`src/precompile.jl`).
+Without Julia on PATH, juliapkg also downloads it on the first run (230 MB, about 25 s here).
 
 ## Julia
 
