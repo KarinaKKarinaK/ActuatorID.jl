@@ -52,7 +52,14 @@ prime(model, data)                                   # after every reset: fill t
 ```
 
 The delay goes in as MuJoCo's own actuator `delay` (MuJoCo 3.5 and newer). On older
-versions `calibrated_model` returns the delays for `DelayedCommands` instead.
+versions `calibrated_model` returns the delays for `DelayedCommands` instead. MuJoCo 3.4 and
+older refuse a file with the attribute ("unrecognized attribute: 'delay'"), so
+`write_calibrated` (`python -m actuatorid.sim`) leaves it out there; the `my_arm.xml` fragment
+that `actuatorid-calibrate` writes always has it, so remove `delay` and `nsample` by hand on an
+older MuJoCo. The written file alone carries the delay: Menagerie's `so101.xml` written with
+`library:sts3215-follower-noramp` and loaded back tracks the follower's held-out logs to
+6.6 mrad, against 7.3 with the delay applied in Python and 19.5 with none
+(`validation/menagerie_plain.py`).
 
 Six more arms ship as presets, fitted on other people's public LeRobot datasets:
 `calibrated_model(xml, "so101_rebeldot")`, and `presets()` lists them
@@ -102,6 +109,17 @@ actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --compare library:sts321
 
 On our leader's test log the follower entry gave 22.2 mrad, the leader's own fit 7.0 and no model
 76.3: an entry from another arm role is a start, not a substitute for a fit.
+
+`--compare` also takes a MuJoCo model file, such as `so101_new_calib.xml` or MuJoCo Menagerie's
+`so101.xml`. The log kept out is then replayed in MuJoCo with the model as it is (its own gains,
+timestep, contacts and control ranges), and the column is the stock model's error. Needs
+`pip install "actuatorid[mujoco]"`. The log's angles must be in the model's frame: with a public
+dataset recorded before LeRobot 0.2 they are not, and the table says so when the angles leave the
+model's joint ranges.
+
+```bash
+actuatorid-calibrate --hf-dataset user/repo --units degrees --compare so101_new_calib.xml --out my_arm
+```
 
 `library:sts3215-community` is for an SO-100 or SO-101 follower nobody measured. Per joint and
 value it is the median of `--hf-dataset` fits of 14 public LeRobot datasets (apache-2.0; list in

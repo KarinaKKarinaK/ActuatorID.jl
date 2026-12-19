@@ -124,6 +124,48 @@ def prime(model, data, ctrl=None):
         mujoco.mj_initCtrlHistory(model, data, i, None, np.full(samples, ctrl[i]))
 
 
+def motors(model, names):
+    """The qpos address and the position actuator of each joint in `names`, in that order.
+    Raises ValueError naming a joint the model lacks or that no actuator drives."""
+    import mujoco
+
+    address, motor = [], []
+    for name in names:
+        joint = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
+        found = [i for i in range(model.nu) if model.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT and model.actuator_trnid[i, 0] == joint]
+        if joint < 0 or not found:
+            raise ValueError(f"the model has no joint {name}" if joint < 0 else f"no actuator of the model drives joint {name}")
+        address.append(model.jnt_qposadr[joint])
+        motor.append(found[0])
+    return address, motor
+
+
+def replay(model, names, t, commands, angles0):
+    """Joint angles at the times `t` of a compiled MuJoCo model run as it is, from `angles0` at rest.
+
+    Each joint's actuator gets the latest command of `commands` (one column per name in
+    `names`). The model keeps its own timestep, integrator, contacts, control ranges and
+    actuator delay, whose buffer is primed with the first command. For scoring a stock
+    model on a log, as `actuatorid-calibrate --compare model.xml` does.
+    """
+    import mujoco
+
+    address, motor = motors(model, names)
+    t, commands = np.asarray(t, dtype=float) - t[0], np.asarray(commands, dtype=float)
+    data = mujoco.MjData(model)
+    data.qpos[address] = angles0
+    data.ctrl[motor] = commands[0]
+    prime(model, data)
+    out, sample, h = np.zeros((len(t), len(names))), 0, model.opt.timestep
+    for step in range(int(t[-1] / h) + 2):
+        while sample < len(t) and t[sample] <= step * h + 1e-9:
+            out[sample] = data.qpos[address]
+            sample += 1
+        data.ctrl[motor] = commands[sample - 1]
+        mujoco.mj_step(model, data)
+    return out
+
+
 def write_calibrated(xml, out, values=SO101_VALUES, native_delay=True):
     """Write a copy of a MuJoCo model file with fitted values in place, next to the original's meshes.
 
@@ -207,16 +249,6 @@ class DelayedCommands:
         return np.array([self.history[max(len(self.history) - 1 - steps, 0)][i] for i, steps in enumerate(self.steps)])
 
 
-if __name__ == "__main__":
-    if len(sys.argv) not in (3, 4):
-        sys.exit("usage: python -m actuatorid.sim model.xml out.xml [values.toml]")
-    found = write_calibrated(sys.argv[1], sys.argv[2], *sys.argv[3:])
-    if any(found):
-        print(f"wrote {sys.argv[2]}; this MuJoCo has no actuator delay, so apply these to the commands, in actuator order (s): {[round(d, 4) for d in found]}")
-    else:
-        print(f"wrote {sys.argv[2]}, command delays included (MuJoCo 3.5 or newer)")
-
-
 class LoadDependentGain:
     """Position gain that falls with the gravity torque on each joint, applied every step.
 
@@ -271,3 +303,13 @@ class LoadDependentGain:
             gain = kp * np.exp(-kp_load * abs(torque[dof]))
             model.actuator_gainprm[actuator, 0] = gain
             model.actuator_biasprm[actuator, 1] = -gain
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (3, 4):
+        sys.exit("usage: python -m actuatorid.sim model.xml out.xml [values.toml]")
+    found = write_calibrated(sys.argv[1], sys.argv[2], *sys.argv[3:])
+    if any(found):
+        print(f"wrote {sys.argv[2]}; this MuJoCo has no actuator delay, so apply these to the commands, in actuator order (s): {[round(d, 4) for d in found]}")
+    else:
+        print(f"wrote {sys.argv[2]}, command delays included (MuJoCo 3.5 or newer)")

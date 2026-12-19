@@ -207,6 +207,27 @@ with tempfile.TemporaryDirectory() as folder:
             raise AssertionError("a wrong --compare must stop calibrate")
         except SystemExit:
             assert said in stderr.getvalue() and "juliacall" not in sys.modules
+    # --compare model.xml: a model without the arm's joints stops before Julia starts too
+    bare = Path(folder) / "bare.xml"
+    bare.write_text(XML)
+    stderr = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(stderr):
+            calibrate([str(so101), str(so101), "--compare", str(bare), "--out", str(Path(folder) / "x")])
+        raise AssertionError("a model without the arm's joints must stop calibrate")
+    except SystemExit:
+        assert "no joint shoulder_pan" in stderr.getvalue() and "juliacall" not in sys.modules
+
+# sim.replay, for --compare model.xml: the model as it is, its own actuator delay included
+from actuatorid.sim import replay  # noqa: E402
+
+t = np.arange(0.0, 0.6, 0.01)
+step = np.where(t < 0.2, 0.0, 0.3)[:, None]
+plain = replay(mujoco.MjModel.from_xml_string(XML.replace('kp="5"/>', 'kp="5" kv="0.2"/>', 1)), ["elbow_flex"], t, step, [0.0])
+late = replay(mujoco.MjModel.from_xml_string(XML.replace('kp="5"/>', 'kp="5" kv="0.2" delay="0.1" nsample="51"/>', 1)), ["elbow_flex"], t, step, [0.0])
+moved = np.searchsorted(t, 0.28)
+assert plain[0, 0] == 0.0 and abs(plain[-1, 0] - 0.3) < 0.03  # follows the step
+assert plain[moved, 0] > 0.05 and abs(late[moved, 0]) < 1e-3 and abs(late[-1, 0] - 0.3) < 0.05  # the delayed one starts 0.1 s later
 
 # the values library: the published fits unchanged, by servo and role or as "library:<entry>"
 import tomllib  # noqa: E402

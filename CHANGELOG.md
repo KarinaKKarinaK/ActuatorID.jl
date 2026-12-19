@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `actuatorid-calibrate --compare model.xml` replays the log kept out in MuJoCo with that model as it is (`actuatorid.sim.replay`), so the table has a stock-model column; it notes when the log's angles leave the model's joint ranges, as datasets from LeRobot before 0.2 do.
+- `validation/menagerie_plain.py` also scores the file `write_calibrated` writes, delay in MuJoCo's actuator `delay` attribute and none in Python: 6.6 mrad on the follower's held-out logs with `library:sts3215-follower-noramp` (7.3 with the delay in Python), 20.6 on the leader (21.7). The attribute needs MuJoCo 3.5; 3.4 refuses it, documented in docs/USAGE.md.
+
 ## 0.19.2
 
 - `library:sts3215-follower-noramp` and `library:sts3215-leader-noramp`: fitted on the same logs with no firmware ramp, for simulators that run a plain MJCF or PD actuator. Swapped into MuJoCo Menagerie's `so101.xml` and run as a Menagerie user loads it, the follower's held-out error goes from 50.8 mrad stock to 19.5 (29.8 with the ramp-fitted values), 7.3 with the fitted delay; the leader from 52.5 to 28.7, 21.7 with delay (`validation/menagerie_plain.py`).

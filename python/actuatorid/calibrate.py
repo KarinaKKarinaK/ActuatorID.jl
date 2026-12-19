@@ -20,7 +20,9 @@ With --lerobot-id the arm's LeRobot calibration is read (see actuatorid.lerobot)
 a check that the arm on the port is the one calibrated, and --range-deg for LeRobot files.
 
 With --compare library:sts3215-follower (or any values file) the table also scores those
-values, unfitted, on the log kept out: how much this arm gains from its own fit.
+values, unfitted, on the log kept out: how much this arm gains from its own fit. With
+--compare model.xml (such as so101_new_calib.xml or MuJoCo Menagerie's so101.xml) it replays
+that log in MuJoCo with the model as it is instead: the stock model's error.
 
 Record varied logs: on our two SO-101s, six logs over three poses cut the held-out error by
 13 to 31% against three logs at one pose (hardware/results/more_logs.md).
@@ -105,8 +107,9 @@ def main(argv=None):
     parser.add_argument("--lerobot-id", default=None, help="the arm's --robot.id (or --teleop.id) in LeRobot: read its calibration")
     parser.add_argument("--lerobot-robot", choices=list(LEROBOT_TYPES), default="so101_follower", help="with --lerobot-id: the LeRobot type of the arm")
     parser.add_argument("--calibration-dir", default=None, help="with --lerobot-id: LeRobot's --robot.calibration_dir, if one was given")
-    parser.add_argument("--compare", metavar="VALUES", default=None, help="also score these values on the log kept out, unfitted: a values file "
-                        "or a library entry such as library:sts3215-follower, to see how far they are from this arm")
+    parser.add_argument("--compare", metavar="VALUES|MODEL.xml", default=None, help="also score these values on the log kept out, unfitted: a values file "
+                        "or a library entry such as library:sts3215-follower, to see how far they are from this arm; or a MuJoCo model "
+                        ".xml, replayed as it is (needs mujoco)")
     parser.add_argument("--ranges-k", type=float, default=2.0, help="width of the ranges file, in standard errors each side; 0 skips it")
     parser.add_argument("--ranges-per-log", action=argparse.BooleanOptionalAction, default=True,
                         help="with 3 or more logs to fit on, also fit each alone and widen the ranges to hold the spread between them (default; "
@@ -177,8 +180,20 @@ def main(argv=None):
     if len(logs) < 4:
         print(f"note: {len(logs) - 1} log(s) to fit on; three or more, over several poses, predict the arm better")
 
-    reference = None
-    if args.compare:
+    reference = stock = None
+    if args.compare and args.compare.lower().endswith(".xml"):
+        try:
+            import mujoco
+        except ImportError:
+            parser.error("--compare with a MuJoCo model needs MuJoCo: pip install 'actuatorid[mujoco]'")
+        from .sim import motors
+
+        try:
+            stock = mujoco.MjModel.from_xml_path(args.compare)
+            motors(stock, names)
+        except ValueError as problem:
+            parser.error(f"--compare {args.compare}: {problem}")
+    elif args.compare:
         from .sim import load_values
 
         try:
@@ -200,10 +215,21 @@ def main(argv=None):
     rms = lambda e: 1000 * float(np.sqrt(np.mean(e**2)))
     print(f"\nfitted on {len(logs) - 1} log(s); error on the log kept out, mrad RMS\n")
     other = None
-    if reference is not None:
+    if stock is not None:
+        from .sim import replay
+
+        other = replay(stock, names, test["t"], test["commands"], test["angles"][0])
+        ids = [stock.joint(n).id for n in names]
+        low, high = stock.jnt_range[ids].T
+        outside = [n for n, i, out in zip(names, ids, ((test["angles"] < low - 0.05) | (test["angles"] > high + 0.05)).mean(0)) if stock.jnt_limited[i] and out > 0.05]
+        if outside:
+            print(f"note: {', '.join(outside)} spend over 5% of the log kept out past the joint range of {args.compare}: the log's zero is "
+                  "probably not the model's (LeRobot before 0.2 calibrated other zeros), so the stock column is not a fair score")
+    elif reference is not None:
         ramp = [reference[n].get("acceleration", np.inf) for n in names]
         other = actuatorid.simulate_arm(args.arm, [reference[n] for n in names], test["t"], test["commands"], test["angles"][0], acceleration=ramp)
-    extra = (" | " + args.compare, "|---") if other is not None else ("", "")
+    label = f"{Path(args.compare).name}, stock" if stock is not None else args.compare
+    extra = (" | " + label, "|---") if other is not None else ("", "")
     print(f"| Joint | No model | Fitted{extra[0]} | kp | delay, ms |\n|---|---|---{extra[1]}|---|---|")
     for i, joint in enumerate(result["joints"]):
         joint["values"]["heldout_mrad"] = rms(model[:, i] - test["angles"][:, i])
