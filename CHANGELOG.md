@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.2
 
 - `library:sts3215-follower-noramp` and `library:sts3215-leader-noramp`: fitted on the same logs with no firmware ramp, for simulators that run a plain MJCF or PD actuator. Swapped into MuJoCo Menagerie's `so101.xml` and run as a Menagerie user loads it, the follower's held-out error goes from 50.8 mrad stock to 19.5 (29.8 with the ramp-fitted values), 7.3 with the fitted delay; the leader from 52.5 to 28.7, 21.7 with delay (`validation/menagerie_plain.py`).
 
