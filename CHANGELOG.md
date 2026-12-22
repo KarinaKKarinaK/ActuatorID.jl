@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
 
 - `actuatorid-calibrate --compare model.xml` replays the log kept out in MuJoCo with that model as it is (`actuatorid.sim.replay`), so the table has a stock-model column; it notes when the log's angles leave the model's joint ranges, as datasets from LeRobot before 0.2 do.
 - `validation/menagerie_plain.py` also scores the file `write_calibrated` writes, delay in MuJoCo's actuator `delay` attribute and none in Python: 6.6 mrad on the follower's held-out logs with `library:sts3215-follower-noramp` (7.3 with the delay in Python), 20.6 on the leader (21.7). The attribute needs MuJoCo 3.5; 3.4 refuses it, documented in docs/USAGE.md.

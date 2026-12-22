@@ -62,6 +62,13 @@ on the power switch the first time. The first run installs Julia, about one to t
 [SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`).
 Details: [calibration guide](docs/CALIBRATE.md).
 
+No arm at hand? Fit a public LeRobot dataset and score it against the stock model:
+
+```sh
+pip install "actuatorid[lerobot,mujoco]"
+actuatorid-calibrate --hf-dataset user/so101_dataset --units degrees --compare so101_new_calib.xml --out their_arm
+```
+
 ## Install
 
 Python ([python/](python)). Using fitted values needs only Python; fitting runs in
