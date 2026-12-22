@@ -1,0 +1,62 @@
+# mujoco.sysid fit of the SO-101 follower (hardware/sysid_so101.py fit, mujoco 3.10, its own delay),
+# on the same 2026-12-15 --record logs as hardware/logs_2026_12_15/manual/follower.toml. Used by hardware/policy_seeds.py.
+[[joint]]
+name = "shoulder_pan"
+kp = 132.9892743
+kv = 7.366031757
+damping = 0.0148078817
+friction = 0.4099497111
+limit = 1.245920712
+delay = 0.02797443685
+armature = 0.03644747714
+
+[[joint]]
+name = "shoulder_lift"
+kp = 49.25346299
+kv = 0.4651784382
+damping = 0.7738541645
+friction = 0.00599697926
+limit = 2.895745078
+delay = 0.04997612062
+armature = 0.03644747714
+
+[[joint]]
+name = "elbow_flex"
+kp = 50.75213391
+kv = 0.8049677929
+damping = 0.6823142028
+friction = 0.04032190524
+limit = 2.574759707
+delay = 0.04167135903
+armature = 0.03644747714
+
+[[joint]]
+name = "wrist_flex"
+kp = 79.61704435
+kv = 4.454758008
+damping = 0.01323267538
+friction = 0.4330948315
+limit = 1.23918312
+delay = 0.02826409736
+armature = 0.03644747714
+
+[[joint]]
+name = "wrist_roll"
+kp = 256.2955153
+kv = 14.80747754
+damping = 0.01291585138
+friction = 0.2127605795
+limit = 0.9642119118
+delay = 0.02573364796
+armature = 0.03644747714
+
+[[joint]]
+name = "gripper"
+kp = 172.5294057
+kv = 10.11988724
+damping = 0.04131838652
+friction = 0.2192336606
+limit = 0.9680467054
+delay = 0.02505955194
+armature = 0.03644747714
+
