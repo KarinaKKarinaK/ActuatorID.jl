@@ -27,6 +27,7 @@ arm = ["pyserial>=3.5", "mujoco>=3.2"]
 actuatorid-lerobot = "actuatorid.lerobot:main"
 actuatorid-export = "actuatorid.export:main"
 actuatorid-calibrate = "actuatorid.calibrate:main"
+actuatorid-check = "actuatorid.check:main"
 
 [project.urls]
 Homepage = "https://github.com/KarinaKKarinaK/ActuatorID.jl"

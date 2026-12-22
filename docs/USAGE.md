@@ -171,6 +171,32 @@ Normalized data with values past 100 in `meta/stats.json` is refused. For normal
 range is the arm's own and is not in the dataset: a wrong `--range-deg` scales the angles, and
 so the fitted stiffness and gains, but not the delay.
 
+### Check a dataset first
+
+Some data problems no fit can fix. `actuatorid-check` looks for them in plain Python, no Julia:
+
+```sh
+actuatorid-check --hf-dataset user/repo --model so101_new_calib.xml   # first 10 episodes; --episodes to choose
+actuatorid-check file-000.parquet
+actuatorid-check log1.csv log2.csv
+```
+
+Per joint it compares `action` (the leader) with `observation.state` (the follower) and grades each item OK, WARN or FAIL:
+
+| Item | WARN | FAIL |
+|---|---|---|
+| units (degrees proven by a value past 100; radians if none past 3.2) | not provable | |
+| range gap: command beyond the follower at an end, offset taken out | 5 deg | 10 deg |
+| at limit: follower still at its extreme, command over 3 deg beyond | 2% of samples | 10% |
+| offset: median of state minus command while still | 3 deg | 10 deg |
+| delay: lag from the cross-correlation of the velocities | over 300 ms or weak | follower leads by a frame |
+| `--model`: samples past the joint range by 0.05 rad | 5% | 50% |
+
+The gripper is never FAIL, since grasping holds it short of its command. The lag includes the servo's
+response, so it reads higher than the fitted delay. The exit code is 1 if any item is FAIL. On
+maeste/record-test2-clean, the leader's wrist_flex reaches 103 deg while the follower stops at 79: a FAIL
+on range gap and at limit, which is why that joint barely fits.
+
 ## Isaac Lab, mjlab, Genesis and domain randomization
 
 **Training in Isaac Lab, mjlab, Genesis, or with domain randomization?** The same values, without Julia:

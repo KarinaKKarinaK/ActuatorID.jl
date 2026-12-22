@@ -54,6 +54,7 @@ jobs:
       - run: pip install -e "python[mujoco,lerobot]"
       - run: python python/test_export.py
       - run: python python/test_hub.py
+      - run: python python/test_check.py
       - run: python python/test_community.py
       - run: python python/test_public_arms.py
       - run: python python/test_drift.py

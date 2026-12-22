@@ -78,6 +78,15 @@ def near_tie(finished, names, margin=NEAR_TIE):
             f"rerun with --acceleration {describe_acceleration(other)} to compare")
 
 
+def outside_range(model, names, angles, margin=0.05):
+    """Share of the samples of each joint (columns of `angles`, rad) past the MuJoCo model's joint range by more than
+    `margin` rad; None for a joint the model leaves unlimited."""
+    ids = [model.joint(n).id for n in names]
+    low, high = model.jnt_range[ids].T
+    shares = ((angles < low - margin) | (angles > high + margin)).mean(0)
+    return [float(share) if model.jnt_limited[i] else None for i, share in zip(ids, shares)]
+
+
 def parse_acceleration(value):
     """--acceleration as fit_arm takes it: None, "fit", one limit, or one per joint ("none/none/40")."""
     if value in (None, "none", "fit"):
@@ -253,9 +262,7 @@ def main(argv=None):
         from .sim import replay
 
         other = replay(stock, names, test["t"], test["commands"], test["angles"][0])
-        ids = [stock.joint(n).id for n in names]
-        low, high = stock.jnt_range[ids].T
-        outside = [n for n, i, out in zip(names, ids, ((test["angles"] < low - 0.05) | (test["angles"] > high + 0.05)).mean(0)) if stock.jnt_limited[i] and out > 0.05]
+        outside = [n for n, out in zip(names, outside_range(stock, names, test["angles"])) if out is not None and out > 0.05]
         if outside:
             print(f"note: {', '.join(outside)} spend over 5% of the log kept out past the joint range of {args.compare}: the log's zero is "
                   "probably not the model's (LeRobot before 0.2 calibrated other zeros), so the stock column is not a fair score")

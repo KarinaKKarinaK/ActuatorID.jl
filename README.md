@@ -108,6 +108,8 @@ The values also come per servo model as `library:sts3215-follower` and `library:
 values file is taken (`-noramp` versions for simulators with no acceleration limit, see Limits), and on the Hugging Face Hub as
 [karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values).
 
+**Check a dataset before fitting:** `actuatorid-check --hf-dataset user/repo` flags range gaps, joints at a limit, offsets and odd lags, no Julia needed.
+
 **Have a LeRobot dataset?** `actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml`
 ([try it in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)).
 

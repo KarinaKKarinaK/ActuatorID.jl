@@ -4,6 +4,10 @@
 
 - `benchmark/public_arms.py`: held-out error on 19 public SO-100/SO-101 arms (one per Hub user, units proven, permissive license, inside the stock model's joint ranges): median 59.7 mrad with no model, 65.3 with stock so101_new_calib.xml, 36.4 with `library:sts3215-community` (leave-one-out for arms in its source list), 22.1 with the arm's own fit (`benchmark/results/public_arms.md`).
 
+## Unreleased
+
+- `actuatorid-check`: a plain-Python check of a LeRobot dataset (local or `--hf-dataset`) or CSV logs before fitting. Per joint it reports the units it can prove, leader and follower range gaps, time at a limit, a constant offset, the lag and, with `--model`, samples past the model's joint ranges, each OK, WARN or FAIL; exit code 1 on FAIL. On maeste/record-test2-clean it fails wrist_flex (the command passes the follower by 24 deg).
+
 ## 0.20.1
 
 - `hardware/policy_seeds.py`: the tracking policy trained with 10 seeds on three sets of follower values and run in all three models, in simulation (`hardware/results/so101_policy_seeds.md`). Policies trained on the 2026-12-14 mixed fit stay within 5.8 to 8.0 mrad in all three; those trained on the single-session fit vary widely outside their own model.
