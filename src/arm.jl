@@ -186,10 +186,10 @@ function mass_matrix!(b::Buffers{T}, arm::Arm) where {T}
         parent == 0 && continue
         r = links[i].position
         h = turn[i] * moment[i]
-        about_child = turn[i] * inertia[i] * turn[i]'
+        about_child = (turn[i] * inertia[i]) * turn[i]'
         # move the reference point from the child's origin to the parent's
         inertia[parent] += about_child + (2 * dot(r, h) + mass[i] * dot(r, r)) * I -
-                           (r * h' + h * r' + mass[i] * r * r')
+                           (r * h' + h * r' + mass[i] * (r * r'))
         moment[parent] += h + mass[i] * r
         mass[parent] += mass[i]
     end

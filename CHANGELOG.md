@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: a fit could crash Julia with signal 11 inside `mass_matrix!` when many windows ran in parallel (seen once on dnn1002/so101_cleanup_table_test_20260725_101717 with 5 fits at a time). Two triple products there took a generic LinearAlgebra path that dispatches at run time; grouped, the mass matrix no longer allocates. Results do not change.
+
 - `benchmark/public_arms.py`: held-out error on 19 public SO-100/SO-101 arms (one per Hub user, units proven, permissive license, inside the stock model's joint ranges): median 59.7 mrad with no model, 65.3 with stock so101_new_calib.xml, 36.4 with `library:sts3215-community` (leave-one-out for arms in its source list), 22.1 with the arm's own fit (`benchmark/results/public_arms.md`).
 
 - `actuatorid-check`: a plain-Python check of a LeRobot dataset (local or `--hf-dataset`) or CSV logs before fitting. Per joint it reports the units it can prove, leader and follower range gaps, time at a limit, a constant offset, the lag and, with `--model`, samples past the model's joint ranges, each OK, WARN or FAIL; exit code 1 on FAIL. On maeste/record-test2-clean it fails wrist_flex (the command passes the follower by 24 deg).

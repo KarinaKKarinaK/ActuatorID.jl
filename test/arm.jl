@@ -49,3 +49,16 @@ end
         @test norm(bias_forces(arm, q, qd) .- expected_bias) < 1e-7 * max(norm(expected_bias), 1e-3)
     end
 end
+
+# The mass matrix runs on every step of every fit window, one window per thread. A triple
+# product such as `m * r * r'` takes a generic path in LinearAlgebra that dispatches at
+# run time; under ForwardDiff duals and many threads that path crashed Julia 1.11 (signal 11).
+@testset "mass matrix does not allocate" begin
+    arm, _ = load_arm(joinpath(@__DIR__, "..", "validation", "data", "arm", "arm.toml"))
+    n = length(arm)
+    for T in (Float64, ActuatorID.ForwardDiff.Dual{Nothing,Float64,14})
+        b = ActuatorID.pose!(ActuatorID.Buffers{T}(n), arm, T.(collect(range(-1, 1, n))))
+        ActuatorID.mass_matrix!(b, arm)
+        @test (@allocated ActuatorID.mass_matrix!(b, arm)) == 0
+    end
+end
