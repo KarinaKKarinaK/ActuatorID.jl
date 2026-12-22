@@ -55,6 +55,7 @@ jobs:
       - run: python python/test_export.py
       - run: python python/test_hub.py
       - run: python python/test_community.py
+      - run: python python/test_public_arms.py
       - run: python python/test_drift.py
       - run: python python/test_record.py
       - run: python python/test_record_dynamixel.py
