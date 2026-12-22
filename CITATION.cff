@@ -10,7 +10,7 @@ abstract: >-
 authors:
   - family-names: "Kalicka-Molin"
     given-names: "Karina Barbara"
-version: 0.20.0
+version: 0.20.1
 date-released: 2026-12-23
 license: MIT
 repository-code: "https://github.com/KarinaKKarinaK/ActuatorID.jl"

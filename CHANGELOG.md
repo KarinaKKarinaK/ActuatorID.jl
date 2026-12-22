@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.1
 
 - `hardware/policy_seeds.py`: the tracking policy trained with 10 seeds on three sets of follower values and run in all three models, in simulation (`hardware/results/so101_policy_seeds.md`). Policies trained on the 2026-12-14 mixed fit stay within 5.8 to 8.0 mrad in all three; those trained on the single-session fit vary widely outside their own model.
 - `actuatorid-calibrate` notes when the acceleration limit it picks is a near tie: the two limits fitted to the end leave errors within 2% of each other on the fitted logs, so the delays and gains of the joints whose limit differs may change with the pick. On CursedRock17/so101_teleop_vials_rack_real, no limit and 40 rad/s^2 on wrist_flex finish at 73.2 and 73.3 mrad, and 0.19.0 and 0.20.0 picked differently at round-off level, with wrist_flex's delay at 23 and 50 ms. `--acceleration` also takes one limit per joint (`none/none/none/40/none/none`) to rerun with the other, and `fit_arm` returns the finished errors as `finished` (Julia: a fourth value of `fit_acceleration`).
