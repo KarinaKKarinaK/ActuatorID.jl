@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `actuatorid-calibrate` notes when the acceleration limit it picks is a near tie: the two limits fitted to the end leave errors within 2% of each other on the fitted logs, so the delays and gains of the joints whose limit differs may change with the pick. On CursedRock17/so101_teleop_vials_rack_real, no limit and 40 rad/s^2 on wrist_flex finish at 73.2 and 73.3 mrad, and 0.19.0 and 0.20.0 picked differently at round-off level, with wrist_flex's delay at 23 and 50 ms. `--acceleration` also takes one limit per joint (`none/none/none/40/none/none`) to rerun with the other, and `fit_arm` returns the finished errors as `finished` (Julia: a fourth value of `fit_acceleration`).
+- notebooks/quickstart.ipynb fits a public dataset with `actuatorid-calibrate --hf-dataset ... --compare so101_new_calib.xml` and plots the episode kept out replayed in MuJoCo, stock against fitted; a form takes your own dataset.
+
 ## 0.20.0
 
 - `actuatorid-calibrate --compare model.xml` replays the log kept out in MuJoCo with that model as it is (`actuatorid.sim.replay`), so the table has a stock-model column; it notes when the log's angles leave the model's joint ranges, as datasets from LeRobot before 0.2 do.

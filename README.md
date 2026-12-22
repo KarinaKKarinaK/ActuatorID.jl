@@ -69,6 +69,8 @@ pip install "actuatorid[lerobot,mujoco]"
 actuatorid-calibrate --hf-dataset user/so101_dataset --units degrees --compare so101_new_calib.xml --out their_arm
 ```
 
+Or in the browser, nothing to install: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)
+
 ## Install
 
 Python ([python/](python)). Using fitted values needs only Python; fitting runs in

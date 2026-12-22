@@ -24,6 +24,8 @@ os.environ.setdefault("PYTHON_JULIACALL_HANDLE_SIGNALS", "yes")
 import numpy as np
 from juliacall import Main as jl
 
+from .sim import describe_acceleration  # noqa: F401  (kept here for old imports)
+
 if os.environ.get("ACTUATORID_JL_PATH"):  # use a local checkout of the Julia package, for development
     jl.seval("import Pkg")
     jl.Pkg.develop(path=os.environ["ACTUATORID_JL_PATH"])
@@ -103,11 +105,13 @@ function (path, ts, commands, angles, start, free, tie_armature, hold, window, i
     each(a) = a === nothing ? fill(Inf, length(arm)) : a isa Number ? fill(Float64(a), length(arm)) : collect(Float64, a)
     function fitted(logs)
         if acceleration == "fit"
-            chosen, result, tried = fit_acceleration(arm, logs; options...)
+            found = fit_acceleration(arm, logs; options...)  # an ActuatorID before the fourth value returns three
+            chosen, result, tried = found
+            ends = length(found) > 3 ? found[4] : []
         else
-            chosen, result, tried = acceleration, fit_arm(arm, logs; acceleration, options...), []
+            chosen, result, tried, ends = acceleration, fit_arm(arm, logs; acceleration, options...), [], []
         end
-        return names, result, mujoco_xml(names, result.servos), each(chosen), [(each(a), e) for (a, e) in tried]
+        return names, result, mujoco_xml(names, result.servos), each(chosen), [(each(a), e) for (a, e) in tried], [(each(a), e) for (a, e) in ends]
     end
     # logs fitted alone run side by side: a short log has too few windows to fill the threads
     return separately ? fetch.([Threads.@spawn fitted([log]) for log in logs]) : [fitted(logs)]
@@ -136,8 +140,9 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
     Returns a dict with `joints` (name, fitted values and standard errors of every
     joint), `rmse` per joint in radians, `converged`, and `mujoco_xml`, the joint and
     actuator lines to paste into a MuJoCo model. `acceleration` is the limit of every joint
-    (inf: none) as `simulate_arm` and `FirmwareRamp` take it, and `tried` what "fit" compared:
-    pairs of such limits and the error left, in radians.
+    (inf: none) as `simulate_arm` and `FirmwareRamp` take it, `tried` what "fit" compared:
+    pairs of such limits and the error left after a short screening fit, in radians, and
+    `finished` the same for the two or three it then fitted to the end, best first.
     """
     if isinstance(logs, dict):
         logs = [logs]
@@ -159,20 +164,15 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
         bool(separately),
     )
     out = []
-    for names, result, xml, limits, tried in fits:
+    for names, result, xml, limits, tried, ends in fits:
         joints = [
             {"name": str(name), "values": {f: float(getattr(servo, f)) for f in _SERVO}, "stderr": {f: float(getattr(error, f)) for f in _SERVO}}
             for name, servo, error in zip(names, result.servos, result.stderr)
         ]
         out.append({"joints": joints, "rmse": [float(v) for v in result.rmse], "converged": bool(result.converged), "mujoco_xml": str(xml),
-                    "acceleration": np.asarray(limits, dtype=float), "tried": [(np.asarray(a, dtype=float), float(e)) for a, e in tried]})
+                    "acceleration": np.asarray(limits, dtype=float), "tried": [(np.asarray(a, dtype=float), float(e)) for a, e in tried],
+                    "finished": [(np.asarray(a, dtype=float), float(e)) for a, e in ends]})
     return out if separately else out[0]
-
-
-def describe_acceleration(limits):
-    """"none", "40", or one per joint: "40/none/none"."""
-    words = [f"{a:g}" if np.isfinite(a) else "none" for a in limits]
-    return words[0] if len(set(words)) == 1 else "/".join(words)
 
 
 _simulate_arm = jl.seval("""

@@ -184,6 +184,12 @@ def write_calibrated(xml, out, values=SO101_VALUES, native_delay=True):
 SO101_ACCELERATION = 39.0  # rad/s^2, measured on the SO-101; the same with the Acceleration register at 0 or 254
 
 
+def describe_acceleration(limits):
+    """"none", "40", or one per joint: "40/none/none"."""
+    words = [f"{a:g}" if np.isfinite(a) else "none" for a in limits]
+    return words[0] if len(set(words)) == 1 else "/".join(words)
+
+
 def acceleration_limits(values):
     """The limit of every joint in a file of fitted values, for `FirmwareRamp`: inf where the fit found none."""
     return np.array([joint.get("acceleration", np.inf) for joint in load_values(values).values()])

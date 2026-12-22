@@ -55,16 +55,50 @@ def read_logs(paths, names, units="degrees", range_deg=None):
     return logs
 
 
+# on CursedRock17/so101_teleop_vials_rack_real, no limit and 40 on wrist_flex finish 0.1 mrad apart (73.2, 73.3), runs pick
+# either, and wrist_flex's delay is 50 or 23 ms with it; 2% of the error left is well above that and well below a real choice
+NEAR_TIE = 0.02
+
+
+def near_tie(finished, names, margin=NEAR_TIE):
+    """A note when the two acceleration limits fitted to the end leave errors within `margin` of each other, else None.
+
+    `finished` is fit_arm's "finished": (limit per joint, error left on the fitted logs) pairs, best first.
+    """
+    from .sim import describe_acceleration
+
+    if len(finished) < 2:
+        return None
+    (best, low), (other, high) = sorted(finished, key=lambda pair: pair[1])[:2]
+    if high - low > margin * low:
+        return None
+    joints = [n for n, a, b in zip(names, best, other) if a != b]
+    return (f"note: the acceleration limit is a near tie: {describe_acceleration(best)} leaves {1000 * low:.1f} mrad on the fitted logs, "
+            f"{describe_acceleration(other)} {1000 * high:.1f}. The delays and gains of {', '.join(joints)} may change with it; "
+            f"rerun with --acceleration {describe_acceleration(other)} to compare")
+
+
+def parse_acceleration(value):
+    """--acceleration as fit_arm takes it: None, "fit", one limit, or one per joint ("none/none/40")."""
+    if value in (None, "none", "fit"):
+        return None if value != "fit" else "fit"
+    words = value.split("/")
+    limits = [None if w == "none" else float(w) for w in words]
+    return limits if len(words) > 1 else limits[0]
+
+
 def fit(args, logs, start):
     """The fit and the acceleration limit of every joint, chosen in Julia on these logs if `args.acceleration` is "fit"."""
     import actuatorid
-    from .core import describe_acceleration
+    from .sim import describe_acceleration
 
-    wanted = {"none": None, None: None, "fit": "fit"}.get(args.acceleration, args.acceleration)
-    result = actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=wanted if wanted in (None, "fit") else float(wanted))
+    result = actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=parse_acceleration(args.acceleration))
     if result["tried"]:
         print("acceleration limit (rad/s^2: error left on the fitted logs, mrad):",
               ", ".join(f"{describe_acceleration(a)}: {1000 * e:.1f}" for a, e in result["tried"]), "->", describe_acceleration(result["acceleration"]))
+        note = near_tie(result.get("finished", []), [j["name"] for j in result["joints"]])
+        if note:
+            print(note)
     return result, result["acceleration"]
 
 
@@ -95,7 +129,7 @@ def main(argv=None):
     parser.add_argument("--model", default=None, help="MuJoCo model of the arm: also write a calibrated copy, next to it")
     parser.add_argument("--arm", default=None, help="description of the links: a file, or so101, so100, lekiwi, koch (default: so101, or koch with --servos dynamixel)")
     parser.add_argument("--start", default=None, help="starting values (default: a neutral servo in every joint of that arm)")
-    parser.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, 'none', or 'fit' (default) to choose it on the fitted logs")
+    parser.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, one per joint as 'none/none/40/...', 'none', or 'fit' (default) to choose it on the fitted logs")
     parser.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset of an SO-100 or SO-101 on the Hugging Face Hub, "
                         "such as user/repo, instead of logs; needs --units and pip install 'actuatorid[lerobot]'")
     parser.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use (default: 0 to 3); the last is the test")
@@ -205,7 +239,7 @@ def main(argv=None):
             parser.error(str(problem))
 
     import actuatorid  # starts Julia, so only after the arguments are checked
-    from .core import describe_acceleration
+    from .sim import describe_acceleration
 
     result, acceleration = fit(args, logs[:-1], start)
     per_log = fit_each(args, logs[:-1], result["joints"], acceleration) if args.ranges_k > 0 and args.ranges_per_log and len(logs) > 3 else None

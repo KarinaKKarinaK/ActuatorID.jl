@@ -507,8 +507,9 @@ The servos of one arm need not agree. If another candidate leaves a joint at lea
 error than the winner does, a limit per joint (`Inf` = none) is fitted to the end too, and kept
 if it leaves less error over the whole arm.
 
-Returns the chosen acceleration (one value, or one per joint), its fit, and the error left
-(rad RMS over all joints) after the short fit of everything tried. On the SO-101 here the
+Returns the chosen acceleration (one value, or one per joint), its fit, the error left
+(rad RMS over all joints) after the short fit of everything tried, and the error left by the
+candidates fitted to the end, best first: when the first two are close, the logs barely tell them apart. On the SO-101 here the
 limit cuts held-out error by a third; on six public LeRobot datasets a fixed limit made it
 worse, so fit it rather than assume it.
 """
@@ -545,7 +546,8 @@ function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.
         bars = fit_arm(arm, logs; kwargs..., acceleration = limits[best], iterations = 0, start = result.servos).stderr
         result = ArmFitResult(result.servos, bars, result.free, result.rmse, result.converged)
     end
-    return limits[best], result, collect(zip(limits, left))
+    ends = sort(collect(zip(limits[finals], error_left.(finished))); by = last)
+    return limits[best], result, collect(zip(limits, left)), ends
 end
 
 """

@@ -43,3 +43,17 @@ assert arms.resolve("lekiwi") == arms.resolve("so101") and arms.resolve(None, "d
 assert arms.resolve("my_arm.toml")[0].name == "my_arm.toml"
 assert "juliacall" not in sys.modules
 print("drift and presets: ok")
+
+# the near-tie note on the acceleration limit, from fit_arm's "finished" (no Julia)
+from actuatorid.calibrate import near_tie, parse_acceleration
+
+inf = math.inf
+names = ["shoulder_pan", "wrist_flex", "gripper"]
+note = near_tie([([inf, inf, inf], 0.0730), ([inf, 40.0, inf], 0.0738)], names)  # 1.1% apart
+assert note and "near tie" in note and "of wrist_flex may" in note and "--acceleration none/40/none" in note, note
+assert near_tie([([inf, inf, inf], 0.0730), ([40.0] * 3, 0.0760)], names) is None  # 4% apart: a clear choice
+assert "--acceleration none " in near_tie([([40.0] * 3, 0.0100), ([inf] * 3, 0.0101)], names)  # best first is not assumed
+assert near_tie([([inf] * 3, 0.07)], names) is None and near_tie([], names) is None  # a fixed limit: nothing compared
+assert parse_acceleration("fit") == "fit" and parse_acceleration("none") is None and parse_acceleration("40") == 40.0
+assert parse_acceleration("none/40/none") == [None, 40.0, None]
+assert "juliacall" not in sys.modules
