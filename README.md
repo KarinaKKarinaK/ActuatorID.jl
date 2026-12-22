@@ -130,7 +130,8 @@ in [docs/USAGE.md](docs/USAGE.md).
 
 ## Limits
 
-- Two real arms measured directly, one SO-101 follower and one leader. Five more only through public datasets.
+- Two real arms measured directly, one SO-101 follower and one leader. Others only through public datasets (19 in `benchmark/results/public_arms.md`).
+- Not better on every arm. On 19 public arms the arm's own fit beat the stock model on 18 and the community entry on 16; on teleoperated data with grasping, scored on one episode, a fit can lose (`benchmark/results/public_arms.md`).
 - Not ahead everywhere: BAM's published values beat ours on the follower's elbow (5.0 against 5.6 and 6.3 mrad).
 - On the leader our lead over `mujoco.sysid` is smaller (12.5 and 11.6 against 14.7 and 13.3).
 - About half of the model's lead over `mujoco.sysid` is the servo firmware's acceleration ramp. Without it ours is at 9.6 and 6.1 mrad against its 10.2 and 7.3, with it 9.0 and 4.6 (`hardware/compare_mujoco.py`). `mujoco.sysid` with the same ramp is not tried. The ramp is in `actuatorid.FirmwareRamp` for any tool to use.
