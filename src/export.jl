@@ -154,7 +154,9 @@ servos[1]   # JointServo of the shoulder pan
 ```
 """
 function load_servos(path)
-    joints = TOML.parsefile(path)["joint"]
+    data = TOML.parsefile(path)
+    get(data, "model", nothing) == "firmware" && throw(ArgumentError("$path holds firmware-model values: read it with load_firmware"))
+    joints = data["joint"]
     # files written before kp_load existed have no such key: zero, one gain for every load
     servos = [JointServo((Float64(field === :kp_load ? get(joint, "kp_load", 0.0) : joint[String(field)]) for field in fieldnames(JointServo))...)
               for joint in joints]

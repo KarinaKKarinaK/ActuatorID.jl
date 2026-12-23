@@ -64,7 +64,15 @@ def load_values(values=SO101_VALUES):
 
         values = path(values)
     with open(values, "rb") as file:
-        return {joint["name"]: joint for joint in tomllib.load(file)["joint"]}
+        data = tomllib.load(file)
+    if data.get("model") == "firmware":
+        raise ValueError(f"{values} holds firmware-model values ({FIRMWARE_ONLY}); read them with actuatorid.load_firmware")
+    return {joint["name"]: joint for joint in data["joint"]}
+
+
+# why a firmware-model fit has no MuJoCo, Isaac Lab, mjlab or Genesis form
+FIRMWARE_ONLY = ("the firmware model's integer-count servo loop, dead zone, start-force bias and D refreshed every few ticks have no "
+                 "faithful MuJoCo, Isaac Lab, mjlab or Genesis form, so it is not exported; fit the default model (no --actuator) to export")
 
 
 def save_values(joints, path):

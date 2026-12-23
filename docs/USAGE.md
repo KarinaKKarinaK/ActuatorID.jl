@@ -331,6 +331,50 @@ first: if `my_arm.toml` scores about as well as today's fit on today's log, the 
 you calibrated. If a joint is marked DRIFT and its held-out error also grew, recalibrate with the
 full plan.
 
+## Firmware-emulating model (Feetech, opt-in)
+
+The default model is a delayed PD controller, which every simulator has. The firmware model instead
+runs the STS3215's own position loop at its 1 kHz tick in whole encoder counts: dead zone, `P * e / 4 + D * de / 8`,
+start-force bias, torque limit and the acceleration ramp, all from the servo registers. Only the motor and
+friction are fitted (`tau`, `kemf`, `damping`, `friction`, `limit`, `delay` per joint, one shared rotor inertia).
+
+```
+actuatorid-calibrate logs/*.csv --actuator firmware --out my_arm                        # SO-101 follower registers
+actuatorid-calibrate logs/*.csv --actuator firmware --registers my_registers.toml --out my_arm
+```
+
+`my_registers.toml` lists the registers to change, one value per joint; the rest keep the SO-101
+follower's (`hardware/results/so101_registers.md`):
+
+```toml
+P = [8, 16, 16, 8, 8, 8]
+dead_cw = [3, 3, 3, 3, 3, 3]
+dead_ccw = [3, 3, 3, 3, 3, 3]
+```
+
+CSVs with `voltage_<joint>` columns (`--record --telemetry`) give the measured supply voltage to the fit.
+It writes `my_arm.toml` only (`model = "firmware"`, a `[registers]` table, one `[[joint]]` per joint).
+There is no `.xml`, Isaac Lab, mjlab, Genesis or ranges file: those simulators have no such loop, and
+`actuatorid-export` and `load_values` refuse the file with that reason. `--model` and `--acceleration`
+are refused with it too (the ramp comes from the registers).
+
+From Python:
+
+```python
+import actuatorid
+
+result = actuatorid.fit_firmware("so101.toml", logs, start, registers={"P": [8, 16, 16, 8, 8, 8]})
+actuatorid.save_firmware(result, "my_arm.toml")
+fitted = actuatorid.load_firmware("my_arm.toml")
+angles = actuatorid.simulate_firmware("so101.toml", fitted["joints"], log["t"], log["commands"], registers=fitted["registers"])
+```
+
+What it gives, on our SO-101 follower (`benchmark/results/firmware.md`): 0.6 to 0.8 mrad less error than
+the default model on the locked test logs of two sessions, and after a register change with no refit,
+6.7 to 7.0 mrad against 20.6 for P halved, 5.1 to 5.2 against 6.2 to 6.4 for D doubled, 4.5 against 5.1
+for a dead zone of 3 (one run per setting). The fit is slower, and both models leave the same 17 to 20 mrad
+on the follower's shoulder_lift in one test log.
+
 ## Python
 
 ```python
@@ -431,5 +475,6 @@ result = fit_arm(arm, [fast, (; held..., arm = loaded)]; tie_armature = true, ho
 | `explore_live` | the slider view as a native window, running the full model (`using GLMakie` first) |
 | `solver = :stick_slip` | whole-arm steps as MuJoCo takes them: held commands, static friction that stops a joint dead. With the firmware ramp it is closer on step moves (8.0 against 9.0 mrad in MuJoCo) and further off with a payload (9.1 against 7.3) |
 | `mujoco_xml`, `urdf_xml`, `save_servos` | export |
+| `fit_firmware`, `simulate_firmware`, `FirmwareRegisters` | the opt-in firmware model of a Feetech servo, see above; `save_firmware`, `load_firmware`, `load_registers` for its files |
 
 No log yet? `julia --project examples/quickstart.jl` makes one with known values and fits it.

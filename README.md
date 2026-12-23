@@ -130,6 +130,12 @@ values file is taken (`-noramp` versions for simulators with no acceleration lim
 (or `mjlab`, `genesis`). Genesis has no actuator delay, so its file carries a small command filter for the delay and
 the firmware ramp.
 
+**Changing a Feetech servo's registers?** `actuatorid-calibrate logs/*.csv --actuator firmware --out my_arm` fits an
+opt-in model of the STS3215's own position loop, with P, D, dead zone and torque limit taken from the register values
+(stock STS3215 defaults, or `--registers FILE`) and only the motor fitted. On two follower sessions it was 0.6 to 0.8 mrad closer on the locked test logs, and after halving P
+with no refit it predicted the arm at 6.7 to 7.0 mrad against 20.6 for the default model (one run per setting). It has no MuJoCo or Isaac Lab
+form, so nothing is exported ([results](benchmark/results/firmware.md)).
+
 Presets for six more arms, domain randomization ranges, drift checks and the Julia API are
 in [docs/USAGE.md](docs/USAGE.md).
 

@@ -64,6 +64,19 @@ fit_acceleration
 fit_payload
 ```
 
+## Firmware model (opt-in)
+
+```@docs
+FirmwareRegisters
+FirmwareServo
+simulate_firmware
+fit_firmware
+FirmwareFitResult
+save_firmware
+load_firmware
+load_registers
+```
+
 ## Export
 
 ```@docs

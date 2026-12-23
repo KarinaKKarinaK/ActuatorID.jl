@@ -238,3 +238,161 @@ def simulate_arm(arm_toml, joints, t, commands, angles0=None, hold=True, acceler
     commands = np.asarray(commands, float)
     start = commands[0] if angles0 is None else np.asarray(angles0, float)
     return np.asarray(_simulate_arm(str(arm_toml), as_list(*[jl.Dict(v) for v in values]), np.asarray(t, float), commands, start, hold, _limits(_per_joint(acceleration, len(values)))))
+
+
+# The firmware-emulating model (opt-in): the STS3215's own position loop with its registers, only the motor fitted.
+_REGISTERS = ["P", "D", "I", "bias", "dead_cw", "dead_ccw", "torque_limit", "acceleration", "d_period", "counts", "volts"]
+_FIRMWARE = [str(name) for name in jl.seval("fieldnames(FirmwareServo)")]
+
+_registers = jl.seval("""
+function (registers)
+    registers === nothing && return FirmwareRegisters()
+    registers isa AbstractString && return load_registers(registers)
+    return FirmwareRegisters(; (Symbol(k) => (v isa AbstractVector ? collect(v) : v) for (k, v) in registers)...)
+end
+""")
+
+
+def _registers_arg(registers):
+    """None (the SO-101 follower's registers), a TOML path, or a dict of register name to value(s), for Julia."""
+    if registers is None or isinstance(registers, (str, os.PathLike)):
+        return _registers(None if registers is None else str(registers))
+    unknown = set(registers) - set(_REGISTERS)
+    if unknown:
+        raise ValueError(f"unknown registers {sorted(unknown)}; known: {_REGISTERS}")
+    as_list = jl.seval("(items...) -> collect(Any, items)")
+    return _registers(jl.Dict({k: (as_list(*[float(x) if k in ("acceleration",) else int(x) for x in v]) if np.ndim(v) else v)
+                               for k, v in registers.items()}))
+
+
+def registers_dict(registers):
+    """A Julia FirmwareRegisters as a dict of lists, the form `fit_firmware` returns and takes.
+
+    Example:
+
+        import actuatorid
+
+        registers_dict(actuatorid.core._registers_arg(None))["P"]   # [16, 32, 32, 16, 16, 16]
+    """
+    out = {}
+    for name in _REGISTERS:
+        value = getattr(registers, name)
+        out[name] = [float(v) if name == "acceleration" else int(v) for v in value] if name not in ("d_period", "counts", "volts") else (
+            int(value) if name == "d_period" else float(value))
+    return out
+
+
+_julia_logs = jl.seval("""
+function (ts, commands, angles, volts)
+    map(zip(ts, commands, angles, volts)) do (t, u, q, v)
+        log = (; t = collect(Float64, t), commands = Matrix{Float64}(u), angles = Matrix{Float64}(q))
+        v === nothing ? log : (; log..., volts = Matrix{Float64}(v))
+    end
+end
+""")
+
+_fit_firmware = jl.seval("""
+function (path, logs, start, registers, window, iterations, tolerance)
+    arm, joints = load_arm(path)
+    names = [joint["name"] for joint in joints]
+    servos = map(start) do joint
+        values = Dict(Symbol(k) => Float64(v) for (k, v) in joint)
+        haskey(values, :tau) ? FirmwareServo(; (k => v for (k, v) in values if k in fieldnames(FirmwareServo))...) :
+            FirmwareServo(JointServo(; (k => v for (k, v) in values if k in fieldnames(JointServo))...))
+    end
+    return names, fit_firmware(arm, collect(logs); start = servos, registers, window, iterations, tolerance)
+end
+""")
+
+
+def fit_firmware(arm_toml, logs, start, registers=None, window=10.0, iterations=40, tolerance=1e-4):
+    """Fit the firmware-emulating model of a Feetech STS3215 arm: the servo's own position loop, with
+    the controller read from `registers` (None: the SO-101 follower's; a TOML path; or a dict such as
+    {"P": [8, 16, 16, 8, 8, 8]}), and only the motor and friction values fitted, with one rotor inertia
+    shared by all joints. Opt-in; `fit_arm` is the default model.
+
+    Logs are as for `fit_arm`, optionally with `volts` (one column per joint, the measured supply
+    voltage). `start` is one dict per joint: firmware values (`tau`, `kemf`, ...) or a `fit_arm`
+    start (`kv` becomes `kemf`, `tau` starts at 3 N m). The fit is 1.5 to 3 times slower than `fit_arm`.
+
+    Returns a dict with `joints` (name and fitted values of every joint), `rmse` per joint in
+    radians, `converged` and `registers` (dict of lists). There is no MuJoCo or Isaac Lab form.
+
+    Example:
+
+        import actuatorid
+
+        result = actuatorid.fit_firmware("so101.toml", logs, start)
+        actuatorid.save_firmware(result, "my_arm.toml")
+    """
+    if isinstance(logs, dict):
+        logs = [logs]
+    as_list = jl.seval("(items...) -> collect(Any, items)")
+    julia_logs = _julia_logs(as_list(*[np.asarray(log["t"], float) for log in logs]), as_list(*[np.asarray(log["commands"], float) for log in logs]),
+                             as_list(*[np.asarray(log["angles"], float) for log in logs]),
+                             as_list(*[None if log.get("volts") is None else np.asarray(log["volts"], float) for log in logs]))
+    names, result = _fit_firmware(str(arm_toml), julia_logs, as_list(*[jl.Dict({k: float(v) for k, v in joint.items() if k in _SERVO + _FIRMWARE})
+                                                                       for joint in start]),
+                                  _registers_arg(registers), float(window), int(iterations), float(tolerance))
+    joints = [{"name": str(name), "values": {f: float(getattr(servo, f)) for f in _FIRMWARE}} for name, servo in zip(names, result.servos)]
+    return {"joints": joints, "rmse": [float(v) for v in result.rmse], "converged": bool(result.converged), "registers": registers_dict(result.registers)}
+
+
+_simulate_firmware = jl.seval("""
+function (path, servos, t, commands, angles0, registers, volts)
+    arm, _ = load_arm(path)
+    servos = [FirmwareServo(; (Symbol(k) => Float64(v) for (k, v) in joint)...) for joint in servos]
+    return simulate_firmware(arm, servos, collect(Float64, t), Matrix{Float64}(commands); registers, angles0 = collect(Float64, angles0),
+                             volts = volts === nothing ? nothing : Matrix{Float64}(volts))
+end
+""")
+
+
+def simulate_firmware(arm_toml, joints, t, commands, angles0=None, registers=None, volts=None):
+    """Angles of all joints with the firmware model. `joints` is `fit_firmware(...)["joints"]` or `load_firmware(...)["joints"]`;
+    `registers` as for `fit_firmware` (a dict from it works); `volts` the measured supply voltage, one column per joint.
+
+    Example:
+
+        import actuatorid
+
+        fitted = actuatorid.load_firmware("my_arm.toml")
+        angles = actuatorid.simulate_firmware("so101.toml", fitted["joints"], log["t"], log["commands"], registers=fitted["registers"])
+    """
+    values = [{k: v for k, v in joint.get("values", joint).items() if k in _FIRMWARE} for joint in joints]
+    as_list = jl.seval("(items...) -> collect(Any, items)")
+    commands = np.asarray(commands, float)
+    start = commands[0] if angles0 is None else np.asarray(angles0, float)
+    return np.asarray(_simulate_firmware(str(arm_toml), as_list(*[jl.Dict(v) for v in values]), np.asarray(t, float), commands, start,
+                                         _registers_arg(registers), None if volts is None else np.asarray(volts, float)))
+
+
+def save_firmware(result, path):
+    """Write a `fit_firmware` result (joints and registers) to a TOML file that `load_firmware` reads.
+
+    Example:
+
+        import actuatorid
+
+        actuatorid.save_firmware(result, "my_arm.toml")   # model = "firmware", [registers], [[joint]]
+    """
+    as_list = jl.seval("(items...) -> collect(Any, items)")
+    servos = as_list(*[jl.FirmwareServo(*[float(j["values"][f]) for f in _FIRMWARE]) for j in result["joints"]])
+    jl.save_firmware(str(path), as_list(*[j["name"] for j in result["joints"]]), jl.seval("s -> [s...]")(servos),
+                     _registers_arg(result.get("registers")))
+    return path
+
+
+def load_firmware(path):
+    """Joints and registers from a file written by `save_firmware`, in the form `fit_firmware` returns.
+
+    Example:
+
+        import actuatorid
+
+        fitted = actuatorid.load_firmware("my_arm.toml")
+        fitted["registers"]["P"], fitted["joints"][0]["values"]["tau"]
+    """
+    names, servos, registers = jl.load_firmware(str(path))
+    joints = [{"name": str(n), "values": {f: float(getattr(s, f)) for f in _FIRMWARE}} for n, s in zip(names, servos)]
+    return {"joints": joints, "registers": registers_dict(registers)}

@@ -310,7 +310,7 @@ Example:
 
 ## `actuatorid.core`
 
-Fitting, in Julia through juliacall. `import actuatorid` exposes `load_log`, `fit`, `simulate`, `fit_arm` and `simulate_arm`; Julia starts on first use.
+Fitting, in Julia through juliacall. `import actuatorid` exposes `load_log`, `fit`, `simulate`, `fit_arm`, `simulate_arm` and the opt-in firmware model (`fit_firmware`, `simulate_firmware`, `save_firmware`, `load_firmware`); Julia starts on first use.
 
 ### `actuatorid.core.load_log`
 
@@ -424,6 +424,90 @@ Example:
 
     angles = actuatorid.simulate_arm("arm.toml", result["joints"], log["t"], log["commands"])
     angles.shape                          # (len(log["t"]), joints), rad
+
+### `actuatorid.core.registers_dict`
+
+```python
+def registers_dict(registers)
+```
+
+A Julia FirmwareRegisters as a dict of lists, the form `fit_firmware` returns and takes.
+
+Example:
+
+    import actuatorid
+
+    registers_dict(actuatorid.core._registers_arg(None))["P"]   # [16, 32, 32, 16, 16, 16]
+
+### `actuatorid.core.fit_firmware`
+
+```python
+def fit_firmware(arm_toml, logs, start, registers=None, window=10.0, iterations=40, tolerance=0.0001)
+```
+
+Fit the firmware-emulating model of a Feetech STS3215 arm: the servo's own position loop, with
+the controller read from `registers` (None: the SO-101 follower's; a TOML path; or a dict such as
+{"P": [8, 16, 16, 8, 8, 8]}), and only the motor and friction values fitted, with one rotor inertia
+shared by all joints. Opt-in; `fit_arm` is the default model.
+
+Logs are as for `fit_arm`, optionally with `volts` (one column per joint, the measured supply
+voltage). `start` is one dict per joint: firmware values (`tau`, `kemf`, ...) or a `fit_arm`
+start (`kv` becomes `kemf`, `tau` starts at 3 N m). The fit is 1.5 to 3 times slower than `fit_arm`.
+
+Returns a dict with `joints` (name and fitted values of every joint), `rmse` per joint in
+radians, `converged` and `registers` (dict of lists). There is no MuJoCo or Isaac Lab form.
+
+Example:
+
+    import actuatorid
+
+    result = actuatorid.fit_firmware("so101.toml", logs, start)
+    actuatorid.save_firmware(result, "my_arm.toml")
+
+### `actuatorid.core.simulate_firmware`
+
+```python
+def simulate_firmware(arm_toml, joints, t, commands, angles0=None, registers=None, volts=None)
+```
+
+Angles of all joints with the firmware model. `joints` is `fit_firmware(...)["joints"]` or `load_firmware(...)["joints"]`;
+`registers` as for `fit_firmware` (a dict from it works); `volts` the measured supply voltage, one column per joint.
+
+Example:
+
+    import actuatorid
+
+    fitted = actuatorid.load_firmware("my_arm.toml")
+    angles = actuatorid.simulate_firmware("so101.toml", fitted["joints"], log["t"], log["commands"], registers=fitted["registers"])
+
+### `actuatorid.core.save_firmware`
+
+```python
+def save_firmware(result, path)
+```
+
+Write a `fit_firmware` result (joints and registers) to a TOML file that `load_firmware` reads.
+
+Example:
+
+    import actuatorid
+
+    actuatorid.save_firmware(result, "my_arm.toml")   # model = "firmware", [registers], [[joint]]
+
+### `actuatorid.core.load_firmware`
+
+```python
+def load_firmware(path)
+```
+
+Joints and registers from a file written by `save_firmware`, in the form `fit_firmware` returns.
+
+Example:
+
+    import actuatorid
+
+    fitted = actuatorid.load_firmware("my_arm.toml")
+    fitted["registers"]["P"], fitted["joints"][0]["values"]["tau"]
 
 ## `actuatorid.export`
 
@@ -743,10 +827,11 @@ Record, fit and write a calibrated model in one command. Command line: `actuator
 ### `actuatorid.calibrate.read_logs`
 
 ```python
-def read_logs(paths, names, units='degrees', range_deg=None)
+def read_logs(paths, names, units='degrees', range_deg=None, volts=False)
 ```
 
-Logs for `fit_arm` from LeRobot parquet files and CSVs, in the order given.
+Logs for `fit_arm` from LeRobot parquet files and CSVs, in the order given. With `volts=True` a CSV
+with a voltage\_<joint> column for every joint also gives `volts`, for `fit_firmware`.
 
 Example:
 
@@ -851,6 +936,18 @@ Command line entry point of `actuatorid-calibrate`: record or read logs, fit the
 Example:
 
     actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
+
+### `actuatorid.calibrate.firmware`
+
+```python
+def firmware(args, logs, start, names, reference=None, stock=None)
+```
+
+`actuatorid-calibrate --actuator firmware`: fit the firmware model, score it on the log kept out and write its values file.
+
+Example:
+
+    actuatorid-calibrate logs/*.csv --actuator firmware --out my_arm   # writes my_arm.toml only
 
 ## `actuatorid.check`
 

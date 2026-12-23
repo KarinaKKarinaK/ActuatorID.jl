@@ -20,7 +20,7 @@ os.environ.setdefault("PYTHON_JULIACALL_HANDLE_SIGNALS", "yes")
 
 from .sim import SO101_ACCELERATION, DelayedCommands, FirmwareRamp, acceleration_limits, apply_values, calibrated_model, load_values, prime, save_values, write_calibrated  # noqa: F401
 
-_JULIA = ("load_log", "fit", "simulate", "fit_arm", "simulate_arm", "jl")
+_JULIA = ("load_log", "fit", "simulate", "fit_arm", "simulate_arm", "fit_firmware", "simulate_firmware", "save_firmware", "load_firmware", "jl")
 
 
 def __getattr__(name):

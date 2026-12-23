@@ -24,6 +24,11 @@ values, unfitted, on the log kept out: how much this arm gains from its own fit.
 --compare model.xml (such as so101_new_calib.xml or MuJoCo Menagerie's so101.xml) it replays
 that log in MuJoCo with the model as it is instead: the stock model's error.
 
+With --actuator firmware the arm is fitted with the firmware-emulating model instead: the STS3215's own
+position loop, controller from the registers (--registers FILE to override the SO-101 follower's), only
+the motor and friction fitted. It writes my_arm.toml only: that model has no MuJoCo or Isaac Lab form
+(benchmark/results/firmware.md).
+
 Record varied logs: on our two SO-101s, six logs over three poses cut the held-out error by
 13 to 31% against three logs at one pose (hardware/results/more_logs.md).
 """
@@ -39,8 +44,9 @@ from .lerobot import LEROBOT_TYPES, calibration_file, episodes, range_degrees, r
 HERE = Path(__file__).parent
 
 
-def read_logs(paths, names, units="degrees", range_deg=None):
-    """Logs for `fit_arm` from LeRobot parquet files and CSVs, in the order given.
+def read_logs(paths, names, units="degrees", range_deg=None, volts=False):
+    """Logs for `fit_arm` from LeRobot parquet files and CSVs, in the order given. With `volts=True` a CSV
+    with a voltage_<joint> column for every joint also gives `volts`, for `fit_firmware`.
 
     Example:
 
@@ -61,6 +67,8 @@ def read_logs(paths, names, units="degrees", range_deg=None):
             raise ValueError(f"{path}: no columns {', '.join(missing)}")
         logs.append({"t": data["t"] - data["t"][0], "commands": np.column_stack([data[f"command_{n}"] for n in names]),
                      "angles": np.column_stack([data[f"angle_{n}"] for n in names])})
+        if volts and all(f"voltage_{n}" in data.dtype.names for n in names):
+            logs[-1]["volts"] = np.column_stack([data[f"voltage_{n}"] for n in names])
     return logs
 
 
@@ -213,6 +221,11 @@ def main(argv=None):
     parser.add_argument("--compare", metavar="VALUES|MODEL.xml", default=None, help="also score these values on the log kept out, unfitted: a values file "
                         "or a library entry such as library:sts3215-follower, to see how far they are from this arm; or a MuJoCo model "
                         ".xml, replayed as it is (needs mujoco)")
+    parser.add_argument("--actuator", choices=["pd", "firmware"], default="pd", help="pd (default): the delayed PD model, exported to "
+                        "MuJoCo and Isaac Lab; firmware: the STS3215's own position loop with its registers, only the motor fitted, a little "
+                        "closer on SO-101 logs and able to predict a register change without a refit, but not exportable (Feetech only)")
+    parser.add_argument("--registers", metavar="FILE", default=None, help="with --actuator firmware: a TOML of servo registers (P, D, bias, "
+                        "dead_cw, dead_ccw, torque_limit, acceleration, one value per joint) in place of the SO-101 follower's")
     parser.add_argument("--ranges-k", type=float, default=2.0, help="width of the ranges file, in standard errors each side; 0 skips it")
     parser.add_argument("--ranges-per-log", action=argparse.BooleanOptionalAction, default=True,
                         help="with 3 or more logs to fit on, also fit each alone and widen the ranges to hold the spread between them (default; "
@@ -230,6 +243,19 @@ def main(argv=None):
         parser.error("--hf-dataset needs --units degrees or --units normalized --range-deg: LeRobot datasets do not record which")
     if args.hf_dataset and args.servos != "feetech":
         parser.error("--hf-dataset reads SO-100 and SO-101 datasets only")
+    if args.registers and args.actuator != "firmware":
+        parser.error("--registers goes with --actuator firmware")
+    if args.actuator == "firmware":
+        from .sim import FIRMWARE_ONLY
+
+        if args.servos != "feetech":
+            parser.error("--actuator firmware models Feetech STS3215 servos only")
+        if args.model:
+            parser.error(f"--actuator firmware cannot write a calibrated MuJoCo model: {FIRMWARE_ONLY}")
+        if args.acceleration != "fit":
+            parser.error("--actuator firmware takes the acceleration ramp from the registers (acceleration in --registers), not --acceleration")
+        if args.registers and not Path(args.registers).exists():
+            parser.error(f"--registers {args.registers}: no such file")
     args.units = args.units or "degrees"
     if args.units == "normalized" and args.range_deg is None and not args.lerobot_id:
         parser.error("--units normalized needs --range-deg or --lerobot-id")
@@ -277,7 +303,7 @@ def main(argv=None):
         except ValueError as problem:
             parser.error(str(problem))
     else:
-        logs = read_logs(args.logs, names, args.units, args.range_deg)
+        logs = read_logs(args.logs, names, args.units, args.range_deg, volts=args.actuator == "firmware")
     if len(logs) < 2:
         parser.error("need at least two logs: one to fit, one to test")
     if len(logs) < 4:
@@ -309,6 +335,9 @@ def main(argv=None):
 
     import actuatorid  # starts Julia, so only after the arguments are checked
     from .sim import describe_acceleration
+
+    if args.actuator == "firmware":
+        return firmware(args, logs, start, names, reference, stock)
 
     result, acceleration = fit(args, logs[:-1], start)
     per_log = fit_each(args, logs[:-1], result["joints"], acceleration) if args.ranges_k > 0 and args.ranges_per_log and len(logs) > 3 else None
@@ -371,6 +400,46 @@ def main(argv=None):
         copy = Path(args.model).with_name(out.name + "_model.xml")
         delays = write_calibrated(args.model, copy, f"{out}.toml")
         print(f"wrote {copy}" + (f"; this MuJoCo has no actuator delay, hold commands back by (s): {[round(d, 4) for d in delays]}" if any(delays) else ", delays included"))
+
+
+def firmware(args, logs, start, names, reference=None, stock=None):
+    """`actuatorid-calibrate --actuator firmware`: fit the firmware model, score it on the log kept out and write its values file.
+
+    Example:
+
+        actuatorid-calibrate logs/*.csv --actuator firmware --out my_arm   # writes my_arm.toml only
+    """
+    import actuatorid
+    from .sim import FIRMWARE_ONLY
+
+    result = actuatorid.fit_firmware(args.arm, logs[:-1], start, registers=args.registers, window=10.0, iterations=40)
+    test = logs[-1]
+    model = actuatorid.simulate_firmware(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], registers=result["registers"],
+                                         volts=test.get("volts"))
+    rms = lambda e: 1000 * float(np.sqrt(np.mean(e**2)))
+    other = None
+    if stock is not None:
+        from .sim import replay
+
+        other = replay(stock, names, test["t"], test["commands"], test["angles"][0])
+    elif reference is not None:
+        ramp = [reference[n].get("acceleration", np.inf) for n in names]
+        other = actuatorid.simulate_arm(args.arm, [reference[n] for n in names], test["t"], test["commands"], test["angles"][0], acceleration=ramp)
+    label = f"{Path(args.compare).name}, stock" if stock is not None else args.compare
+    extra = (" | " + label, "|---") if other is not None else ("", "")
+    print(f"\nfitted the firmware model on {len(logs) - 1} log(s); error on the log kept out, mrad RMS\n")
+    print(f"| Joint | No model | Firmware model{extra[0]} | tau, N m | delay, ms |\n|---|---|---{extra[1]}|---|---|")
+    for i, joint in enumerate(result["joints"]):
+        print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {rms(model[:, i] - test['angles'][:, i]):.1f} | "
+              + (f"{rms(other[:, i] - test['angles'][:, i]):.1f} | " if other is not None else "")
+              + f"{joint['values']['tau']:.2f} | {1000 * joint['values']['delay']:.0f} |")
+    print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | "
+          + (f"{rms(other - test['angles']):.1f} | " if other is not None else "") + "| |\n")
+    out = Path(args.out)
+    actuatorid.save_firmware(result, f"{out}.toml")
+    print(f"wrote {out}.toml (firmware model: simulate with actuatorid.simulate_firmware). No .xml, Isaac Lab, mjlab, Genesis or ranges "
+          f"files: {FIRMWARE_ONLY}")
+    return 0
 
 
 if __name__ == "__main__":
