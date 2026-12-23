@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 
 - `benchmark/community_library.py --discover` leaves out a newly found dataset whose held-out episode is outside the model's joint ranges after calibration detection, as the listed arms were checked by hand.
 
