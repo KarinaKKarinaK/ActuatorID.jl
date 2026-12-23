@@ -171,6 +171,14 @@ Normalized data with values past 100 in `meta/stats.json` is refused. For normal
 range is the arm's own and is not in the dataset: a wrong `--range-deg` scales the angles, and
 so the fitted stiffness and gains, but not the delay.
 
+**Recorded with LeRobot before 0.2?** Those datasets (`main_` joint names, before mid-2025) put each
+joint's zero with the arm stretched out, not mid-range as LeRobot 0.2 and `so101_new_calib.xml` do, so
+shoulder_lift and elbow_flex land outside the model's ranges. `--calibration auto` (the default) maps
+them to the model's zeros (shoulder_lift 90 minus the stored angle, elbow_flex the stored angle minus 90,
+wrist_roll plus 2.8 deg) only when the names say old and the data fits the ranges only once mapped, and
+prints what it did. `--calibration old` forces the map, `--calibration new` keeps the data as stored.
+`actuatorid-check` reports which convention it finds and takes the same option.
+
 ### Check a dataset first
 
 Some data problems no fit can fix. `actuatorid-check` looks for them in plain Python, no Julia:

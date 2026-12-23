@@ -144,6 +144,9 @@ def main(argv=None):
     parser.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use (default: 0 to 3); the last is the test")
     parser.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset (needed there, "
                         "the dataset does not say): degrees (use_degrees, or LeRobot before 0.2) or normalized (-100 to 100, LeRobot 0.2 and later's default)")
+    parser.add_argument("--calibration", choices=["auto", "old", "new"], default="auto", help="with --hf-dataset: LeRobot's calibration "
+                        "convention; old (before 0.2, arm stretched out = 0) is mapped to the model's zeros. auto (default) maps only when "
+                        "the joint names and the data both say old, and prints what it did")
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints, "
                         "one value or one per joint; a wrong range scales the angles and so the fitted stiffness and gains, not the delay")
     parser.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab, mjlab and Genesis simulations, s")
@@ -213,7 +216,7 @@ def main(argv=None):
         from .hub import logs as hub_logs
 
         try:
-            logs = hub_logs(args.hf_dataset, names, args.units, args.range_deg, args.episodes)
+            logs = hub_logs(args.hf_dataset, names, args.units, args.range_deg, args.episodes, args.calibration)
         except ValueError as problem:
             parser.error(str(problem))
     else:

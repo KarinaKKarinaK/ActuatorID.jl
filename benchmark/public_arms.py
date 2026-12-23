@@ -8,7 +8,10 @@ downloaded LeRobot datasets that pass community_library.judge: SO-100/SO-101, si
 episodes or more, units proven from the data). Kept only with a license in LICENSES, one dataset per Hub user
 (so N counts arms, not tasks), and only if the held-out episode stays inside the stock model's joint ranges, by
 the rule `actuatorid-calibrate --compare model.xml` notes: a joint more than 5% of the samples over 0.05 rad past
-its range means the log's zero is not the model's (LeRobot before 0.2), and the stock column would not be fair.
+its range means the log's zero is not the model's, and the stock column would not be fair. Datasets recorded with
+LeRobot before 0.2 (old calibration: arm stretched out = 0) are mapped to the model's zeros when
+actuatorid.convention.detect says so from the episode (main_ joint names, outside the ranges as stored, inside once
+mapped), fitted with --calibration old and marked "old" in the table; the others are fitted with --calibration new.
 Skipped datasets are counted with the reason. The first --arms that pass are used.
 
 Each arm is fitted as community_library.fit does it (`actuatorid-calibrate --hf-dataset REPO --units degrees
@@ -96,6 +99,8 @@ def main():
     import mujoco
 
     import actuatorid
+    from actuatorid.convention import detect, to_model
+    from actuatorid.hub import download
     from actuatorid.hub import logs as hub_logs
     from actuatorid.sim import load_values, replay
 
@@ -129,10 +134,16 @@ def main():
     def check(repo):
         try:
             test = hub_logs(repo, names, "degrees", None, [TEST])[0]
+            info = json.loads((download(repo, ["meta/*", "meta/**"]) / "meta" / "info.json").read_text())
         except Exception as problem:  # a missing episode file, a schema the reader does not know
             return repo, None, f"test episode unreadable ({type(problem).__name__})"
+        found, _ = detect(info, [test], names)
+        if found == "old":
+            test = to_model([test], names)[0]
+        test["calibration"] = "old" if found == "old" else "new"
         away = outside(test["angles"], low, high, limited, names)
-        return repo, test, (f"outside the model's joint ranges ({', '.join(away)})" if away else None)
+        return repo, test, (f"outside the model's joint ranges ({', '.join(away)}" + (", calibration unclear)" if found is None else ")")
+                            if away else None)
 
     tests, order, checked = {}, [], 0
     with ThreadPoolExecutor(8) as pool:
@@ -147,14 +158,16 @@ def main():
                 elif len(order) < args.arms:
                     tests[repo] = test
                     order.append(repo)
-    print(f"{len(order)} arms in range of {checked} checked", flush=True)
+    print(f"{len(order)} arms in range of {checked} checked, {sum(tests[r]['calibration'] == 'old' for r in order)} of them "
+          "mapped from the old calibration", flush=True)
 
     source = tomllib.loads((PYTHON / "actuatorid" / "library" / "sts3215-community.toml").read_text())["metadata"]["source"]
     failed = {}
 
     def tryfit(repo):
         try:
-            return repo, community.fit(repo, community.DEGREES, args.fits, args.fit_timeout)
+            flags = community.DEGREES + ["--calibration", tests[repo]["calibration"] if repo in tests else "new"]
+            return repo, community.fit(repo, flags, args.fits, args.fit_timeout)
         except RuntimeError as problem:
             failed[repo] = str(problem).split(": ", 1)[-1][:160]
             return repo, None
@@ -181,7 +194,7 @@ def main():
         entry = community.median([fitted[r] for r in source if r != repo and r in fitted], names) if loo else shipped
         predictions = {"none": test["commands"], "stock": replay(model, names, test["t"], test["commands"], test["angles"][0]),
                        "community": simulate(entry, test), "own": simulate(fitted[repo], test)}
-        rows.append({"id": repo, "license": licenses[repo], "loo": loo,
+        rows.append({"id": repo, "license": licenses[repo], "loo": loo, "old": test["calibration"] == "old",
                      "all": {k: rms(p, test["angles"]) for k, p in predictions.items()},
                      "arm": {k: rms(p, test["angles"], slice(0, 5)) for k, p in predictions.items()}})
         print(json.dumps(rows[-1]), flush=True)
@@ -189,16 +202,23 @@ def main():
     out = [f"# Public SO-100/SO-101 arms: stock model, community entry, own fit ({date.today()})", "",
            f"Held-out error, mrad RMS, on episode {TEST} of each dataset (episodes 0 to 2 fitted), {len(rows)} arms, one per "
            f"Hub user. Stock: {args.model.name} replayed in MuJoCo {mujoco.__version__}. Community: library:sts3215-community; "
-           "rows marked loo are arms in its source list, scored with the median of the other source arms' fits.", "",
+           "rows marked loo are arms in its source list, scored with the median of the other source arms' fits. Rows marked old "
+           f"({sum(r['old'] for r in rows)} arms) were recorded with LeRobot before 0.2's calibration and are mapped to the model's "
+           "zeros (actuatorid.convention).", "",
            f"Checked {checked} datasets with a permissive license, one per Hub user. Left out: " +
            ", ".join(f"{n} {why}" for why, n in skipped.most_common()) + ".", ""]
     for part, title in (("all", "All six joints"), ("arm", "Arm joints, no gripper")):
         med, wins = summary(rows, part)
         out += [f"## {title}", "", "| Dataset | License | No model | Stock | Community | Own fit |", "|---|---|---|---|---|---|"]
-        out += [f"| {r['id']} | {r['license']} | " + " | ".join(f"{r[part][k]:.1f}" + (" (loo)" if k == "community" and r["loo"] else "")
+        out += [f"| {r['id']}{' (old)' if r['old'] else ''} | {r['license']} | " + " | ".join(f"{r[part][k]:.1f}" + (" (loo)" if k == "community" and r["loo"] else "")
                                                        for k in KEYS) + " |" for r in rows]
         out += [f"| median ({len(rows)}) | | " + " | ".join(f"{med[k]:.1f}" for k in KEYS) + " |", ""]
-        out += [f"- {w}" for w in wins] + [""]
+        out += [f"- {w}" for w in wins]
+        for label, subset in (("old calibration", [r for r in rows if r["old"]]), ("new calibration", [r for r in rows if not r["old"]])):
+            if subset:
+                m, w = summary(subset, part)
+                out += [f"- {label} ({len(subset)} arms): median " + ", ".join(f"{k} {m[k]:.1f}" for k in KEYS) + "; " + "; ".join(w)]
+        out += [""]
     out += ["## Command", "", "```sh", "cd python",
             f"python ../benchmark/public_arms.py --model path/to/SO-ARM100/Simulation/SO101/{args.model.name} --fits fits "
             f"--arms {args.arms} --scan {args.scan} --report ../benchmark/results/public_arms.md", "```", ""]

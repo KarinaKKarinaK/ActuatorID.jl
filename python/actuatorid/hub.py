@@ -93,8 +93,9 @@ def episode_files(root, info, chosen):
     return files
 
 
-def logs(repo, names, units, range_deg=None, chosen=None):
-    """Logs for `fit_arm` from the episodes `chosen` (default: the first four) of the Hub dataset `repo`, in that order."""
+def logs(repo, names, units, range_deg=None, chosen=None, calibration="new"):
+    """Logs for `fit_arm` from the episodes `chosen` (default: the first four) of the Hub dataset `repo`, in that order.
+    `calibration` auto or old moves LeRobot before 0.2's joint zeros to the model's (see actuatorid.convention)."""
     from .lerobot import episodes
 
     root = download(repo, ["meta/*", "meta/**"])
@@ -119,4 +120,9 @@ def logs(repo, names, units, range_deg=None, chosen=None):
         for episode, log in zip(wanted, episodes(root / path, units, range_deg, wanted)):
             found[episode] = log
     print(f"{repo}: {info.get('robot_type')}, {info.get('fps')} fps, episodes {chosen}, {units}")
-    return [found[e] for e in chosen]
+    out = [found[e] for e in chosen]
+    if calibration != "new":
+        from .convention import apply
+
+        out, _ = apply(info, out, names, calibration, units, repo)
+    return out

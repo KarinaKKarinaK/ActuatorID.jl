@@ -6,7 +6,9 @@
 
 - Fix: a fit could crash Julia with signal 11 inside `mass_matrix!` when many windows ran in parallel (seen once on dnn1002/so101_cleanup_table_test_20260725_101717 with 5 fits at a time). Two triple products there took a generic LinearAlgebra path that dispatches at run time; grouped, the mass matrix no longer allocates. Results do not change.
 
-- `benchmark/public_arms.py`: held-out error on 19 public SO-100/SO-101 arms (one per Hub user, units proven, permissive license, inside the stock model's joint ranges): median 59.7 mrad with no model, 65.3 with stock so101_new_calib.xml, 36.4 with `library:sts3215-community` (leave-one-out for arms in its source list), 22.1 with the arm's own fit (`benchmark/results/public_arms.md`).
+- `--calibration auto|old|new` for `actuatorid-calibrate --hf-dataset` and `actuatorid-check`: SO-100/SO-101 datasets recorded with LeRobot before 0.2 (arm stretched out = 0, `main_` joint names) are mapped to the model's zeros (shoulder_lift 90 minus the stored angle, elbow_flex minus 90, wrist_roll plus 2.8 deg; `actuatorid.convention`), by default only when the names and the joint ranges both say so. `benchmark/public_arms.py` now scores 58 arms, 35 of them old-convention: own fit median 23.2 mrad, stock 56.2, community 34.7.
+
+- `benchmark/public_arms.py`: held-out error on 58 public SO-100/SO-101 arms, one per Hub user, 35 of them recorded with LeRobot before 0.2: median 56.2 mrad with stock so101_new_calib.xml, 34.7 with `library:sts3215-community`, 23.2 with the arm's own fit; the fit beats stock on 54 of 58 (`benchmark/results/public_arms.md`).
 
 - `actuatorid-check`: a plain-Python check of a LeRobot dataset (local or `--hf-dataset`) or CSV logs before fitting. Per joint it reports the units it can prove, leader and follower range gaps, time at a limit, a constant offset, the lag and, with `--model`, samples past the model's joint ranges, each OK, WARN or FAIL; exit code 1 on FAIL. On maeste/record-test2-clean it fails wrist_flex (the command passes the follower by 24 deg).
 

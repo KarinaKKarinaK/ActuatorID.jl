@@ -20,6 +20,10 @@ Per joint it reports, from `action` (the command, the leader in teleoperation) a
   in ms at the logs' frame rate. It holds the servo's response as well as its dead time, so it
   comes out above the delay a fit reports (about 100 ms here where fits give 0 to 50). WARN past 300 ms or with a weak correlation (under 0.3), FAIL
   when the follower leads the command by more than a frame (columns swapped or misaligned).
+- calibration: for SO-100/SO-101 degrees data, LeRobot's convention, old (before 0.2, arm stretched out
+  = 0, `main_` joint names) or new (zero mid-range), from the names and the ranges (actuatorid.convention).
+  With --calibration auto (default) an old dataset is checked mapped to the model's zeros, as
+  actuatorid-calibrate --hf-dataset fits it.
 - with --model: share of samples past the model's joint range by more than 0.05 rad, as
   actuatorid-calibrate --compare notes it. WARN past 5%, FAIL past 50% (the zeros differ).
 
@@ -34,6 +38,8 @@ import math
 from pathlib import Path
 
 import numpy as np
+
+from .convention import RANGES, detect, to_model
 
 HERE = Path(__file__).parent
 
@@ -285,6 +291,8 @@ def main(argv=None):
     parser.add_argument("--units", choices=["degrees", "normalized", "radians"], default=None, help="the data's units, if known (default: inferred)")
     parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized data: calibrated range of the joints, "
                         "one value or one per joint (default 200, gripper 100)")
+    parser.add_argument("--calibration", choices=["auto", "old", "new"], default="auto", help="LeRobot's calibration convention of "
+                        "SO-100/SO-101 degrees data: old (before 0.2) is mapped to the model's zeros; auto (default) maps when detected")
     parser.add_argument("--model", default=None, help="MuJoCo model of the arm: also count samples past its joint ranges (needs mujoco)")
     args = parser.parse_args(argv)
     if bool(args.logs) == bool(args.hf_dataset):
@@ -312,6 +320,13 @@ def main(argv=None):
         units, proven, why = args.units, True, f"given with --units (the data alone says: {why})"
     scale = to_radians(units, names, args.range_deg)
     logs_rad = [{"t": log["t"], "commands": log["commands"] * scale, "angles": log["angles"] * scale} for log in logs]
+    convention = None
+    if not csv and units == "degrees" and set(RANGES) <= set(names):
+        found, reason = detect(info, logs_rad, names, units)
+        use = args.calibration if args.calibration != "auto" else ("old" if found == "old" else "new")
+        convention = f"calibration: {found or 'unclear'} ({reason}); checked as {'mapped to the model zeros' if use == 'old' else 'stored'}"
+        if use == "old":
+            logs_rad = to_model(logs_rad, names)
     logs_deg = [{"t": log["t"], "commands": log["commands"] * 180 / math.pi, "angles": log["angles"] * 180 / math.pi} for log in logs_rad]
     fps = frame_rate(logs)
     rows = analyze(logs_deg, names, fps)
@@ -330,6 +345,8 @@ def main(argv=None):
     samples = sum(len(log["t"]) for log in logs)
     print(f"{source}: {info.get('robot_type', 'robot type not given')}, {len(logs)} episode(s), {samples} samples, {fps:.1f} fps from the timestamps{stated}")
     print(f"units: {units}{'' if proven else ' (not proven)'}; values below in degrees" + (" (normalized: about one unit per degree with a 200 deg range)" if units == "normalized" else "") + "\n")
+    if convention:
+        print(convention + "\n")
     print(table(rows, bool(args.model)) + "\n")
     items = verdicts(rows, units, proven, why, fps, args.model)
     for label, status, text in items:
