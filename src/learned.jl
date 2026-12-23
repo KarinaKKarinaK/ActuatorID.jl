@@ -9,6 +9,17 @@ for the two directions of motion.
 - `weights`: all weights and biases in one vector
 - `hidden`: width of the two hidden layers
 - `speed_scale`: speed that maps to an input of 1, rad/s
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+learned = fit_friction(log.t, log.command, log.angle; physical = result)
+learned.net(1.0)   # extra friction at 1 rad/s, rad/s^2: close to 0 here
+```
 """
 struct FrictionNet{T<:Real}
     weights::Vector{T}
@@ -54,6 +65,17 @@ Result of [`fit_friction`](@ref).
 - `rmse`: error left with the network, rad
 - `physical_rmse`: error left by the physical model alone, rad
 - `converged`: whether the optimizer reported convergence
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+learned = fit_friction(log.t, log.command, log.angle; physical = result)
+learned.rmse, learned.physical_rmse   # (0.002, 0.002): this joint needs no learned term
+```
 """
 struct LearnedFit
     params::ServoParams{Float64}
@@ -69,6 +91,17 @@ end
 
 Total friction of the fitted joint at `speed` (rad/s): viscous, Coulomb and learned,
 in rad/s^2. Only meaningful for speeds the log actually reached.
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+learned = fit_friction(log.t, log.command, log.angle; physical = result)
+friction(learned, 1.0)   # 3.06 rad/s^2; the true b + c is 3.0
+```
 """
 function friction(fit::LearnedFit, speed)
     p = fit.params
@@ -79,6 +112,17 @@ end
     simulate(fit::LearnedFit, t, command; angle0 = command[1])
 
 Joint angle predicted by the physical model with the learned friction.
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+learned = fit_friction(log.t, log.command, log.angle; physical = result)
+angle = simulate(learned, log.t, log.command)   # 801-element Vector{Float64}, rad
+```
 """
 function simulate(fit::LearnedFit, t, command; angle0 = command[1], tol = 1e-8)
     return simulate(fit.params, t, command; angle0, tol, extra_friction = fit.net)
@@ -97,6 +141,18 @@ extra resistance when the joint starts to move.
 than it costs, so a joint the physical model already describes gets a network close
 to zero. The network is fitted from `starts` random starts and the best is kept.
 Trust the learned curve only over the speeds present in the log.
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+learned = fit_friction(log.t, log.command, log.angle; physical = result)
+learned.physical_rmse   # error of the physical model alone, rad
+learned.rmse            # error with the learned term, rad
+```
 """
 function fit_friction(t, command, angle; physical::FitResult = fit(t, command, angle), hidden = 6,
         penalty = 1e-4, iterations = 300, max_delay = 0.2, rng = Random.Xoshiro(0), starts = 3)

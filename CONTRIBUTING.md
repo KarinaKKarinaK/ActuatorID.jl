@@ -2,6 +2,13 @@
 
 Bug reports, logs from real arms and pull requests are welcome.
 
+## Support and governance
+
+- Support: ask questions and report bugs in [GitHub issues](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues).
+  The README's [Getting help](README.md#getting-help) section says what to include.
+- Governance: the project has a single maintainer, Karina Barbara Kalicka-Molin. Decisions are
+  discussed and made in issues and pull requests. Replies are best effort, aiming for within a week.
+
 ## Reporting a problem
 
 Open an issue with:
@@ -24,7 +31,11 @@ servo it came from, the log rate, and whether the joint carried a load.
 
 3. Add a test for anything you fix or add. Tests use fixed random seeds
    (`StableRNGs`) so they give the same result on every machine.
-4. Keep the change small and say in the pull request what it does and how you checked it.
+4. Give any new exported function a docstring with an example. Check the docs build with
+   `julia --project=docs docs/make.jl` (once before:
+   `julia --project=docs -e 'using Pkg; Pkg.develop(path = "."); Pkg.instantiate()'`).
+   After a Python docstring change, run `python3 docs/make_python_api.py`.
+5. Keep the change small and say in the pull request what it does and how you checked it.
 
 ## Style
 

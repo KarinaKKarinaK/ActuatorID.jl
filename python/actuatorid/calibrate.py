@@ -40,7 +40,16 @@ HERE = Path(__file__).parent
 
 
 def read_logs(paths, names, units="degrees", range_deg=None):
-    """Logs for `fit_arm` from LeRobot parquet files and CSVs, in the order given."""
+    """Logs for `fit_arm` from LeRobot parquet files and CSVs, in the order given.
+
+    Example:
+
+        from actuatorid.calibrate import read_logs
+
+        names = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+        logs = read_logs(["file-000.parquet", "steps.csv"], names)
+        logs[0].keys()                        # dict_keys(['t', 'commands', 'angles']), rad
+    """
     logs = []
     for path in paths:
         if str(path).endswith(".parquet"):
@@ -64,6 +73,15 @@ def near_tie(finished, names, margin=NEAR_TIE):
     """A note when the two acceleration limits fitted to the end leave errors within `margin` of each other, else None.
 
     `finished` is fit_arm's "finished": (limit per joint, error left on the fitted logs) pairs, best first.
+
+    Example:
+
+        >>> from actuatorid.calibrate import near_tie
+        >>> inf = float("inf")
+        >>> near_tie([([40.0, 40.0], 0.0050), ([inf, inf], 0.0080)], ["elbow_flex", "wrist_flex"]) is None
+        True
+        >>> near_tie([([40.0, 40.0], 0.0050), ([inf, inf], 0.00505)], ["elbow_flex", "wrist_flex"])[:46]
+        'note: the acceleration limit is a near tie: 40'
     """
     from .sim import describe_acceleration
 
@@ -80,7 +98,15 @@ def near_tie(finished, names, margin=NEAR_TIE):
 
 def outside_range(model, names, angles, margin=0.05):
     """Share of the samples of each joint (columns of `angles`, rad) past the MuJoCo model's joint range by more than
-    `margin` rad; None for a joint the model leaves unlimited."""
+    `margin` rad; None for a joint the model leaves unlimited.
+
+    Example:
+
+        from actuatorid.calibrate import outside_range
+
+        model = mujoco.MjModel.from_xml_path("so101_new_calib.xml")
+        outside_range(model, names, logs[0]["angles"])   # [0.0, 0.0, 0.12, ...]: 12% past the elbow's range
+    """
     ids = [model.joint(n).id for n in names]
     low, high = model.jnt_range[ids].T
     shares = ((angles < low - margin) | (angles > high + margin)).mean(0)
@@ -88,7 +114,16 @@ def outside_range(model, names, angles, margin=0.05):
 
 
 def parse_acceleration(value):
-    """--acceleration as fit_arm takes it: None, "fit", one limit, or one per joint ("none/none/40")."""
+    """--acceleration as fit_arm takes it: None, "fit", one limit, or one per joint ("none/none/40").
+
+    Example:
+
+        >>> from actuatorid.calibrate import parse_acceleration
+        >>> parse_acceleration("none"), parse_acceleration("fit"), parse_acceleration("40")
+        (None, 'fit', 40.0)
+        >>> parse_acceleration("none/40")
+        [None, 40.0]
+    """
     if value in (None, "none", "fit"):
         return None if value != "fit" else "fit"
     words = value.split("/")
@@ -97,7 +132,15 @@ def parse_acceleration(value):
 
 
 def fit(args, logs, start):
-    """The fit and the acceleration limit of every joint, chosen in Julia on these logs if `args.acceleration` is "fit"."""
+    """The fit and the acceleration limit of every joint, chosen in Julia on these logs if `args.acceleration` is "fit".
+
+    Example:
+
+        from actuatorid.calibrate import fit
+
+        result, acceleration = fit(args, logs, start)   # args from the actuatorid-calibrate parser
+        acceleration                                    # limit per joint, inf for none
+    """
     import actuatorid
     from .sim import describe_acceleration
 
@@ -115,7 +158,15 @@ def fit_each(args, logs, joints, acceleration):
     """Each log fitted alone from the joint fit's values, with its acceleration limit, for `ranges.from_logs`.
 
     All at once and without standard errors. They start near their optimum, so they stop once a step gains
-    less than 1e-6 of the error: on the 2026-12-15 leader logs a quarter of the time, ranges within 1.4%."""
+    less than 1e-6 of the error: on the 2026-12-15 leader logs a quarter of the time, ranges within 1.4%.
+
+    Example:
+
+        from actuatorid.calibrate import fit_each
+
+        each = fit_each(args, logs, result["joints"], acceleration)
+        len(each) == len(logs)                # True: one list of joints per log
+    """
     import actuatorid
 
     start = [joint["values"] for joint in joints]
@@ -124,6 +175,12 @@ def fit_each(args, logs, joints, acceleration):
 
 
 def main(argv=None):
+    """Command line entry point of `actuatorid-calibrate`: record or read logs, fit the arm and write the calibrated model. Run with `--help` for every option.
+
+    Example:
+
+        actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs; the last log is the test")
     parser.add_argument("--record", metavar="PORT", default=None, help="record the logs first from the arm on this serial port; see actuatorid.record")

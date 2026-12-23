@@ -7,6 +7,19 @@ Result of [`fit`](@ref).
 - `free`: names of the parameters that were fitted
 - `rmse`: root mean square difference between model and measurement, rad
 - `converged`: whether the optimizer reported convergence
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+result.params.k      # 408.2, the true value is 400
+result.rmse          # 0.002 rad, the noise synthetic_log added
+result.free          # [:k, :kv, :b, :c, :limit, :delay]
+result.converged     # true
+```
 """
 struct FitResult
     params::ServoParams{Float64}
@@ -144,6 +157,16 @@ end
 
 Time constant in seconds with which the fitted joint follows a new target, `kv / k`,
 and its standard error. This is what a fit with `stiff = true` measures.
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+time_constant(result)   # (0.075, 0.0008): 75 ms, standard error 0.8 ms
+```
 """
 time_constant(result::FitResult) = (result.params.kv / result.params.k, result.stderr.kv / result.params.k)
 
@@ -194,6 +217,20 @@ acceleration limit, top speed, delay and deadband.
 Set `hold = true` if every command was kept until the next sample, as a servo keeps
 its last target. It is closer to what the motor saw and gives more accurate gains,
 at about three times the computing time.
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+result.params.k       # 408.2 (true: 400)
+result.params.delay   # 0.01 (true: 0.01)
+
+# a hobby servo, two logs of the same joint fitted together
+servo = fit([load_log("steps.csv"), load_log("slow.csv")]; stiff = true, hold = true)
+```
 """
 function fit(t, command, angle; kwargs...)
     return fit([(; t, command, angle)]; kwargs...)

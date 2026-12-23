@@ -1,0 +1,1103 @@
+# Python API
+
+Generated from the docstrings by `docs/make_python_api.py`. Install with
+`pip install actuatorid`. Examples with `>>>` are checked with doctest; the others need
+a model file, a dataset, an arm or Julia.
+
+## `actuatorid.sim`
+
+Fitted values in MuJoCo, no Julia needed.
+
+### `actuatorid.sim.presets`
+
+```python
+def presets()
+```
+
+Names of the shipped presets: other people's arms, fitted on their public LeRobot datasets.
+
+Example:
+
+    >>> from actuatorid.sim import presets
+    >>> presets()[:2]
+    ['so100_svla_pickplace', 'so101_decisionfacts']
+
+### `actuatorid.sim.load_values`
+
+```python
+def load_values(values=SO101_VALUES)
+```
+
+Fitted values per joint name, from a file written by `actuatorid-lerobot` or `save_servos`,
+or from a preset name such as "so101\_rebeldot" (see `presets()`), or from a library entry
+such as "library:sts3215-follower" (see `actuatorid.library`).
+
+The default is a real SO-101 follower (Feetech STS3215 at 7.4 V), fitted on two step
+logs and one minute of teleoperation; see hardware/results in the repository.
+
+Example:
+
+    >>> from actuatorid.sim import load_values
+    >>> values = load_values()
+    >>> list(values)
+    ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']
+    >>> round(values["shoulder_pan"]["kp"], 1)
+    395.7
+
+### `actuatorid.sim.save_values`
+
+```python
+def save_values(joints, path)
+```
+
+Write `fit_arm(...)["joints"]` to a file that `load_values` and `calibrated_model` read.
+
+Example:
+
+    >>> import os, tempfile
+    >>> from actuatorid.sim import load_values, save_values
+    >>> path = os.path.join(tempfile.mkdtemp(), "my_arm.toml")
+    >>> save_values([{"name": "shoulder_pan", "values": {"kp": 395.7, "delay": 0.028}}], path)
+    >>> load_values(path)
+    {'shoulder_pan': {'name': 'shoulder_pan', 'kp': 395.7, 'delay': 0.028}}
+
+### `actuatorid.sim.apply_values`
+
+```python
+def apply_values(spec, values=SO101_VALUES, native_delay=True)
+```
+
+Put fitted values into a `mujoco.MjSpec` whose joints and position actuators have the joint names.
+
+Sets armature, damping and friction loss of each joint, and gain, velocity gain, force
+range and command delay of its actuator. The delay uses MuJoCo's actuator `delay`, with a
+history buffer sized for the spec's timestep, so set the timestep first. Call `prime`
+after each reset. Returns the delay each actuator still needs from `DelayedCommands`,
+in the spec's order: zero, except on MuJoCo older than 3.5, which has no actuator delay.
+
+`native_delay=False` leaves the delay out of the spec and returns it, for MJX (MuJoCo
+on the GPU), which accepts the `delay` attribute but ignores it (checked on 3.10).
+
+Example:
+
+    import mujoco
+    from actuatorid.sim import apply_values
+
+    spec = mujoco.MjSpec.from_file("so101_new_calib.xml")
+    spec.option.timestep = 0.002          # first: it sizes the delay buffers
+    delays = apply_values(spec, "my_arm.toml")
+    model = spec.compile()
+    delays                                # [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] on MuJoCo 3.5 and newer
+
+### `actuatorid.sim.calibrated_model`
+
+```python
+def calibrated_model(xml, values=SO101_VALUES, native_delay=True)
+```
+
+Load a MuJoCo model with fitted values in place. Returns the `MjModel` and the delays
+still to apply with `DelayedCommands` (zeros on MuJoCo 3.5 and newer, see `apply_values`;
+pass `native_delay=False` for MJX).
+
+Example:
+
+    from actuatorid.sim import calibrated_model
+
+    model, delays = calibrated_model("so101_new_calib.xml")                  # a real SO-101
+    model, delays = calibrated_model("so101_new_calib.xml", "my_arm.toml")   # your own fit
+    delays                                # [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] on MuJoCo 3.5 and newer
+
+### `actuatorid.sim.prime`
+
+```python
+def prime(model, data, ctrl=None)
+```
+
+Fill each actuator's delay buffer with its current command (or `ctrl`). Call after every reset.
+
+Set `data.ctrl` (or pass `ctrl`) to the first command first: right after a reset
+`data.ctrl` is zero, and priming with zeros is no better than not priming.
+Without this MuJoCo feeds a delayed actuator zeros until its first real command is old
+enough, and the arm drops toward zero for the length of the delay. Raises if a buffer
+is too short for its delay, which happens when the timestep is lowered after compiling.
+
+Example:
+
+    import mujoco
+    from actuatorid.sim import calibrated_model, prime
+
+    model, _ = calibrated_model("so101_new_calib.xml")
+    data = mujoco.MjData(model)
+    data.ctrl[:] = first_command
+    prime(model, data)                    # after every reset, before the first mj_step
+
+### `actuatorid.sim.motors`
+
+```python
+def motors(model, names)
+```
+
+The qpos address and the position actuator of each joint in `names`, in that order.
+Raises ValueError naming a joint the model lacks or that no actuator drives.
+
+Example:
+
+    from actuatorid.sim import motors
+
+    address, motor = motors(model, ["shoulder_pan", "elbow_flex"])
+    data.qpos[address]                    # the angles of those two joints
+    data.ctrl[motor] = target             # their commands
+
+### `actuatorid.sim.replay`
+
+```python
+def replay(model, names, t, commands, angles0)
+```
+
+Joint angles at the times `t` of a compiled MuJoCo model run as it is, from `angles0` at rest.
+
+Each joint's actuator gets the latest command of `commands` (one column per name in
+`names`). The model keeps its own timestep, integrator, contacts, control ranges and
+actuator delay, whose buffer is primed with the first command. For scoring a stock
+model on a log, as `actuatorid-calibrate --compare model.xml` does.
+
+Example:
+
+    from actuatorid.sim import replay
+
+    model = mujoco.MjModel.from_xml_path("so101_new_calib.xml")
+    angles = replay(model, names, log["t"], log["commands"], log["angles"][0])
+    angles.shape                          # (len(log["t"]), len(names)), rad
+
+### `actuatorid.sim.write_calibrated`
+
+```python
+def write_calibrated(xml, out, values=SO101_VALUES, native_delay=True)
+```
+
+Write a copy of a MuJoCo model file with fitted values in place, next to the original's meshes.
+
+The file holds the delays on MuJoCo 3.5 and newer; returns the delays it could not hold,
+as `apply_values` does. The copy is written in the folder of the
+original unless `out` names another folder, in which case mesh paths may need adjusting.
+
+Example:
+
+    from actuatorid.sim import write_calibrated
+
+    delays = write_calibrated("so101_new_calib.xml", "my_arm.xml", "my_arm.toml")
+    delays                                # [0.0, ...] on MuJoCo 3.5 and newer: my_arm.xml holds them
+
+### `actuatorid.sim.describe_acceleration`
+
+```python
+def describe_acceleration(limits)
+```
+
+"none", "40", or one per joint: "40/none/none".
+
+Example:
+
+    >>> from actuatorid.sim import describe_acceleration
+    >>> describe_acceleration([40.0] * 6)
+    '40'
+    >>> describe_acceleration([40.0, float("inf")])
+    '40/none'
+
+### `actuatorid.sim.acceleration_limits`
+
+```python
+def acceleration_limits(values)
+```
+
+The limit of every joint in a file of fitted values, for `FirmwareRamp`: inf where the fit found none.
+
+Example:
+
+    from actuatorid.sim import acceleration_limits
+
+    acceleration_limits("library:sts3215-follower")   # array([40, 40, 40, 40, 40, 40])
+    acceleration_limits("so101_old_fit.toml")         # array([inf, inf, ...]) for a fit without a limit
+
+### `actuatorid.sim.FirmwareRamp`
+
+```python
+class FirmwareRamp(acceleration, start, timestep)
+```
+
+The goal an SO-101 servo really tracks: commands ramped at its acceleration limit.
+
+The firmware moves toward each command as fast as it can while still able to stop on
+it, never accelerating faster than `acceleration` (rad/s^2): about 39 on the SO-101
+(SO101\_ACCELERATION, or one value per joint, inf for none), measured, and the same with the Acceleration register at 0 or 254. On the
+SO-101 this cuts the error on held-out step moves by a third. Fit and simulate with it:
+
+    ramp = FirmwareRamp(SO101_ACCELERATION, start=data.qpos[joints], timestep=model.opt.timestep)
+    while running:
+        data.ctrl[:] = ramp(action)          # once per simulation step
+        mujoco.mj_step(model, data)
+
+Example:
+
+    >>> import numpy as np
+    >>> from actuatorid.sim import FirmwareRamp
+    >>> ramp = FirmwareRamp(40.0, start=np.zeros(2), timestep=0.002)
+    >>> ramp(np.array([1.0, -1.0]))
+    array([ 0.00016, -0.00016])
+    >>> ramp(np.array([1.0, -1.0]))
+    array([ 0.00048, -0.00048])
+
+### `actuatorid.sim.DelayedCommands`
+
+```python
+class DelayedCommands(delays, timestep)
+```
+
+Hold back each actuator's command by its fitted delay.
+
+For MJX, which ignores MuJoCo's actuator delay, for MuJoCo older than 3.5, and for
+delays that change per episode. The same few lines work on JAX arrays with a ring buffer. A real servo reacts 10 to 35 ms after a command is sent. Without the delay a simulation is several mrad further from the real arm,
+and a policy trained in it never meets the lag it will have on the robot.
+
+    delayed = DelayedCommands(delays, model.opt.timestep)
+    while running:
+        data.ctrl[:] = delayed(action)       # once per simulation step
+        mujoco.mj_step(model, data)
+
+Call `reset()` when the simulation is reset. Until a command is old enough, the
+first command given is used.
+
+Example:
+
+    >>> import numpy as np
+    >>> from actuatorid.sim import DelayedCommands
+    >>> delayed = DelayedCommands([0.004, 0.0], 0.002)   # two steps, and none
+    >>> delayed(np.array([1.0, 1.0]))
+    array([1., 1.])
+    >>> delayed(np.array([2.0, 2.0]))
+    array([1., 2.])
+    >>> delayed(np.array([3.0, 3.0]))
+    array([1., 3.])
+
+### `actuatorid.sim.LoadDependentGain`
+
+```python
+class LoadDependentGain(model, values=SO101_VALUES)
+```
+
+Position gain that falls with the gravity torque on each joint, applied every step.
+
+For values fitted with `kp_load` (see `JointServo` in Julia): the gain in use is
+`kp * exp(-kp_load * |gravity torque|)`, the gravity torque taken at the current pose
+with the arm at rest. MuJoCo's position actuator has one fixed gain, so call this
+before each `mj_step`; it rewrites `actuator_gainprm` and `actuator_biasprm` in place.
+
+    gain = LoadDependentGain(model, "values.toml")
+    while running:
+        gain(model, data)
+        data.ctrl[:] = delayed(action)
+        mujoco.mj_step(model, data)
+
+Joints without `kp_load` (or with zero) are left alone. A payload has to be in the
+model for its weight to count.
+
+Example:
+
+    from actuatorid.sim import LoadDependentGain
+
+    gain = LoadDependentGain(model, "my_arm.toml")
+    torque = gain(model, data)            # gravity torque on each joint, N m; gains updated in place
+
+## `actuatorid.core`
+
+Fitting, in Julia through juliacall. `import actuatorid` exposes `load_log`, `fit`, `simulate`, `fit_arm` and `simulate_arm`; Julia starts on first use.
+
+### `actuatorid.core.load_log`
+
+```python
+def load_log(path)
+```
+
+Read a CSV with the columns t, command and angle into a dict of arrays.
+
+Example:
+
+    import actuatorid
+
+    log = actuatorid.load_log("wrist_roll.csv")
+    sorted(log)                           # ['angle', 'command', 't'], numpy arrays
+
+### `actuatorid.core.fit`
+
+```python
+def fit(logs, stiff=False, hold=True, gravity=False)
+```
+
+Fit one joint to one log or a list of logs of it.
+
+Each log is a dict with `t` (seconds), `command` and `angle` (radians). Set
+`stiff=True` for a servo with its own stiff position controller (Feetech,
+Dynamixel), `gravity=True` for a joint that carries a load.
+
+Returns a dict: `params` and `stderr` (value and standard error of every model
+parameter; `inf` marks a value the log does not pin down, `nan` one that was not
+fitted), `rmse` in radians, `converged`, and for a stiff fit `time_constant` and
+`time_constant_stderr` in seconds.
+
+Example:
+
+    import actuatorid
+
+    log = actuatorid.load_log("wrist_roll.csv")
+    result = actuatorid.fit(log, stiff=True, hold=True)
+    result["rmse"]                        # error left, rad
+    result["time_constant"]               # s, with result["time_constant_stderr"]
+    result["params"]["delay"], result["stderr"]["delay"]
+
+### `actuatorid.core.simulate`
+
+```python
+def simulate(result, t, command, angle0=None, hold=True)
+```
+
+Angles the fitted joint would reach for the commands `command` at the times `t`.
+
+Example:
+
+    import actuatorid
+
+    result = actuatorid.fit(log, stiff=True)
+    angles = actuatorid.simulate(result, log["t"], log["command"])   # numpy array, like log["angle"]
+
+### `actuatorid.core.fit_arm`
+
+```python
+def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, window=float('inf'), iterations=100, acceleration=None, tolerance=None, errors=True, separately=False)
+```
+
+Fit the actuators of a whole arm, all joints moving at once.
+
+`arm_toml` describes the links (as `validation/mujoco_arm.py` writes it from a
+MuJoCo model). Each log is a dict with `t` and the arrays `commands` and `angles`,
+one row per sample and one column per joint, in radians as the model measures
+them. `start` is one dict per joint with the starting values of `kp`, `kv`,
+`damping`, `friction`, `limit`, `delay` and `armature` (and optionally `kp_load`);
+`free` names the values to fit (default: all but `kp_load`, the load-dependent gain). `window`, in seconds, cuts longer logs into pieces that are
+fitted in parallel: use about 10 for teleoperated episodes. `acceleration` (rad/s^2, one
+number or one per joint) puts the servos' acceleration limit in front of the motors
+(SO101\_ACCELERATION on the SO-101); "fit" chooses it on these logs, per joint if the
+servos differ. `tolerance` stops the search once a step improves the squared error by less
+than that share (default: Julia's, 1e-4 when choosing the limit); `errors=False` skips the
+standard errors (nan), which cost about one step of the search. `separately=True` fits every
+log alone, all at once, and returns a list of such dicts, one per log.
+
+Returns a dict with `joints` (name, fitted values and standard errors of every
+joint), `rmse` per joint in radians, `converged`, and `mujoco_xml`, the joint and
+actuator lines to paste into a MuJoCo model. `acceleration` is the limit of every joint
+(inf: none) as `simulate_arm` and `FirmwareRamp` take it, `tried` what "fit" compared:
+pairs of such limits and the error left after a short screening fit, in radians, and
+`finished` the same for the two or three it then fitted to the end, best first.
+
+Example:
+
+    import actuatorid
+    from actuatorid.lerobot import episodes
+
+    logs = episodes("file-000.parquet", units="degrees")
+    start = [{k: v for k, v in joint.items() if k != "name"} for joint in actuatorid.load_values().values()]
+    result = actuatorid.fit_arm("arm.toml", logs, start, window=10.0, acceleration="fit")
+    result["rmse"]                        # error left per joint, rad
+    print(result["mujoco_xml"])           # joint and actuator lines for the MuJoCo model
+    actuatorid.save_values(result["joints"], "my_arm.toml")
+
+### `actuatorid.core.simulate_arm`
+
+```python
+def simulate_arm(arm_toml, joints, t, commands, angles0=None, hold=True, acceleration=None)
+```
+
+Angles of all joints for the given commands. `joints` is `fit_arm(...)["joints"]`, or one dict of values per joint.
+
+Example:
+
+    import actuatorid
+
+    angles = actuatorid.simulate_arm("arm.toml", result["joints"], log["t"], log["commands"])
+    angles.shape                          # (len(log["t"]), joints), rad
+
+## `actuatorid.export`
+
+Isaac Lab, mjlab and Genesis configs and randomization ranges. Command line: `actuatorid-export`.
+
+### `actuatorid.export.isaaclab`
+
+```python
+def isaaclab(values=SO101_VALUES, dt=0.005, ranges=None, kind='delayed_pd', vin=7.4, kp_fw=32, acceleration=None)
+```
+
+Python source of Isaac Lab 3.x actuator configs, one per joint.
+
+`kind` picks the actuator:
+
+- "delayed\_pd", `DelayedPDActuatorCfg`: Isaac Lab computes the PD torque
+  stiffness \* (target - q) + damping \* (target velocity - v) and clips it at
+  `actuator_effort_limit`, so `kp`, `kv` and `limit` carry over.
+- "delayed\_implicit", `DelayedImplicitActuatorCfg`: the solver runs the PD law, as
+  MuJoCo's position actuator does. Its torque limit is `joint_effort_limit`, since an
+  implicit actuator does not clip with `actuator_effort_limit`.
+- "bam", `BamActuatorCfg` (Newton's MJWarp solver, `use_newton_actuators=True`): a
+  voltage-driven DC motor. Duty is kp\_fw \* error\_gain \* error, at most 1, and the
+  torque kt \* (duty \* vin - kt \* v) / R. The fitted values give kt = kv \* vin / limit,
+  R = kt^2 / kv and error\_gain = kp \* R / (kt \* vin \* kp\_fw), so the gain, the
+  velocity damping and the stall torque match. This is an equivalent motor: only
+  kt / R and kt^2 / R shape the motion, so kt and R alone need not be the real
+  motor's. Unlike the others, its torque limit falls with speed. `vin` is the supply voltage, `kp_fw` the servo's P setting.
+
+In all of them the joint's own damping and Coulomb friction become `viscous_friction`
+and `friction` (BAM: `friction_viscous`, `friction_base`). The delay is rounded to
+physics steps of `dt` seconds; with `ranges` it is drawn per environment between the
+smallest and largest one.
+
+Isaac Lab has no firmware ramp. With `acceleration` (rad/s^2, one value or one per
+joint; default: the values file's) the file also defines `ACCELERATION` and a torch
+`FirmwareRamp`: pass the targets through it in an action term's `apply_actions`, which
+runs once per physics step, with `timestep` = sim.dt.
+
+Example:
+
+    from actuatorid.export import isaaclab
+
+    print(isaaclab(dt=0.005))
+    # from isaaclab.actuators import DelayedPDActuatorCfg
+    #
+    # ACTUATORS = {
+    #     "shoulder_pan": DelayedPDActuatorCfg(
+    #         joint_names_expr=["shoulder_pan"],
+    #         stiffness=395.681,
+    #         damping=21.8636,
+    #         ...
+
+### `actuatorid.export.mjlab`
+
+```python
+def mjlab(values=SO101_VALUES, dt=0.005, ranges=None)
+```
+
+Python source of mjlab actuator configs, one `BuiltinPositionActuatorCfg` per joint.
+
+mjlab builds MuJoCo position actuators from them, so every value carries over as in
+`sim.apply_values`: `kp`, `kv` and `limit` as stiffness, damping and effort limit, the
+joint's damping and friction as `viscous_damping` and `frictionloss`. The delay goes
+into mjlab's own command delay, in physics steps of `dt` seconds (mjlab samples a lag
+from the span each step); with `ranges` the span covers the smallest to largest delay.
+
+Example:
+
+    from actuatorid.export import mjlab
+
+    print(mjlab("my_arm.toml", dt=0.005))
+    # from mjlab.actuator import BuiltinPositionActuatorCfg
+    #
+    # ACTUATORS = (
+    #     BuiltinPositionActuatorCfg(
+    #         target_names_expr=("shoulder_pan",),
+    #         ...
+
+### `actuatorid.export.genesis`
+
+```python
+def genesis(values=SO101_VALUES, dt=0.005, acceleration=None)
+```
+
+Python source that puts fitted values into a built Genesis rigid entity, and filters its commands.
+
+Genesis' position control is an explicit PD law, computed each substep from the target
+set by `control_dofs_position`: kp \* (target - q) - kv \* v, clipped to the force range.
+So `kp`, `kv` and `limit` go to `set_dofs_kp`, `set_dofs_kv` and `set_dofs_force_range`,
+the joint's damping and friction to `set_dofs_damping` and `set_dofs_frictionloss`, the
+armature to `set_dofs_armature`. Genesis has no actuator delay: `Commands` holds each
+joint's command back by its delay, rounded to steps of `dt` (one `scene.step()`, set
+with `gs.options.SimOptions(dt=dt)`), and with `acceleration` (rad/s^2, one value or
+one per joint; default: the values file's) ramps it as the servo firmware does.
+
+Example:
+
+    from actuatorid.export import genesis
+
+    print(genesis("my_arm.toml", dt=0.005))
+    # import torch
+    #
+    # JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+    # KP = [395.681, 41.832, 34.1135, 17.0831, 371.02, 344.853]  # set_dofs_kp, N m/rad
+    # ...
+
+### `actuatorid.export.ranges_from`
+
+```python
+def ranges_from(files, margin=0.0)
+```
+
+Per joint and value, the smallest and largest of several fits, widened by `margin` times the middle.
+
+Use fits that differ in the way the arms you train for will differ: other loads,
+other days, other arms. One fit gives no range at all.
+
+Example:
+
+    from actuatorid.export import ranges_from
+
+    ranges = ranges_from(["monday.toml", "friday.toml"], margin=0.1)
+    ranges["shoulder_pan"]["kp"]          # (low, high), widened by 10% of the middle
+
+### `actuatorid.export.save_ranges`
+
+```python
+def save_ranges(ranges, path)
+```
+
+Write ranges from `ranges_from` to a TOML file, one `[[joint]]` table each, that `load_ranges` reads.
+
+Example:
+
+    from actuatorid.export import ranges_from, save_ranges
+
+    save_ranges(ranges_from(["monday.toml", "friday.toml"]), "my_arm_ranges.toml")
+
+### `actuatorid.export.load_ranges`
+
+```python
+def load_ranges(path=SO101_RANGES)
+```
+
+Ranges per joint and value from a file written by `save_ranges`; the default is the SO-101's.
+
+Example:
+
+    >>> from actuatorid.export import load_ranges
+    >>> load_ranges()["shoulder_pan"]["kp"]
+    (56.325, 395.681)
+
+### `actuatorid.export.sample`
+
+```python
+def sample(ranges, rng=None)
+```
+
+One set of values drawn uniformly from `ranges`, for `set_values` or `apply_values`.
+
+Example:
+
+    >>> import numpy as np
+    >>> from actuatorid.export import load_ranges, sample
+    >>> values = sample(load_ranges(), np.random.default_rng(0))
+    >>> sorted(values["shoulder_pan"])
+    ['armature', 'damping', 'delay', 'friction', 'kp', 'kv', 'limit']
+
+### `actuatorid.export.set_values`
+
+```python
+def set_values(model, values)
+```
+
+Put values into a compiled `MjModel` in place, cheap enough for every reset.
+
+Same fields as `sim.apply_values`, which works on a spec before compiling. The delay
+goes into MuJoCo's actuator delay when the model was compiled with a buffer long enough
+for it (from `apply_values` with the largest delay you will draw); call `sim.prime`
+after the reset. Returns the delay each actuator still needs from `DelayedCommands`.
+
+Example:
+
+    from actuatorid.export import load_ranges, sample, set_values
+
+    ranges = load_ranges()
+    mujoco.mj_resetData(model, data)
+    delays = set_values(model, sample(ranges))   # new values each episode
+    prime(model, data)
+
+### `actuatorid.export.main`
+
+```python
+def main()
+```
+
+Command line entry point of `actuatorid-export`: write Isaac Lab, mjlab or Genesis configs. Run with `--help` for every option.
+
+Example:
+
+    actuatorid-export isaaclab my_arm.toml --dt 0.005 --acceleration 40 > my_arm_actuators.py
+
+## `actuatorid.lerobot`
+
+LeRobot datasets and calibration files. Command line: `actuatorid-lerobot`.
+
+### `actuatorid.lerobot.calibration_dir`
+
+```python
+def calibration_dir()
+```
+
+LeRobot's calibration folder: \$HF\_LEROBOT\_CALIBRATION, else \$HF\_LEROBOT\_HOME/calibration,
+else \$HF\_HOME/lerobot/calibration, by default ~/.cache/huggingface/lerobot/calibration.
+
+Example:
+
+    from actuatorid.lerobot import calibration_dir
+
+    calibration_dir()                     # Path('~/.cache/huggingface/lerobot/calibration'), expanded
+
+### `actuatorid.lerobot.calibration_file`
+
+```python
+def calibration_file(robot_type, robot_id, folder=None)
+```
+
+The JSON LeRobot wrote for `--robot.type=robot_type --robot.id=robot_id`. `folder` is
+LeRobot's `--robot.calibration_dir` when that was given, else the default folder is searched.
+
+Example:
+
+    from actuatorid.lerobot import calibration_file
+
+    calibration_file("so101_follower", "my_arm")
+    # <calibration_dir()>/robots/so_follower/my_arm.json, or robots/so101_follower/my_arm.json
+
+### `actuatorid.lerobot.read_calibration`
+
+```python
+def read_calibration(path, names)
+```
+
+{joint: {id, drive\_mode, homing\_offset, range\_min, range\_max}} from a LeRobot calibration
+JSON, for the joints `names`, in that order. Raw counts, as LeRobot writes them to the servos.
+
+Example:
+
+    from actuatorid.lerobot import calibration_file, read_calibration
+
+    calibration = read_calibration(calibration_file("so101_follower", "my_arm"), ["shoulder_pan"])
+    # {'shoulder_pan': {'id': 1, 'drive_mode': 0, 'homing_offset': 0, 'range_min': 1000, 'range_max': 3048}}
+
+### `actuatorid.lerobot.range_degrees`
+
+```python
+def range_degrees(calibration)
+```
+
+Calibrated range of each joint in degrees, for `--range-deg` with LeRobot files.
+
+Example:
+
+    >>> from actuatorid.lerobot import range_degrees
+    >>> range_degrees({"shoulder_pan": {"range_min": 1000, "range_max": 3048}})
+    [180.0]
+
+### `actuatorid.lerobot.episodes`
+
+```python
+def episodes(parquet, units='degrees', range_deg=None, chosen=None)
+```
+
+Logs for `fit_arm` from one parquet file: a dict with t, commands and angles in radians per episode.
+
+Example:
+
+    from actuatorid.lerobot import episodes
+
+    logs = episodes("file-000.parquet", units="normalized", range_deg=[200])
+    len(logs)                             # one log per episode in the file
+    logs[0]["commands"].shape             # (frames, joints), rad
+
+### `actuatorid.lerobot.check`
+
+```python
+def check(arm, values_file, logs, tolerance)
+```
+
+Replay `logs` with saved values; print each joint's error against the one at fit time.
+
+Example:
+
+    from actuatorid.lerobot import check, episodes
+
+    status = check("arm.toml", "my_arm.toml", episodes("file-001.parquet"), 1.5)
+    # prints | Joint | At fit time | Now | | per joint, CHECK where now > 1.5 times the error at fit time
+    status                                # 0 if no joint got worse, else 1
+
+### `actuatorid.lerobot.main`
+
+```python
+def main()
+```
+
+Command line entry point of `actuatorid-lerobot`: fit an arm to a LeRobot dataset. Run with `--help` for every option.
+
+Example:
+
+    actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml
+
+## `actuatorid.calibrate`
+
+Record, fit and write a calibrated model in one command. Command line: `actuatorid-calibrate`.
+
+### `actuatorid.calibrate.read_logs`
+
+```python
+def read_logs(paths, names, units='degrees', range_deg=None)
+```
+
+Logs for `fit_arm` from LeRobot parquet files and CSVs, in the order given.
+
+Example:
+
+    from actuatorid.calibrate import read_logs
+
+    names = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+    logs = read_logs(["file-000.parquet", "steps.csv"], names)
+    logs[0].keys()                        # dict_keys(['t', 'commands', 'angles']), rad
+
+### `actuatorid.calibrate.near_tie`
+
+```python
+def near_tie(finished, names, margin=NEAR_TIE)
+```
+
+A note when the two acceleration limits fitted to the end leave errors within `margin` of each other, else None.
+
+`finished` is fit\_arm's "finished": (limit per joint, error left on the fitted logs) pairs, best first.
+
+Example:
+
+    >>> from actuatorid.calibrate import near_tie
+    >>> inf = float("inf")
+    >>> near_tie([([40.0, 40.0], 0.0050), ([inf, inf], 0.0080)], ["elbow_flex", "wrist_flex"]) is None
+    True
+    >>> near_tie([([40.0, 40.0], 0.0050), ([inf, inf], 0.00505)], ["elbow_flex", "wrist_flex"])[:46]
+    'note: the acceleration limit is a near tie: 40'
+
+### `actuatorid.calibrate.outside_range`
+
+```python
+def outside_range(model, names, angles, margin=0.05)
+```
+
+Share of the samples of each joint (columns of `angles`, rad) past the MuJoCo model's joint range by more than
+`margin` rad; None for a joint the model leaves unlimited.
+
+Example:
+
+    from actuatorid.calibrate import outside_range
+
+    model = mujoco.MjModel.from_xml_path("so101_new_calib.xml")
+    outside_range(model, names, logs[0]["angles"])   # [0.0, 0.0, 0.12, ...]: 12% past the elbow's range
+
+### `actuatorid.calibrate.parse_acceleration`
+
+```python
+def parse_acceleration(value)
+```
+
+--acceleration as fit\_arm takes it: None, "fit", one limit, or one per joint ("none/none/40").
+
+Example:
+
+    >>> from actuatorid.calibrate import parse_acceleration
+    >>> parse_acceleration("none"), parse_acceleration("fit"), parse_acceleration("40")
+    (None, 'fit', 40.0)
+    >>> parse_acceleration("none/40")
+    [None, 40.0]
+
+### `actuatorid.calibrate.fit`
+
+```python
+def fit(args, logs, start)
+```
+
+The fit and the acceleration limit of every joint, chosen in Julia on these logs if `args.acceleration` is "fit".
+
+Example:
+
+    from actuatorid.calibrate import fit
+
+    result, acceleration = fit(args, logs, start)   # args from the actuatorid-calibrate parser
+    acceleration                                    # limit per joint, inf for none
+
+### `actuatorid.calibrate.fit_each`
+
+```python
+def fit_each(args, logs, joints, acceleration)
+```
+
+Each log fitted alone from the joint fit's values, with its acceleration limit, for `ranges.from_logs`.
+
+All at once and without standard errors. They start near their optimum, so they stop once a step gains
+less than 1e-6 of the error: on the 2026-12-15 leader logs a quarter of the time, ranges within 1.4%.
+
+Example:
+
+    from actuatorid.calibrate import fit_each
+
+    each = fit_each(args, logs, result["joints"], acceleration)
+    len(each) == len(logs)                # True: one list of joints per log
+
+### `actuatorid.calibrate.main`
+
+```python
+def main(argv=None)
+```
+
+Command line entry point of `actuatorid-calibrate`: record or read logs, fit the arm and write the calibrated model. Run with `--help` for every option.
+
+Example:
+
+    actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
+
+## `actuatorid.check`
+
+Check a dataset before fitting, no Julia needed. Command line: `actuatorid-check`.
+
+### `actuatorid.check.default_names`
+
+```python
+def default_names(count)
+```
+
+SO-101 joint names for 6 joints, else joint1, joint2, ...
+
+Example:
+
+    >>> from actuatorid.check import default_names
+    >>> default_names(3)
+    ['joint1', 'joint2', 'joint3']
+
+### `actuatorid.check.info_names`
+
+```python
+def info_names(info)
+```
+
+Joint names from a LeRobot meta/info.json, read into a dict; raises ValueError if action and observation.state differ.
+
+Example:
+
+    >>> from actuatorid.check import info_names
+    >>> feature = {"names": ["shoulder_pan.pos", "gripper.pos"]}
+    >>> info_names({"features": {"action": feature, "observation.state": feature}})
+    ['shoulder_pan', 'gripper']
+
+### `actuatorid.check.raw_episodes`
+
+```python
+def raw_episodes(path, chosen=None)
+```
+
+Episodes of one parquet file as stored: t, commands and angles in the dataset's own units.
+
+Example:
+
+    from actuatorid.check import raw_episodes
+
+    logs = raw_episodes("file-000.parquet", chosen=[0, 1])
+    logs[0]["commands"].shape             # (frames, joints), in the dataset's units
+
+### `actuatorid.check.load_parquets`
+
+```python
+def load_parquets(paths)
+```
+
+(logs, names, info) from local parquet files; names from a meta/info.json above them when there is one.
+
+Example:
+
+    from actuatorid.check import load_parquets
+
+    logs, names, info = load_parquets(["data/chunk-000/file-000.parquet"])
+
+### `actuatorid.check.load_hub`
+
+```python
+def load_hub(repo, chosen=None)
+```
+
+(logs, names, info, largest |value| in meta/stats.json or None) of a Hub dataset, episodes `chosen` (default: the first 10).
+
+Example:
+
+    from actuatorid.check import load_hub
+
+    logs, names, info, largest = load_hub("user/so101_dataset", chosen=[0, 1, 2])
+
+### `actuatorid.check.load_csvs`
+
+```python
+def load_csvs(paths)
+```
+
+(logs, names) from CSVs with columns t, command\_<joint> and angle\_<joint>, in radians.
+
+Example:
+
+    from actuatorid.check import load_csvs
+
+    logs, names = load_csvs(["steps.csv", "slow.csv"])
+
+### `actuatorid.check.is_gripper`
+
+```python
+def is_gripper(name)
+```
+
+Whether a joint name is a gripper, which LeRobot stores as 0 to 100.
+
+Example:
+
+    >>> from actuatorid.check import is_gripper
+    >>> is_gripper("gripper"), is_gripper("elbow_flex")
+    (True, False)
+
+### `actuatorid.check.infer_units`
+
+```python
+def infer_units(logs, names, largest=None)
+```
+
+(units, proven, why) from the joint values, the gripper left out (0 to 100 in every LeRobot mode).
+
+Example:
+
+    from actuatorid.check import infer_units
+
+    infer_units(logs, names)
+    # ('degrees', False, 'values stay within 60: degrees or normalized, not provable from the data; ...')
+
+### `actuatorid.check.to_radians`
+
+```python
+def to_radians(units, names, range_deg=None)
+```
+
+Per joint factor from the stored values to radians, as actuatorid.lerobot reads them.
+
+Example:
+
+    >>> from actuatorid.check import to_radians
+    >>> to_radians("degrees", ["shoulder_pan", "elbow_flex"])
+    array([0.01745329, 0.01745329])
+
+### `actuatorid.check.frame_rate`
+
+```python
+def frame_rate(logs)
+```
+
+Frames per second of the logs, from the median time step.
+
+Example:
+
+    >>> import numpy as np
+    >>> from actuatorid.check import frame_rate
+    >>> round(frame_rate([{"t": np.arange(0, 10, 1 / 30)}]))
+    30
+
+### `actuatorid.check.delay`
+
+```python
+def delay(logs, i, fps, most=0.5)
+```
+
+(lag in frames, peak correlation) of the state's velocity behind the command's, over lags -5 frames to `most` s.
+
+Example:
+
+    from actuatorid.check import delay
+
+    lag, peak = delay(logs, 0, fps=30.0)  # (3.2, 0.97): the state follows the command 3.2 frames later
+
+### `actuatorid.check.analyze`
+
+```python
+def analyze(logs, names, fps)
+```
+
+Per joint numbers, from logs in degrees (normalized data: about one unit per degree).
+
+Example:
+
+    from actuatorid.check import analyze
+
+    rows = analyze(logs, names, fps=30.0)
+    rows[0]["name"], rows[0]["gap"], rows[0]["delay_ms"]   # ('shoulder_pan', 0.0, 106.6)
+
+### `actuatorid.check.outside_model`
+
+```python
+def outside_model(model_path, names, logs_rad)
+```
+
+{joint: share of samples past the model's joint range}; joints not in the model, or without a range, left out.
+
+Example:
+
+    from actuatorid.check import outside_model
+
+    outside_model("so101_new_calib.xml", names, logs_rad)   # {'shoulder_pan': 0.0, 'elbow_flex': 0.12, ...}
+
+### `actuatorid.check.grade`
+
+```python
+def grade(value, limits, gripper=False)
+```
+
+OK, WARN or FAIL for a value against its (warn, fail) limits; a gripper never fails.
+
+Example:
+
+    >>> from actuatorid.check import RANGE_GAP, grade
+    >>> grade(4.0, RANGE_GAP), grade(12.0, RANGE_GAP), grade(12.0, RANGE_GAP, gripper=True)
+    ('OK', 'FAIL', 'WARN')
+
+### `actuatorid.check.verdicts`
+
+```python
+def verdicts(rows, units, proven, why, fps, model=None)
+```
+
+[(item, status, text)] for the whole dataset, worst joint named.
+
+Example:
+
+    from actuatorid.check import analyze, infer_units, verdicts
+
+    units, proven, why = infer_units(logs, names)
+    verdicts(analyze(logs, names, 30.0), units, proven, why, 30.0)
+    # [('units', 'WARN', 'degrees: values stay within 60: ...'), ('range gap', 'OK', 'every joint within 5 deg'), ...]
+
+### `actuatorid.check.table`
+
+```python
+def table(rows, model=False)
+```
+
+The per joint numbers of `analyze` as a Markdown table, with the model column when `model` is set.
+
+Example:
+
+    from actuatorid.check import analyze, table
+
+    print(table(analyze(logs, names, 30.0)))
+    # | Joint | Command | State | Range gap, deg | At limit | Offset, deg | Delay, ms |
+    # |---|---|---|---|---|---|---|
+    # | shoulder_pan | -60.0 to 60.0 | -60.0 to 60.0 | 0.0 | 0.0% |  | 107 |
+
+### `actuatorid.check.main`
+
+```python
+def main(argv=None)
+```
+
+Command line entry point of `actuatorid-check`: check a dataset before fitting, no Julia needed. Run with `--help` for every option.
+
+Example:
+
+    actuatorid-check --hf-dataset user/so101_dataset

@@ -24,6 +24,16 @@ parameter does and how sharply the log pins it down.
 The page models gains, torque limit, friction, delay, gravity, deadband and
 load-dependent friction. Backlash, a motion profile and learned friction are not
 in it; with those the page starts from the nearest model without them.
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+explore("explore.html", log, result)   # returns "explore.html"
+```
 """
 function explore(path, log, result::FitResult; title = "Joint explorer")
     p = result.params
@@ -143,5 +153,16 @@ parameter. Moving a slider re-runs the full Julia model, including backlash and 
 motion profile, and updates the curve and the error.
 
 Needs a Makie backend: run `using GLMakie` first, then `display(explore_live(log, result))`.
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+using GLMakie
+display(explore_live(log, result))   # opens a window with one slider per parameter
+```
 """
 function explore_live end

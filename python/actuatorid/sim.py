@@ -29,7 +29,14 @@ PRESETS = Path(__file__).parent / "presets"
 
 
 def presets():
-    """Names of the shipped presets: other people's arms, fitted on their public LeRobot datasets."""
+    """Names of the shipped presets: other people's arms, fitted on their public LeRobot datasets.
+
+    Example:
+
+        >>> from actuatorid.sim import presets
+        >>> presets()[:2]
+        ['so100_svla_pickplace', 'so101_decisionfacts']
+    """
     return sorted(f.stem for f in PRESETS.glob("*.toml"))
 
 
@@ -40,6 +47,15 @@ def load_values(values=SO101_VALUES):
 
     The default is a real SO-101 follower (Feetech STS3215 at 7.4 V), fitted on two step
     logs and one minute of teleoperation; see hardware/results in the repository.
+
+    Example:
+
+        >>> from actuatorid.sim import load_values
+        >>> values = load_values()
+        >>> list(values)
+        ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']
+        >>> round(values["shoulder_pan"]["kp"], 1)
+        395.7
     """
     if isinstance(values, str) and not Path(values).exists() and (PRESETS / f"{values}.toml").exists():
         values = PRESETS / f"{values}.toml"
@@ -52,7 +68,17 @@ def load_values(values=SO101_VALUES):
 
 
 def save_values(joints, path):
-    """Write `fit_arm(...)["joints"]` to a file that `load_values` and `calibrated_model` read."""
+    """Write `fit_arm(...)["joints"]` to a file that `load_values` and `calibrated_model` read.
+
+    Example:
+
+        >>> import os, tempfile
+        >>> from actuatorid.sim import load_values, save_values
+        >>> path = os.path.join(tempfile.mkdtemp(), "my_arm.toml")
+        >>> save_values([{"name": "shoulder_pan", "values": {"kp": 395.7, "delay": 0.028}}], path)
+        >>> load_values(path)
+        {'shoulder_pan': {'name': 'shoulder_pan', 'kp': 395.7, 'delay': 0.028}}
+    """
     with open(path, "w") as file:
         for joint in joints:
             file.write(f'[[joint]]\nname = "{joint["name"]}"\n' + "".join(f"{k} = {v:.10g}\n" for k, v in joint["values"].items()) + "\n")
@@ -69,6 +95,17 @@ def apply_values(spec, values=SO101_VALUES, native_delay=True):
 
     `native_delay=False` leaves the delay out of the spec and returns it, for MJX (MuJoCo
     on the GPU), which accepts the `delay` attribute but ignores it (checked on 3.10).
+
+    Example:
+
+        import mujoco
+        from actuatorid.sim import apply_values
+
+        spec = mujoco.MjSpec.from_file("so101_new_calib.xml")
+        spec.option.timestep = 0.002          # first: it sizes the delay buffers
+        delays = apply_values(spec, "my_arm.toml")
+        model = spec.compile()
+        delays                                # [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] on MuJoCo 3.5 and newer
     """
     table = load_values(values) if isinstance(values, (str, Path)) else values
     delays = []
@@ -95,7 +132,16 @@ def apply_values(spec, values=SO101_VALUES, native_delay=True):
 def calibrated_model(xml, values=SO101_VALUES, native_delay=True):
     """Load a MuJoCo model with fitted values in place. Returns the `MjModel` and the delays
     still to apply with `DelayedCommands` (zeros on MuJoCo 3.5 and newer, see `apply_values`;
-    pass `native_delay=False` for MJX)."""
+    pass `native_delay=False` for MJX).
+
+    Example:
+
+        from actuatorid.sim import calibrated_model
+
+        model, delays = calibrated_model("so101_new_calib.xml")                  # a real SO-101
+        model, delays = calibrated_model("so101_new_calib.xml", "my_arm.toml")   # your own fit
+        delays                                # [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] on MuJoCo 3.5 and newer
+    """
     import mujoco
 
     spec = mujoco.MjSpec.from_file(str(xml))
@@ -111,6 +157,16 @@ def prime(model, data, ctrl=None):
     Without this MuJoCo feeds a delayed actuator zeros until its first real command is old
     enough, and the arm drops toward zero for the length of the delay. Raises if a buffer
     is too short for its delay, which happens when the timestep is lowered after compiling.
+
+    Example:
+
+        import mujoco
+        from actuatorid.sim import calibrated_model, prime
+
+        model, _ = calibrated_model("so101_new_calib.xml")
+        data = mujoco.MjData(model)
+        data.ctrl[:] = first_command
+        prime(model, data)                    # after every reset, before the first mj_step
     """
     import mujoco
 
@@ -126,7 +182,16 @@ def prime(model, data, ctrl=None):
 
 def motors(model, names):
     """The qpos address and the position actuator of each joint in `names`, in that order.
-    Raises ValueError naming a joint the model lacks or that no actuator drives."""
+    Raises ValueError naming a joint the model lacks or that no actuator drives.
+
+    Example:
+
+        from actuatorid.sim import motors
+
+        address, motor = motors(model, ["shoulder_pan", "elbow_flex"])
+        data.qpos[address]                    # the angles of those two joints
+        data.ctrl[motor] = target             # their commands
+    """
     import mujoco
 
     address, motor = [], []
@@ -147,6 +212,14 @@ def replay(model, names, t, commands, angles0):
     `names`). The model keeps its own timestep, integrator, contacts, control ranges and
     actuator delay, whose buffer is primed with the first command. For scoring a stock
     model on a log, as `actuatorid-calibrate --compare model.xml` does.
+
+    Example:
+
+        from actuatorid.sim import replay
+
+        model = mujoco.MjModel.from_xml_path("so101_new_calib.xml")
+        angles = replay(model, names, log["t"], log["commands"], log["angles"][0])
+        angles.shape                          # (len(log["t"]), len(names)), rad
     """
     import mujoco
 
@@ -172,6 +245,13 @@ def write_calibrated(xml, out, values=SO101_VALUES, native_delay=True):
     The file holds the delays on MuJoCo 3.5 and newer; returns the delays it could not hold,
     as `apply_values` does. The copy is written in the folder of the
     original unless `out` names another folder, in which case mesh paths may need adjusting.
+
+    Example:
+
+        from actuatorid.sim import write_calibrated
+
+        delays = write_calibrated("so101_new_calib.xml", "my_arm.xml", "my_arm.toml")
+        delays                                # [0.0, ...] on MuJoCo 3.5 and newer: my_arm.xml holds them
     """
     import mujoco
 
@@ -185,13 +265,30 @@ SO101_ACCELERATION = 39.0  # rad/s^2, measured on the SO-101; the same with the 
 
 
 def describe_acceleration(limits):
-    """"none", "40", or one per joint: "40/none/none"."""
+    """"none", "40", or one per joint: "40/none/none".
+
+    Example:
+
+        >>> from actuatorid.sim import describe_acceleration
+        >>> describe_acceleration([40.0] * 6)
+        '40'
+        >>> describe_acceleration([40.0, float("inf")])
+        '40/none'
+    """
     words = [f"{a:g}" if np.isfinite(a) else "none" for a in limits]
     return words[0] if len(set(words)) == 1 else "/".join(words)
 
 
 def acceleration_limits(values):
-    """The limit of every joint in a file of fitted values, for `FirmwareRamp`: inf where the fit found none."""
+    """The limit of every joint in a file of fitted values, for `FirmwareRamp`: inf where the fit found none.
+
+    Example:
+
+        from actuatorid.sim import acceleration_limits
+
+        acceleration_limits("library:sts3215-follower")   # array([40, 40, 40, 40, 40, 40])
+        acceleration_limits("so101_old_fit.toml")         # array([inf, inf, ...]) for a fit without a limit
+    """
     return np.array([joint.get("acceleration", np.inf) for joint in load_values(values).values()])
 
 
@@ -207,6 +304,16 @@ class FirmwareRamp:
         while running:
             data.ctrl[:] = ramp(action)          # once per simulation step
             mujoco.mj_step(model, data)
+
+    Example:
+
+        >>> import numpy as np
+        >>> from actuatorid.sim import FirmwareRamp
+        >>> ramp = FirmwareRamp(40.0, start=np.zeros(2), timestep=0.002)
+        >>> ramp(np.array([1.0, -1.0]))
+        array([ 0.00016, -0.00016])
+        >>> ramp(np.array([1.0, -1.0]))
+        array([ 0.00048, -0.00048])
     """
 
     def __init__(self, acceleration, start, timestep):
@@ -239,6 +346,18 @@ class DelayedCommands:
 
     Call `reset()` when the simulation is reset. Until a command is old enough, the
     first command given is used.
+
+    Example:
+
+        >>> import numpy as np
+        >>> from actuatorid.sim import DelayedCommands
+        >>> delayed = DelayedCommands([0.004, 0.0], 0.002)   # two steps, and none
+        >>> delayed(np.array([1.0, 1.0]))
+        array([1., 1.])
+        >>> delayed(np.array([2.0, 2.0]))
+        array([1., 2.])
+        >>> delayed(np.array([3.0, 3.0]))
+        array([1., 3.])
     """
 
     def __init__(self, delays, timestep):
@@ -271,6 +390,13 @@ class LoadDependentGain:
 
     Joints without `kp_load` (or with zero) are left alone. A payload has to be in the
     model for its weight to count.
+
+    Example:
+
+        from actuatorid.sim import LoadDependentGain
+
+        gain = LoadDependentGain(model, "my_arm.toml")
+        torque = gain(model, data)            # gravity torque on each joint, N m; gains updated in place
     """
 
     def __init__(self, model, values=SO101_VALUES):

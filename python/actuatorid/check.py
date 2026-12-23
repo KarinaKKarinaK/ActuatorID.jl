@@ -56,7 +56,14 @@ MOVED = 2.0  # a command range under this is "barely moves": no delay
 
 
 def default_names(count):
-    """SO-101 joint names for 6 joints, else joint1, joint2, ..."""
+    """SO-101 joint names for 6 joints, else joint1, joint2, ...
+
+    Example:
+
+        >>> from actuatorid.check import default_names
+        >>> default_names(3)
+        ['joint1', 'joint2', 'joint3']
+    """
     import tomllib
 
     with open(HERE / "so101_start.toml", "rb") as file:
@@ -65,6 +72,15 @@ def default_names(count):
 
 
 def info_names(info):
+    """Joint names from a LeRobot meta/info.json, read into a dict; raises ValueError if action and observation.state differ.
+
+    Example:
+
+        >>> from actuatorid.check import info_names
+        >>> feature = {"names": ["shoulder_pan.pos", "gripper.pos"]}
+        >>> info_names({"features": {"action": feature, "observation.state": feature}})
+        ['shoulder_pan', 'gripper']
+    """
     from .hub import joint_names
 
     features = info.get("features", {})
@@ -78,7 +94,15 @@ def info_names(info):
 
 
 def raw_episodes(path, chosen=None):
-    """Episodes of one parquet file as stored: t, commands and angles in the dataset's own units."""
+    """Episodes of one parquet file as stored: t, commands and angles in the dataset's own units.
+
+    Example:
+
+        from actuatorid.check import raw_episodes
+
+        logs = raw_episodes("file-000.parquet", chosen=[0, 1])
+        logs[0]["commands"].shape             # (frames, joints), in the dataset's units
+    """
     from .lerobot import episodes
 
     to_raw = 180 / math.pi  # episodes() with units="degrees" and no range scales every joint, gripper too, by pi/180
@@ -86,7 +110,14 @@ def raw_episodes(path, chosen=None):
 
 
 def load_parquets(paths):
-    """(logs, names, info) from local parquet files; names from a meta/info.json above them when there is one."""
+    """(logs, names, info) from local parquet files; names from a meta/info.json above them when there is one.
+
+    Example:
+
+        from actuatorid.check import load_parquets
+
+        logs, names, info = load_parquets(["data/chunk-000/file-000.parquet"])
+    """
     logs = [log for p in paths for log in raw_episodes(p)]
     info = {}
     for parent in Path(paths[0]).resolve().parents:
@@ -98,7 +129,14 @@ def load_parquets(paths):
 
 
 def load_hub(repo, chosen=None):
-    """(logs, names, info, largest |value| in meta/stats.json or None) of a Hub dataset, episodes `chosen` (default: the first 10)."""
+    """(logs, names, info, largest |value| in meta/stats.json or None) of a Hub dataset, episodes `chosen` (default: the first 10).
+
+    Example:
+
+        from actuatorid.check import load_hub
+
+        logs, names, info, largest = load_hub("user/so101_dataset", chosen=[0, 1, 2])
+    """
     from .hub import download, episode_files, stats_largest
 
     root = download(repo, ["meta/*", "meta/**"])
@@ -116,7 +154,14 @@ def load_hub(repo, chosen=None):
 
 
 def load_csvs(paths):
-    """(logs, names) from CSVs with columns t, command_<joint> and angle_<joint>, in radians."""
+    """(logs, names) from CSVs with columns t, command_<joint> and angle_<joint>, in radians.
+
+    Example:
+
+        from actuatorid.check import load_csvs
+
+        logs, names = load_csvs(["steps.csv", "slow.csv"])
+    """
     from .calibrate import read_logs
 
     with open(paths[0]) as file:
@@ -126,11 +171,27 @@ def load_csvs(paths):
 
 
 def is_gripper(name):
+    """Whether a joint name is a gripper, which LeRobot stores as 0 to 100.
+
+    Example:
+
+        >>> from actuatorid.check import is_gripper
+        >>> is_gripper("gripper"), is_gripper("elbow_flex")
+        (True, False)
+    """
     return "gripper" in name.lower()
 
 
 def infer_units(logs, names, largest=None):
-    """(units, proven, why) from the joint values, the gripper left out (0 to 100 in every LeRobot mode)."""
+    """(units, proven, why) from the joint values, the gripper left out (0 to 100 in every LeRobot mode).
+
+    Example:
+
+        from actuatorid.check import infer_units
+
+        infer_units(logs, names)
+        # ('degrees', False, 'values stay within 60: degrees or normalized, not provable from the data; ...')
+    """
     arm = [i for i, n in enumerate(names) if not is_gripper(n)] or list(range(len(names)))
     values = np.abs(np.concatenate([np.concatenate([log["commands"][:, arm], log["angles"][:, arm]]).ravel() for log in logs]))
     top = max(float(values.max()), largest or 0.0)
@@ -145,7 +206,14 @@ def infer_units(logs, names, largest=None):
 
 
 def to_radians(units, names, range_deg=None):
-    """Per joint factor from the stored values to radians, as actuatorid.lerobot reads them."""
+    """Per joint factor from the stored values to radians, as actuatorid.lerobot reads them.
+
+    Example:
+
+        >>> from actuatorid.check import to_radians
+        >>> to_radians("degrees", ["shoulder_pan", "elbow_flex"])
+        array([0.01745329, 0.01745329])
+    """
     count = len(names)
     if units == "radians":
         return np.ones(count)
@@ -159,12 +227,28 @@ def to_radians(units, names, range_deg=None):
 
 
 def frame_rate(logs):
+    """Frames per second of the logs, from the median time step.
+
+    Example:
+
+        >>> import numpy as np
+        >>> from actuatorid.check import frame_rate
+        >>> round(frame_rate([{"t": np.arange(0, 10, 1 / 30)}]))
+        30
+    """
     steps = np.concatenate([np.diff(log["t"]) for log in logs if len(log["t"]) > 1])
     return 1.0 / float(np.median(steps))
 
 
 def delay(logs, i, fps, most=0.5):
-    """(lag in frames, peak correlation) of the state's velocity behind the command's, over lags -5 frames to `most` s."""
+    """(lag in frames, peak correlation) of the state's velocity behind the command's, over lags -5 frames to `most` s.
+
+    Example:
+
+        from actuatorid.check import delay
+
+        lag, peak = delay(logs, 0, fps=30.0)  # (3.2, 0.97): the state follows the command 3.2 frames later
+    """
     lags = range(-5, max(int(most * fps), 2) + 1)
     sums = np.zeros(len(lags))
     norm_c = norm_s = 0.0
@@ -188,7 +272,15 @@ def delay(logs, i, fps, most=0.5):
 
 
 def analyze(logs, names, fps):
-    """Per joint numbers, from logs in degrees (normalized data: about one unit per degree)."""
+    """Per joint numbers, from logs in degrees (normalized data: about one unit per degree).
+
+    Example:
+
+        from actuatorid.check import analyze
+
+        rows = analyze(logs, names, fps=30.0)
+        rows[0]["name"], rows[0]["gap"], rows[0]["delay_ms"]   # ('shoulder_pan', 0.0, 106.6)
+    """
     commands = np.concatenate([log["commands"] for log in logs])
     angles = np.concatenate([log["angles"] for log in logs])
     rows = []
@@ -217,7 +309,14 @@ def analyze(logs, names, fps):
 
 
 def outside_model(model_path, names, logs_rad):
-    """{joint: share of samples past the model's joint range}; joints not in the model, or without a range, left out."""
+    """{joint: share of samples past the model's joint range}; joints not in the model, or without a range, left out.
+
+    Example:
+
+        from actuatorid.check import outside_model
+
+        outside_model("so101_new_calib.xml", names, logs_rad)   # {'shoulder_pan': 0.0, 'elbow_flex': 0.12, ...}
+    """
     import mujoco
 
     from .calibrate import outside_range
@@ -230,12 +329,29 @@ def outside_model(model_path, names, logs_rad):
 
 
 def grade(value, limits, gripper=False):
+    """OK, WARN or FAIL for a value against its (warn, fail) limits; a gripper never fails.
+
+    Example:
+
+        >>> from actuatorid.check import RANGE_GAP, grade
+        >>> grade(4.0, RANGE_GAP), grade(12.0, RANGE_GAP), grade(12.0, RANGE_GAP, gripper=True)
+        ('OK', 'FAIL', 'WARN')
+    """
     status = "FAIL" if value > limits[1] else "WARN" if value > limits[0] else "OK"
     return "WARN" if gripper and status == "FAIL" else status
 
 
 def verdicts(rows, units, proven, why, fps, model=None):
-    """[(item, status, text)] for the whole dataset, worst joint named."""
+    """[(item, status, text)] for the whole dataset, worst joint named.
+
+    Example:
+
+        from actuatorid.check import analyze, infer_units, verdicts
+
+        units, proven, why = infer_units(logs, names)
+        verdicts(analyze(logs, names, 30.0), units, proven, why, 30.0)
+        # [('units', 'WARN', 'degrees: values stay within 60: ...'), ('range gap', 'OK', 'every joint within 5 deg'), ...]
+    """
     items = [("units", "OK" if proven else "WARN", f"{units}: {why}")]
 
     def item(label, key, limits, show, note):
@@ -268,6 +384,17 @@ def verdicts(rows, units, proven, why, fps, model=None):
 
 
 def table(rows, model=False):
+    """The per joint numbers of `analyze` as a Markdown table, with the model column when `model` is set.
+
+    Example:
+
+        from actuatorid.check import analyze, table
+
+        print(table(analyze(logs, names, 30.0)))
+        # | Joint | Command | State | Range gap, deg | At limit | Offset, deg | Delay, ms |
+        # |---|---|---|---|---|---|---|
+        # | shoulder_pan | -60.0 to 60.0 | -60.0 to 60.0 | 0.0 | 0.0% |  | 107 |
+    """
     def pair(p):
         return f"{p[0]:.1f} to {p[1]:.1f}"
 
@@ -283,6 +410,12 @@ def table(rows, model=False):
 
 
 def main(argv=None):
+    """Command line entry point of `actuatorid-check`: check a dataset before fitting, no Julia needed. Run with `--help` for every option.
+
+    Example:
+
+        actuatorid-check --hf-dataset user/so101_dataset
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs (t, command_<joint>, angle_<joint>, radians)")
     parser.add_argument("--hf-dataset", metavar="REPO", default=None, help="a LeRobot dataset on the Hugging Face Hub, such as user/repo; "

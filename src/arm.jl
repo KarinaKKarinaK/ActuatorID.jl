@@ -5,6 +5,17 @@ One rigid link of an arm and the hinge that carries it.
 - `position`, `rotation`: where the link frame sits in the parent frame at zero angle
 - `axis`: hinge axis in the link frame
 - `mass`, `com`, `inertia`: mass, centre of mass and inertia about it, in the link frame
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+link = arm.links[2]
+link.parent   # 1: carried by the first link
+link.mass     # kg
+```
 """
 struct Link
     name::String
@@ -19,6 +30,16 @@ end
 
 """
 A chain or tree of links with hinge joints, listed parents first, and the gravity vector.
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+length(arm)       # 6 joints
+arm.links[1]      # the first Link
+```
 """
 struct Arm
     links::Vector{Link}
@@ -35,6 +56,17 @@ matrix(values) = SMatrix{3,3,Float64,9}(reshape(Float64.(values), 3, 3)')
 
 Read an arm description written by `validation/mujoco_arm.py`. Returns the [`Arm`](@ref)
 and the table of each joint, which also holds any reference motor values stored there.
+
+# Examples
+
+```jldoctest
+julia> folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm");
+
+julia> arm, joints = load_arm(joinpath(folder, "arm.toml"));
+
+julia> length(arm), joints[1]["name"]
+(6, "shoulder_pan")
+```
 """
 function load_arm(path)
     data = TOML.parsefile(path)
@@ -57,6 +89,16 @@ The arm with a point mass of `mass` kg fixed to one link, at the point `at` in t
 link's frame: an object held in the gripper, a camera, a tool. Logs recorded with and
 without a known payload tell the motor's position gain apart from the values that
 otherwise trade against it.
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+loaded = with_payload(arm, 0.1)               # 100 g in the gripper
+bias_forces(loaded, zeros(6), zeros(6))[2]    # -0.811 N m on the shoulder lift, -0.539 without
+```
 """
 function with_payload(arm::Arm, mass; link = length(arm), at = arm.links[link].com)
     old = arm.links[link]
@@ -113,6 +155,16 @@ end
 
 Joint torques needed to produce the accelerations `qdd` at angles `q` and speeds `qd`
 (recursive Newton-Euler). Rotor inertia and friction are not included.
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+inverse_dynamics(arm, zeros(6), zeros(6), ones(6))
+# [0.015, -0.509, -0.431, -0.111, 0.0, 0.003] N m
+```
 """
 function inverse_dynamics(arm::Arm, q, qd, qdd; gravity = true)
     T = promote_type(eltype(q), eltype(qd), eltype(qdd), Float64)
@@ -157,6 +209,16 @@ end
     bias_forces(arm, q, qd)
 
 Torques from gravity and from the motion of the other links (Coriolis and centrifugal).
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+bias_forces(arm, zeros(6), zeros(6))
+# [0.0, -0.539, -0.453, -0.117, 0.0, 0.004] N m: gravity alone, the arm at rest
+```
 """
 bias_forces(arm::Arm, q, qd) = inverse_dynamics(arm, q, qd, zero(q))
 
@@ -166,6 +228,16 @@ bias_forces(arm::Arm, q, qd) = inverse_dynamics(arm, q, qd, zero(q))
 Inertia seen at the joints at angles `q`, without the rotors (composite rigid body
 algorithm: every link's subtree is first merged into one body, then each joint is
 turned against the body it carries).
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+M = mass_matrix(arm, zeros(6))   # 6×6 Matrix{Float64}
+M[1, 1]                          # 0.0153 kg m² about the base joint
+```
 """
 function mass_matrix(arm::Arm, q)
     T = promote_type(eltype(q), Float64)

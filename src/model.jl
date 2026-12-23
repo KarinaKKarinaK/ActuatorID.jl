@@ -29,6 +29,15 @@ The acceleration of the motor side is
 where `dead` removes the deadband, `target` is the delayed command after the motion
 profile, and with backlash `measured` is the output shaft, which only follows the
 motor once the play has been taken up.
+
+# Examples
+
+```jldoctest
+julia> p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01);
+
+julia> p.k, p.delay
+(400.0, 0.01)
+```
 """
 struct ServoParams{T<:Real}
     k::T
@@ -164,6 +173,16 @@ until the next sample, as a servo keeps its last target; otherwise the command m
 in a straight line between samples. `extra_friction` is any friction beyond the
 viscous and Coulomb terms, as a function of speed in rad/s that returns rad/s^2.
 Returns `nothing` if the solver fails.
+
+# Examples
+
+```julia
+using ActuatorID
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+t, command = test_signal(; duration = 2.0)
+angle = simulate(p, t, command)    # 201-element Vector{Float64}, rad
+round(angle[end]; digits = 3)      # 0.15
+```
 """
 function simulate(p::ServoParams, t, command; angle0 = command[1], speed0 = 0.0, tol = 1e-8,
         extra_friction = no_extra_friction, T = Float64, hold = false)

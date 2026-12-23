@@ -9,6 +9,15 @@ How much a log with this command would tell about the parameters `free` of a joi
 like `p`: the log-determinant of the information matrix, with every parameter scaled
 to its own size (the D-optimality criterion). Larger is better. A difference of 1
 means the volume of the joint confidence region shrinks by a factor of about 1.6.
+
+# Examples
+
+```julia
+using ActuatorID
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+t, command = test_signal()
+information(p, t, command)   # -20.3
+```
 """
 function information(p::ServoParams, t, command; free = MOTOR)
     free = collect(Symbol, free)
@@ -50,6 +59,16 @@ their weights, frequencies and phases are varied at random and the best
 
 Use a rough guess of the joint for `p`, for example from a first fit with
 [`test_signal`](@ref), then log again with the designed move.
+
+# Examples
+
+```julia
+using ActuatorID
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+designed = design_signal(p; trials = 20)
+designed.information   # -8.2, against -20.3 for test_signal() of the same length
+designed.command       # the move to log next, at the times designed.t
+```
 """
 function design_signal(p::ServoParams; duration = 8.0, rate = 100.0, amplitude = 0.5, waves = 4,
         trials = 300, free = MOTOR, rng = Random.Xoshiro(0))

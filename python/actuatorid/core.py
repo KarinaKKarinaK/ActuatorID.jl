@@ -35,7 +35,15 @@ _FIELDS = [str(name) for name in jl.seval("fieldnames(ServoParams)")]
 
 
 def load_log(path):
-    """Read a CSV with the columns t, command and angle into a dict of arrays."""
+    """Read a CSV with the columns t, command and angle into a dict of arrays.
+
+    Example:
+
+        import actuatorid
+
+        log = actuatorid.load_log("wrist_roll.csv")
+        sorted(log)                           # ['angle', 'command', 't'], numpy arrays
+    """
     data = np.genfromtxt(path, delimiter=",", names=True)
     return {name: np.asarray(data[name], dtype=float) for name in ("t", "command", "angle")}
 
@@ -56,6 +64,16 @@ def fit(logs, stiff=False, hold=True, gravity=False):
     parameter; `inf` marks a value the log does not pin down, `nan` one that was not
     fitted), `rmse` in radians, `converged`, and for a stiff fit `time_constant` and
     `time_constant_stderr` in seconds.
+
+    Example:
+
+        import actuatorid
+
+        log = actuatorid.load_log("wrist_roll.csv")
+        result = actuatorid.fit(log, stiff=True, hold=True)
+        result["rmse"]                        # error left, rad
+        result["time_constant"]               # s, with result["time_constant_stderr"]
+        result["params"]["delay"], result["stderr"]["delay"]
     """
     if isinstance(logs, dict):
         logs = [logs]
@@ -73,7 +91,15 @@ def fit(logs, stiff=False, hold=True, gravity=False):
 
 
 def simulate(result, t, command, angle0=None, hold=True):
-    """Angles the fitted joint would reach for the commands `command` at the times `t`."""
+    """Angles the fitted joint would reach for the commands `command` at the times `t`.
+
+    Example:
+
+        import actuatorid
+
+        result = actuatorid.fit(log, stiff=True)
+        angles = actuatorid.simulate(result, log["t"], log["command"])   # numpy array, like log["angle"]
+    """
     params = result["params"] if "params" in result else result
     p = jl.ServoParams(**{name: float(params[name]) for name in _FIELDS})
     command = np.asarray(command, float)
@@ -143,6 +169,18 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
     (inf: none) as `simulate_arm` and `FirmwareRamp` take it, `tried` what "fit" compared:
     pairs of such limits and the error left after a short screening fit, in radians, and
     `finished` the same for the two or three it then fitted to the end, best first.
+
+    Example:
+
+        import actuatorid
+        from actuatorid.lerobot import episodes
+
+        logs = episodes("file-000.parquet", units="degrees")
+        start = [{k: v for k, v in joint.items() if k != "name"} for joint in actuatorid.load_values().values()]
+        result = actuatorid.fit_arm("arm.toml", logs, start, window=10.0, acceleration="fit")
+        result["rmse"]                        # error left per joint, rad
+        print(result["mujoco_xml"])           # joint and actuator lines for the MuJoCo model
+        actuatorid.save_values(result["joints"], "my_arm.toml")
     """
     if isinstance(logs, dict):
         logs = [logs]
@@ -186,7 +224,15 @@ end
 
 
 def simulate_arm(arm_toml, joints, t, commands, angles0=None, hold=True, acceleration=None):
-    """Angles of all joints for the given commands. `joints` is `fit_arm(...)["joints"]`, or one dict of values per joint."""
+    """Angles of all joints for the given commands. `joints` is `fit_arm(...)["joints"]`, or one dict of values per joint.
+
+    Example:
+
+        import actuatorid
+
+        angles = actuatorid.simulate_arm("arm.toml", result["joints"], log["t"], log["commands"])
+        angles.shape                          # (len(log["t"]), joints), rad
+    """
     values = [{k: v for k, v in joint.get("values", joint).items() if k in _SERVO} for joint in joints]
     as_list = jl.seval("(items...) -> collect(Any, items)")
     commands = np.asarray(commands, float)

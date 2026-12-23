@@ -58,6 +58,16 @@ end
 Write a self-contained HTML page that shows the fit: the fitted parameters with
 their error bars, the measured and modelled angle over time, and what is left over.
 Open it in any browser.
+
+# Examples
+
+```julia
+using ActuatorID, Random
+p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01)
+log = synthetic_log(p; rng = Xoshiro(1))
+result = fit(log.t, log.command, log.angle)
+report("fit.html", log, result)   # returns "fit.html"
+```
 """
 function report(path, log, result::FitResult; title = "Joint fit")
     model = simulate(result.params, log.t, log.command; angle0 = log.angle[1])

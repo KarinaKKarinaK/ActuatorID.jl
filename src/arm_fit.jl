@@ -15,6 +15,15 @@ Motor and friction values of one joint of an arm, in physical units.
   torque taken at the current pose with the arm at rest. Zero (the default) keeps one
   gain for every load. It is fitted only when `free` names it, and MuJoCo's position
   actuator cannot hold it: see `actuatorid.sim.LoadDependentGain` in Python.
+
+# Examples
+
+```jldoctest
+julia> s = JointServo(; kp = 18.0, damping = 0.6, friction = 0.05, limit = 3.3, armature = 0.028);
+
+julia> s.kp, s.limit
+(18.0, 3.3)
+```
 """
 struct JointServo{T<:Real}
     kp::T
@@ -47,6 +56,18 @@ kp_at(s, gravity, i) = gravity === nothing ? s.kp : effective_kp(s, gravity[i])
 Read a log of several joints: a CSV with a column `t` and, for every joint name,
 the columns `command_<name>` and `angle_<name>`. Returns `t` and two matrices with
 one row per sample and one column per joint.
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+names = [joint["name"] for joint in joints]
+log = load_log_matrix(joinpath(folder, "log.csv"), names)
+keys(log)            # (:t, :commands, :angles)
+size(log.commands)   # (5001, 6)
+```
 """
 function load_log_matrix(path, names)
     lines = filter(!isempty, strip.(readlines(path)))
@@ -88,6 +109,18 @@ command as fast as it can while still able to stop on it, never speeding up or s
 faster than `acceleration` (rad/s², one number or one per joint, `Inf` for a joint without a
 limit), starting at `angles0` at rest. The SO-101's servos do this at about 39 rad/s²; it depends
 on their registers (hardware/results/acceleration_registers.md).
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+names, servos = load_servos(joinpath(folder, "start.toml"))
+log = load_log_matrix(joinpath(folder, "log.csv"), names)
+goal = firmware_ramp(log.t, log.commands, log.angles[1, :], 39.0)
+size(goal)   # (5001, 6), what the motors track
+```
 """
 function firmware_ramp(t, commands, angles0, acceleration; step = 0.001)
     out = similar(commands, Float64)
@@ -152,6 +185,18 @@ full, and the back-EMF acts on top of it, so the torque is
 The servo reports that drive as its load, so `drive_gain` can be read off a log.
 On the SO-101 it fits worse than one torque limit (hardware/results/so101_drive.md): the
 limit there is a current limit, not full drive.
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+names, servos = load_servos(joinpath(folder, "start.toml"))
+log = load_log_matrix(joinpath(folder, "log.csv"), names)
+angles = simulate_arm(arm, servos, log.t, log.commands; angles0 = log.angles[1, :], solver = :semi_implicit)
+size(angles)   # (5001, 6), rad
+```
 """
 function simulate_arm(arm::Arm, servos, t, commands; angles0 = commands[1, :], velocities0 = nothing, tol = 1e-7,
         hold = false, solver = :adaptive, step = 0.001, drive_gain = nothing, acceleration = nothing)
@@ -251,6 +296,22 @@ Result of [`fit_arm`](@ref).
 - `free`: names of the fitted values
 - `rmse`: error left per joint, rad
 - `converged`: whether the optimizer reported convergence
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+names, servos = load_servos(joinpath(folder, "start.toml"))
+log = load_log_matrix(joinpath(folder, "log.csv"), names)
+w = 1:500
+result = fit_arm(arm, log.t[w], log.commands[w, :], log.angles[w, :];
+                 start = servos, free = (:kp, :damping), solver = :semi_implicit, iterations = 5)
+result.free             # [:kp, :damping]
+result.servos[2].kp     # 16.5 N m/rad
+result.rmse             # error left per joint, rad
+```
 """
 struct ArmFitResult
     servos::Vector{JointServo{Float64}}
@@ -293,6 +354,16 @@ end
 
 Largest gravity torque on `joint` as it turns through a full circle while the other
 joints stay at `pose`, N m. Zero for a joint whose axis is vertical.
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+gravity_amplitude(arm, 2, zeros(6))   # 0.681 N m on the shoulder lift
+gravity_amplitude(arm, 1, zeros(6))   # 0.0: the base turns about a vertical axis
+```
 """
 function gravity_amplitude(arm::Arm, joint, pose)
     torques = map(range(0, 2pi; length = 73)) do angle
@@ -316,6 +387,19 @@ Joints with almost no gravity load borrow the rotor inertia of the others.
 If the rotor inertia is known, for example from a datasheet, pass it as `armature`
 (kg m²). It then sets the scale directly. This is the way to go when gravity is too
 weak to be seen, as on an arm with light links and heavy rotors.
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+names, servos = load_servos(joinpath(folder, "start.toml"))
+log = load_log_matrix(joinpath(folder, "log.csv"), names)
+w = 1:500
+guess = first_guess(arm, log.t[w], log.commands[w, :], log.angles[w, :])
+guess[2]   # a JointServo for the shoulder lift, the start for fit_arm
+```
 """
 function first_guess(arm::Arm, t, commands, angles; armature = nothing, hold = false)
     n = length(arm)
@@ -344,6 +428,26 @@ function first_guess(arm::Arm, t, commands, angles; armature = nothing, hold = f
         total = isnan(inertia[i]) ? links_only[i] + rotor : inertia[i]
         JointServo(; kp = p.k * total, kv = p.kv * total, damping = p.b * total, friction = p.c * total,
             limit = p.limit * total, delay = p.delay, armature = max(total - links_only[i], 1e-4))
+    end
+end
+
+# A log cut into pieces of at most `window` seconds. Every piece starts from the measured
+# angles, and from the speed the measured angles show around its first sample, so a
+# long log costs no more per second than a short one and its pieces fit in parallel.
+function windows(log, window)
+    t = log.t
+    n = size(log.angles, 2)
+    own = hasproperty(log, :arm) ? log.arm : nothing              # a log may bring its own arm, say one with a payload
+    isfinite(window) && t[end] - t[1] > window ||
+        return [(; t, commands = log.commands, angles = log.angles, velocities0 = nothing, arm = own)]
+    count = ceil(Int, (t[end] - t[1]) / window)
+    edges = [searchsortedfirst(t, t[1] + k * (t[end] - t[1]) / count) for k in 0:count]
+    edges[end] = length(t)
+    return map(1:count) do k
+        a, b = edges[k], edges[k+1]
+        before, after = max(a - 4, 1), min(a + 4, length(t))
+        speed = k == 1 ? nothing : [(log.angles[after, i] - log.angles[before, i]) / (t[after] - t[before]) for i in 1:n]
+        (; t = t[a:b], commands = log.commands[a:b, :], angles = log.angles[a:b, :], velocities0 = speed, arm = own)
     end
 end
 
@@ -379,27 +483,23 @@ step of the search.
 angles and speed. The pieces are simulated in parallel (start Julia with `-t auto`), so
 a minute of teleoperation fits about as fast per second as a short test move, and an
 error early in a log cannot grow over the rest of it.
-"""
-# A log cut into pieces of at most `window` seconds. Every piece starts from the measured
-# angles, and from the speed the measured angles show around its first sample, so a
-# long log costs no more per second than a short one and its pieces fit in parallel.
-function windows(log, window)
-    t = log.t
-    n = size(log.angles, 2)
-    own = hasproperty(log, :arm) ? log.arm : nothing              # a log may bring its own arm, say one with a payload
-    isfinite(window) && t[end] - t[1] > window ||
-        return [(; t, commands = log.commands, angles = log.angles, velocities0 = nothing, arm = own)]
-    count = ceil(Int, (t[end] - t[1]) / window)
-    edges = [searchsortedfirst(t, t[1] + k * (t[end] - t[1]) / count) for k in 0:count]
-    edges[end] = length(t)
-    return map(1:count) do k
-        a, b = edges[k], edges[k+1]
-        before, after = max(a - 4, 1), min(a + 4, length(t))
-        speed = k == 1 ? nothing : [(log.angles[after, i] - log.angles[before, i]) / (t[after] - t[before]) for i in 1:n]
-        (; t = t[a:b], commands = log.commands[a:b, :], angles = log.angles[a:b, :], velocities0 = speed, arm = own)
-    end
-end
 
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+names, servos = load_servos(joinpath(folder, "start.toml"))
+log = load_log_matrix(joinpath(folder, "log.csv"), names)
+w = 1:500
+result = fit_arm(arm, log.t[w], log.commands[w, :], log.angles[w, :];
+                 start = servos, free = (:kp, :damping), solver = :semi_implicit, iterations = 5)
+result.servos[2].kp   # 16.5 N m/rad
+round.(result.rmse; sigdigits = 2)
+# [4.6e-6, 0.011, 0.0042, 0.0016, 0.0002, 0.00044] rad
+```
+"""
 function fit_arm(arm::Arm, t, commands, angles; kwargs...)
     return fit_arm(arm, [(; t, commands, angles)]; kwargs...)
 end
@@ -512,6 +612,20 @@ Returns the chosen acceleration (one value, or one per joint), its fit, the erro
 candidates fitted to the end, best first: when the first two are close, the logs barely tell them apart. On the SO-101 here the
 limit cuts held-out error by a third; on six public LeRobot datasets a fixed limit made it
 worse, so fit it rather than assume it.
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+names, servos = load_servos(joinpath(folder, "start.toml"))
+log = load_log_matrix(joinpath(folder, "log.csv"), names)
+acceleration, result, screened, finished = fit_acceleration(arm, [log]; start = servos,
+                                                           solver = :semi_implicit, hold = true)
+acceleration   # the chosen limit, rad/s²: one value, one per joint, or nothing
+finished       # [(limit, error left in rad), ...], best first
+```
 """
 function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), screen = 8, iterations = 50, tolerance = 1e-4,
         errors = true, kwargs...)
@@ -561,6 +675,20 @@ that leaves the smallest error is refined on a parabola through its neighbours.
 Returns the mass, the fit at the best mass tried, and the error left for every mass
 (rad RMS over all joints). Only the product of mass and distance shows in the logs,
 so the mass is as good as `at` is; and a flat error curve means the logs do not tell.
+
+# Examples
+
+```julia
+using ActuatorID
+folder = joinpath(pkgdir(ActuatorID), "validation", "data", "arm")
+arm, joints = load_arm(joinpath(folder, "arm.toml"))
+names = [joint["name"] for joint in joints]
+bare = [load_log_matrix("bare.csv", names)]     # logs of the empty arm
+held = [load_log_matrix("held.csv", names)]     # the same arm holding the payload
+mass, result, errors = fit_payload(arm, bare, held, 0.0:0.05:0.3; solver = :semi_implicit)
+mass     # estimated payload, kg
+errors   # error left for every mass tried, rad
+```
 """
 function fit_payload(arm::Arm, logs, held, masses; link = length(arm), at = arm.links[link].com, kwargs...)
     fits = map(masses) do mass

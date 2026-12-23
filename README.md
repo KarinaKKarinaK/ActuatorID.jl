@@ -14,7 +14,7 @@ with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are in
 [![PyPI](https://img.shields.io/pypi/v/actuatorid.svg)](https://pypi.org/project/actuatorid/)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)
 
-[Quick start](#quick-start) · [Install](#install) · [Usage](#usage) · [Results](#results) · [Limits](#limits) · [Related work](#related-work) · [Development](#development) · [References](docs/REFERENCES.md)
+[Statement of need](#statement-of-need) · [Quick start](#quick-start) · [Install](#install) · [Usage](#usage) · [Results](#results) · [Limits](#limits) · [Related work](#related-work) · [Getting help](#getting-help) · [Development](#development) · [API docs](https://karinakkarinak.github.io/ActuatorID.jl/dev/) · [References](docs/REFERENCES.md)
 
 </div>
 
@@ -44,6 +44,19 @@ Ours (green) is what `actuatorid-calibrate --record` wrote, unchanged.
 
 Tested on a real SO-101 follower and leader from 2026-12-10 to 2026-12-15, over 900 recordings
 in the repository, every result on logs the fit never saw.
+
+## Statement of need
+
+ActuatorID is for people who train robot policies in simulation and run them on hobby servo
+arms such as the SO-100, SO-101 and Koch. The simulated actuators of these arms do not match
+the real ones: the official SO-101 MuJoCo model is 51 mrad off a real arm, and a policy trained
+on it carries that error to the robot. The values that close the gap (gain, torque limit,
+friction, delay and rotor inertia of each servo) are not on a datasheet and have to be measured.
+BAM fits servos on a pendulum test rig; `mujoco.sysid` fits MuJoCo parameters with a simulator
+in the loop. ActuatorID fits all joints of the assembled arm together from logged motion,
+such as a LeRobot dataset or a minute of test moves, with exact derivatives
+through its own solver, a fitted command delay and firmware acceleration ramp, and error bars
+on every value. It writes the result for MuJoCo, URDF, Isaac Lab, mjlab and Genesis.
 
 ## Quick start
 
@@ -157,6 +170,16 @@ learned friction term. Both give error bars that say when a value cannot be meas
 over 900 recordings in the repository. The papers
 behind each method are listed in [docs/REFERENCES.md](docs/REFERENCES.md).
 
+## Getting help
+
+Bugs and questions go to [GitHub issues](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues).
+Please include the version (`pip show actuatorid`, or `] status ActuatorID` in Julia), the arm
+and servos, the command you ran, and the output of `actuatorid-check` on the logs you fitted.
+To share how `actuatorid-calibrate` did on your arm, use the
+[calibration result](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues/new/choose) issue template.
+Every Julia and Python function is documented, with an example, in the
+[API docs](https://karinakkarinak.github.io/ActuatorID.jl/dev/).
+
 ## Development
 
 ```sh
@@ -175,6 +198,7 @@ macOS with the long-term-support and the current Julia release on every push.
 | `test/` | unit tests, parameter recovery, checks against MuJoCo |
 | `validation/` | MuJoCo scripts, their logs with true values, and the results quoted above |
 | `benchmark/` | the same fit in Julia, JAX and SciPy; the BAM and `mujoco.sysid` comparisons |
+| `docs/make.jl` | the API docs site (`julia --project=docs docs/make.jl`; `docs/make_python_api.py` writes its Python page) |
 | `docs/make_results_chart.py` | the real-arm chart at the top of this README |
 | `docs/make_figures.py` | the scoreboard chart and replay animation in docs/RESULTS_REAL.md |
 | `hardware/` | serial loggers and the LeRobot converter |

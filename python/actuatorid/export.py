@@ -108,6 +108,20 @@ def isaaclab(values=SO101_VALUES, dt=0.005, ranges=None, kind="delayed_pd", vin=
     joint; default: the values file's) the file also defines `ACCELERATION` and a torch
     `FirmwareRamp`: pass the targets through it in an action term's `apply_actions`, which
     runs once per physics step, with `timestep` = sim.dt.
+
+    Example:
+
+        from actuatorid.export import isaaclab
+
+        print(isaaclab(dt=0.005))
+        # from isaaclab.actuators import DelayedPDActuatorCfg
+        #
+        # ACTUATORS = {
+        #     "shoulder_pan": DelayedPDActuatorCfg(
+        #         joint_names_expr=["shoulder_pan"],
+        #         stiffness=395.681,
+        #         damping=21.8636,
+        #         ...
     """
     if kind not in ("delayed_pd", "delayed_implicit", "bam"):
         raise ValueError("kind must be delayed_pd, delayed_implicit or bam")
@@ -170,6 +184,18 @@ def mjlab(values=SO101_VALUES, dt=0.005, ranges=None):
     joint's damping and friction as `viscous_damping` and `frictionloss`. The delay goes
     into mjlab's own command delay, in physics steps of `dt` seconds (mjlab samples a lag
     from the span each step); with `ranges` the span covers the smallest to largest delay.
+
+    Example:
+
+        from actuatorid.export import mjlab
+
+        print(mjlab("my_arm.toml", dt=0.005))
+        # from mjlab.actuator import BuiltinPositionActuatorCfg
+        #
+        # ACTUATORS = (
+        #     BuiltinPositionActuatorCfg(
+        #         target_names_expr=("shoulder_pan",),
+        #         ...
     """
     table = load_values(values) if isinstance(values, (str, Path)) else values
     spread = load_ranges(ranges) if isinstance(ranges, (str, Path)) else ranges
@@ -212,6 +238,17 @@ def genesis(values=SO101_VALUES, dt=0.005, acceleration=None):
     joint's command back by its delay, rounded to steps of `dt` (one `scene.step()`, set
     with `gs.options.SimOptions(dt=dt)`), and with `acceleration` (rad/s^2, one value or
     one per joint; default: the values file's) ramps it as the servo firmware does.
+
+    Example:
+
+        from actuatorid.export import genesis
+
+        print(genesis("my_arm.toml", dt=0.005))
+        # import torch
+        #
+        # JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+        # KP = [395.681, 41.832, 34.1135, 17.0831, 371.02, 344.853]  # set_dofs_kp, N m/rad
+        # ...
     """
     table = load_values(values) if isinstance(values, (str, Path)) else values
     names = list(table)
@@ -278,6 +315,13 @@ def ranges_from(files, margin=0.0):
 
     Use fits that differ in the way the arms you train for will differ: other loads,
     other days, other arms. One fit gives no range at all.
+
+    Example:
+
+        from actuatorid.export import ranges_from
+
+        ranges = ranges_from(["monday.toml", "friday.toml"], margin=0.1)
+        ranges["shoulder_pan"]["kp"]          # (low, high), widened by 10% of the middle
     """
     tables = [load_values(f) for f in files]
     ranges = {}
@@ -292,18 +336,43 @@ def ranges_from(files, margin=0.0):
 
 
 def save_ranges(ranges, path):
+    """Write ranges from `ranges_from` to a TOML file, one `[[joint]]` table each, that `load_ranges` reads.
+
+    Example:
+
+        from actuatorid.export import ranges_from, save_ranges
+
+        save_ranges(ranges_from(["monday.toml", "friday.toml"]), "my_arm_ranges.toml")
+    """
     with open(path, "w") as file:
         for name, joint in ranges.items():
             file.write(f'[[joint]]\nname = "{name}"\n' + "".join(f"{k} = [{lo:.6g}, {hi:.6g}]\n" for k, (lo, hi) in joint.items()) + "\n")
 
 
 def load_ranges(path=SO101_RANGES):
+    """Ranges per joint and value from a file written by `save_ranges`; the default is the SO-101's.
+
+    Example:
+
+        >>> from actuatorid.export import load_ranges
+        >>> load_ranges()["shoulder_pan"]["kp"]
+        (56.325, 395.681)
+    """
     with open(path, "rb") as file:
         return {j["name"]: {k: tuple(v) for k, v in j.items() if k != "name"} for j in tomllib.load(file)["joint"]}
 
 
 def sample(ranges, rng=None):
-    """One set of values drawn uniformly from `ranges`, for `set_values` or `apply_values`."""
+    """One set of values drawn uniformly from `ranges`, for `set_values` or `apply_values`.
+
+    Example:
+
+        >>> import numpy as np
+        >>> from actuatorid.export import load_ranges, sample
+        >>> values = sample(load_ranges(), np.random.default_rng(0))
+        >>> sorted(values["shoulder_pan"])
+        ['armature', 'damping', 'delay', 'friction', 'kp', 'kv', 'limit']
+    """
     rng = rng or np.random.default_rng()
     return {name: {k: float(rng.uniform(lo, hi)) for k, (lo, hi) in joint.items()} for name, joint in ranges.items()}
 
@@ -315,6 +384,15 @@ def set_values(model, values):
     goes into MuJoCo's actuator delay when the model was compiled with a buffer long enough
     for it (from `apply_values` with the largest delay you will draw); call `sim.prime`
     after the reset. Returns the delay each actuator still needs from `DelayedCommands`.
+
+    Example:
+
+        from actuatorid.export import load_ranges, sample, set_values
+
+        ranges = load_ranges()
+        mujoco.mj_resetData(model, data)
+        delays = set_values(model, sample(ranges))   # new values each episode
+        prime(model, data)
     """
     import mujoco
 
@@ -343,6 +421,12 @@ def set_values(model, values):
 
 
 def main():
+    """Command line entry point of `actuatorid-export`: write Isaac Lab, mjlab or Genesis configs. Run with `--help` for every option.
+
+    Example:
+
+        actuatorid-export isaaclab my_arm.toml --dt 0.005 --acceleration 40 > my_arm_actuators.py
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     isaac = sub.add_parser("isaaclab", help="print Isaac Lab actuator configs")

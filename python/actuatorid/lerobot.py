@@ -54,7 +54,14 @@ CALIBRATION_KEYS = ("id", "drive_mode", "homing_offset", "range_min", "range_max
 
 def calibration_dir():
     """LeRobot's calibration folder: $HF_LEROBOT_CALIBRATION, else $HF_LEROBOT_HOME/calibration,
-    else $HF_HOME/lerobot/calibration, by default ~/.cache/huggingface/lerobot/calibration."""
+    else $HF_HOME/lerobot/calibration, by default ~/.cache/huggingface/lerobot/calibration.
+
+    Example:
+
+        from actuatorid.lerobot import calibration_dir
+
+        calibration_dir()                     # Path('~/.cache/huggingface/lerobot/calibration'), expanded
+    """
     if os.getenv("HF_LEROBOT_CALIBRATION"):
         return Path(os.environ["HF_LEROBOT_CALIBRATION"]).expanduser()
     hf_home = os.getenv("HF_HOME") or os.path.join(os.getenv("XDG_CACHE_HOME", "~/.cache"), "huggingface")
@@ -63,7 +70,15 @@ def calibration_dir():
 
 def calibration_file(robot_type, robot_id, folder=None):
     """The JSON LeRobot wrote for `--robot.type=robot_type --robot.id=robot_id`. `folder` is
-    LeRobot's `--robot.calibration_dir` when that was given, else the default folder is searched."""
+    LeRobot's `--robot.calibration_dir` when that was given, else the default folder is searched.
+
+    Example:
+
+        from actuatorid.lerobot import calibration_file
+
+        calibration_file("so101_follower", "my_arm")
+        # <calibration_dir()>/robots/so_follower/my_arm.json, or robots/so101_follower/my_arm.json
+    """
     if robot_type not in LEROBOT_TYPES:
         raise ValueError(f"unknown LeRobot type {robot_type!r}; known: {', '.join(LEROBOT_TYPES)}")
     kind, name, old = LEROBOT_TYPES[robot_type]
@@ -77,7 +92,15 @@ def calibration_file(robot_type, robot_id, folder=None):
 
 def read_calibration(path, names):
     """{joint: {id, drive_mode, homing_offset, range_min, range_max}} from a LeRobot calibration
-    JSON, for the joints `names`, in that order. Raw counts, as LeRobot writes them to the servos."""
+    JSON, for the joints `names`, in that order. Raw counts, as LeRobot writes them to the servos.
+
+    Example:
+
+        from actuatorid.lerobot import calibration_file, read_calibration
+
+        calibration = read_calibration(calibration_file("so101_follower", "my_arm"), ["shoulder_pan"])
+        # {'shoulder_pan': {'id': 1, 'drive_mode': 0, 'homing_offset': 0, 'range_min': 1000, 'range_max': 3048}}
+    """
     with open(path) as file:
         table = json.load(file)
     missing = [n for n in names if n not in table]
@@ -99,12 +122,28 @@ def read_calibration(path, names):
 
 
 def range_degrees(calibration):
-    """Calibrated range of each joint in degrees, for `--range-deg` with LeRobot files."""
+    """Calibrated range of each joint in degrees, for `--range-deg` with LeRobot files.
+
+    Example:
+
+        >>> from actuatorid.lerobot import range_degrees
+        >>> range_degrees({"shoulder_pan": {"range_min": 1000, "range_max": 3048}})
+        [180.0]
+    """
     return [(m["range_max"] - m["range_min"]) * 360 / 4096 for m in calibration.values()]
 
 
 def episodes(parquet, units="degrees", range_deg=None, chosen=None):
-    """Logs for `fit_arm` from one parquet file: a dict with t, commands and angles in radians per episode."""
+    """Logs for `fit_arm` from one parquet file: a dict with t, commands and angles in radians per episode.
+
+    Example:
+
+        from actuatorid.lerobot import episodes
+
+        logs = episodes("file-000.parquet", units="normalized", range_deg=[200])
+        len(logs)                             # one log per episode in the file
+        logs[0]["commands"].shape             # (frames, joints), rad
+    """
     import pandas as pd
 
     frames = pd.read_parquet(parquet)
@@ -133,7 +172,16 @@ def episodes(parquet, units="degrees", range_deg=None, chosen=None):
 
 
 def check(arm, values_file, logs, tolerance):
-    """Replay `logs` with saved values; print each joint's error against the one at fit time."""
+    """Replay `logs` with saved values; print each joint's error against the one at fit time.
+
+    Example:
+
+        from actuatorid.lerobot import check, episodes
+
+        status = check("arm.toml", "my_arm.toml", episodes("file-001.parquet"), 1.5)
+        # prints | Joint | At fit time | Now | | per joint, CHECK where now > 1.5 times the error at fit time
+        status                                # 0 if no joint got worse, else 1
+    """
     import actuatorid
     from actuatorid.core import _SERVO
 
@@ -162,6 +210,12 @@ def check(arm, values_file, logs, tolerance):
 
 
 def main():
+    """Command line entry point of `actuatorid-lerobot`: fit an arm to a LeRobot dataset. Run with `--help` for every option.
+
+    Example:
+
+        actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("parquet", help="episode or chunk file of the dataset")
     parser.add_argument("--out", required=True, help="path of the .xml and .toml to write, without the ending")

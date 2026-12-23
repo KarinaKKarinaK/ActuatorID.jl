@@ -3,6 +3,18 @@
 
 A command that excites a joint well: four steps, then a sine sweep from 0.2 to 3 Hz.
 Returns the times in seconds and the commanded angles in radians.
+
+# Examples
+
+```jldoctest
+julia> t, command = test_signal(; duration = 2.0);
+
+julia> length(t), t[2]
+(201, 0.01)
+
+julia> extrema(command)
+(-0.25, 0.5)
+```
 """
 function test_signal(; duration = 8.0, rate = 100.0, amplitude = 0.5)
     t = collect(0:1/rate:duration)
@@ -25,6 +37,19 @@ end
 
 Simulate a joint with known parameters `p` following `test_signal(; kwargs...)` and add
 Gaussian noise of `noise` radians to the measured angle. Useful for checking a fit.
+
+# Examples
+
+```jldoctest
+julia> using Random
+
+julia> p = ServoParams(; k = 400.0, kv = 30.0, b = 2.0, c = 1.0, limit = 60.0, delay = 0.01);
+
+julia> log = synthetic_log(p; rng = Xoshiro(1));
+
+julia> keys(log), length(log.t)
+((:t, :command, :angle), 801)
+```
 """
 function synthetic_log(p::ServoParams; noise = 0.002, rng = Random.default_rng(), kwargs...)
     t, command = test_signal(; kwargs...)
