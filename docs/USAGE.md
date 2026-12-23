@@ -122,11 +122,12 @@ actuatorid-calibrate --hf-dataset user/repo --units degrees --compare so101_new_
 ```
 
 `library:sts3215-community` is for an SO-100 or SO-101 follower nobody measured. Per joint and
-value it is the median of `--hf-dataset` fits of 14 public LeRobot datasets (apache-2.0; list in
-its `[metadata]`), and the acceleration limit is the most common one among the arms that chose
-one. Scored leave-one-out (each arm's held-out episode, values from the other 13), its median
-error is 31.6 mrad against 34.5 for `library:sts3215-follower`, better on 12 of the 14 arms;
-counting our follower as one more arm gave 31.05. The datasets are 30 to 60 fps teleoperation
+value it is the median of `--hf-dataset` fits of 52 public LeRobot datasets, one per Hub user
+(apache-2.0; list in its `[metadata]`; 31 recorded with LeRobot before 0.2 and mapped to the
+model's zeros), and the acceleration limit is the most common one among the arms that chose
+one. Scored leave-one-out (each arm's held-out episode, values from the other 51), its median
+error is 27.9 mrad against 36.0 for `library:sts3215-follower`, better on 42 of the 52 arms;
+counting our follower as one more arm gave 28.0 (`benchmark/community_library.py`). The datasets are 30 to 60 fps teleoperation
 with contact, so kp of shoulder_lift and elbow_flex is loosely pinned. A start, not a fit.
 Rebuild it and the leave-one-out number with `benchmark/community_library.py`.
 

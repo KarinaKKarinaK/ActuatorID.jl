@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `library:sts3215-community` is now the median of 52 public arms, one per Hub user (31 recorded with LeRobot before 0.2, mapped to the model's zeros), instead of 14: leave-one-out on 58 public arms 29.1 mrad against 34.7 for the old entry, better on 51 of 58. `benchmark/community_datasets.txt` records each arm's calibration (old or new) and drops 7 arms outside the model's joint ranges.
+
 - `benchmark/sysid_ramp`: mujoco.sysid given the same firmware ramp comes within 0.1 mrad on the follower (5.50, 5.36, 4.51 against 5.58, 5.47, 4.67; ours closer on 31 of 42 logs, a tie within noise) and 0.4 on the leader's one log; the README's lead over mujoco.sysid is the ramp, not the fitting method.
 
 - `library:sts3215-leader` is now fitted on all of 2026-12-15's leader logs except the locked set (26 logs, `hardware/leader_all_data.py`, source `hardware/logs_2026_12_15/leader_all_data.toml`): 17.6 mrad on the locked held-out logs against 20.0 for the previous entry (`manual/leader.toml`, the `--record` logs only), elbow_flex 39.2 against 46.4; 5 fits on random 70% subsets give 16.7 to 18.0. The follower entry stays: the same procedure scored 5.0 against 4.6.
@@ -10,7 +12,7 @@
 
 - `--calibration auto|old|new` for `actuatorid-calibrate --hf-dataset` and `actuatorid-check`: SO-100/SO-101 datasets recorded with LeRobot before 0.2 (arm stretched out = 0, `main_` joint names) are mapped to the model's zeros (shoulder_lift 90 minus the stored angle, elbow_flex minus 90, wrist_roll plus 2.8 deg; `actuatorid.convention`), by default only when the names and the joint ranges both say so. `benchmark/public_arms.py` now scores 58 arms, 35 of them old-convention: own fit median 23.2 mrad, stock 56.2, community 34.7.
 
-- `benchmark/public_arms.py`: held-out error on 58 public SO-100/SO-101 arms, one per Hub user, 35 of them recorded with LeRobot before 0.2: median 56.2 mrad with stock so101_new_calib.xml, 34.7 with `library:sts3215-community`, 23.2 with the arm's own fit; the fit beats stock on 54 of 58 (`benchmark/results/public_arms.md`).
+- `benchmark/public_arms.py`: held-out error on 60 public SO-100/SO-101 arms, one per Hub user, 36 of them recorded with LeRobot before 0.2: median 56.2 mrad with stock so101_new_calib.xml, 29.1 with `library:sts3215-community` (leave-one-out), 23.2 with the arm's own fit; the fit beats stock on 56 of 60 (`benchmark/results/public_arms.md`).
 
 - `actuatorid-check`: a plain-Python check of a LeRobot dataset (local or `--hf-dataset`) or CSV logs before fitting. Per joint it reports the units it can prove, leader and follower range gaps, time at a limit, a constant offset, the lag and, with `--model`, samples past the model's joint ranges, each OK, WARN or FAIL; exit code 1 on FAIL. On maeste/record-test2-clean it fails wrist_flex (the command passes the follower by 24 deg).
 

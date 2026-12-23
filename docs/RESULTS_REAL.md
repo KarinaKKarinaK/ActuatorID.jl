@@ -153,8 +153,8 @@ are without the ramp for `mujoco.sysid`. Fits in the package's simulator: [so101
 - **Other people's arms**, through five public LeRobot datasets from five Hugging Face
   users ([results](../hardware/results/lerobot_community.md)): on an episode kept out, the
   fit removes 55 to 88% of the error of a simulator without an actuator model, on every
-  arm joint of every dataset. On a wider set of 58 public arms against the stock MuJoCo model it is better on
-  54, not all ([public arms](../benchmark/results/public_arms.md)). Their angles are nominal (the datasets do not give the
+  arm joint of every dataset. On a wider set of 60 public arms against the stock MuJoCo model it is better on
+  56, not all ([public arms](../benchmark/results/public_arms.md)). Their angles are nominal (the datasets do not give the
   joint ranges), and that baseline is weaker than the official MuJoCo model.
 - One follower and one leader arm measured directly. The elbow is the weakest joint, about
   13 mrad on step moves, and one gain and one force range per joint do not cover every

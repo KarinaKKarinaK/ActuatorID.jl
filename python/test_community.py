@@ -60,7 +60,9 @@ def test_list():
         assert community.read_list(path) == {"x/y": "degrees", "z/w": "guessed", "n/a": "degrees", "n/b": "rejected"}
         assert path.read_text().endswith("n/b rejected  # fit failed\n")
     seed = community.read_list()
-    assert len(seed) >= 17 and set(seed.values()) <= {"degrees", "guessed", "rejected"}
+    assert len(seed) >= 17 and set(seed.values()) <= set(community.KINDS) | {"rejected"}
+    assert community.calibration(community.KINDS["old"]) == "old" and community.calibration(community.KINDS["new"]) == "new"
+    assert community.calibration(community.DEGREES) == "auto" and community.calibration(community.GUESSED) == "new"
 
 
 if __name__ == "__main__":

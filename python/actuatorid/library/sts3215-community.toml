@@ -6,82 +6,82 @@
 servo = "sts3215"
 role = "follower"
 arm = "SO-100/SO-101, public LeRobot datasets"
-method = "median per joint and value of per-dataset fits (episodes 0 to 2 fitted, 3 held out); acceleration: the most common limit among the arms that chose one"
+method = "median per joint and value of per-dataset fits (episodes 0 to 2 fitted, 3 held out); acceleration: the most common limit among the arms that chose one; old LeRobot calibration mapped to the model zeros"
 data = "30 to 60 fps teleoperation with contact; kp of shoulder_lift and elbow_flex loosely pinned"
-date = "2026-12-18"
-source = ["Rorschach4153/so101_60_new", "BasedLukas/so101_test_8", "Rorschach4153/so101_30_1", "chrvngr/so101_grab", "Stevenyu8888/so101_3d_grab", "ReubenLim/so101_ball_in_cup", "StrandsAgents/so101_arm1_fill_trim", "RoboColosseum/so101-stack-cubes", "sari-abdan/vial-sort-slots-100", "VoicAndrei/so100_cubes_noaptea_companiilor_2", "aaronsu11/so100_lego", "sergiov2000/test_red_50_episodes", "Odog16/so100_cube_stacking_v1", "samsitol/so100_peg01"]
+date = "2026-12-23"
+source = ["ReubenLim/so101_ball_in_cup", "StrandsAgents/so101_arm1_fill_trim", "VoicAndrei/so100_cubes_noaptea_companiilor_2", "aaronsu11/so100_lego", "Odog16/so100_cube_stacking_v1", "lerobot/svla_so100_pickplace", "00ri/so100_battery", "pranavsaroha/so100_medicine_0602", "Loki0929/so100_lan", "cagataydev/so101-tic-tac-toe", "zsoo0o/so101_color_cup_3task_148eps", "SalZa2004/so101_stack_cubes_depth", "jmhf46/so101_push_v2", "356c/so100_nut_test_11", "slowturtle99/so100_dataset_2", "shreyasgite/so100_base_env", "SahilChande/so100_pick_carrot", "danaaubakirova/so100_v2_task_3", "WY1007/so101_cylinder_v2_20261126_112009", "dobri420/pick-cube-so101", "boyangs235/so100-Put_square_into_area", "jiuyal2/so100_marker", "geonmin-kim/SO101-lv4-3color-cube-mat-to-mat-no-human-reset-v1", "maximilienroberti/so100_lego_red_box", "nevertmr/so101_coffee_rollouts", "SharkDan/so100_test_f1", "Sah1lMane/so101_pick_three", "bjb7/so101_berm_build_test_1", "nikodembartnik/so101_pencil_holder_2", "Akhila2895/so101_ball_cup_20261206_163240", "Deviant65/so101_redcube_3new", "dmowns/so101_pick_place_items", "LeRobot-worldwide-hackathon/191-Dum-E-so100-fries", "hoon-shin/so100_basketball", "liuhuanjim013/so100_th_1", "chanwook/so101_boat_in_basket_20260610_200641", "gdut508/final_so100_test_bowl", "Jeevesh2009/so101_gray_block_lowvar_test", "Tacoin/so101_pick_place_50", "MsJNeko/so101_prac2", "labaruss/so100_cube_to_cup", "baladhurgesh97/so100_test", "sixpigs1/so100_stack_cube_error", "sshh11/so100_orange_50ep_2cam_2", "dnn1002/so101_cleanup_table_test_20260725_101717", "klvarshaa/so101_barcode_ep_v5", "Jiamo0912/so101-cube-drawer", "pengjunkun/so100_push_to_hole", "AshBastian9/so101_init_5episodes", "pandaRQ/so100_test", "charleyong/so100_tic_tac_toe_updated", "Bryan304/so101_pickplace_real_01_20261127_162330"]
 licenses = ["apache-2.0"]
-n_arms = 14
-heldout_mrad = 31.6  # median over the arms of their episode 3, scored with the median of the other arms
+n_arms = 52
+heldout_mrad = 27.9  # median over the arms of their episode 3, scored with the median of the other arms
 
 [[joint]]
 name = "shoulder_pan"
-kp = 17.91803209
-kv = 0.7549630564
-damping = 0.2191637035
-friction = 0.1082145885
+kp = 16.1656005
+kv = 0.7635318824
+damping = 0.2140135881
+friction = 0.1212043466
 limit = 1.026325117
-delay = 0.01339582693
-armature = 0.001957836595
+delay = 0.01281466933
+armature = 0.001866109956
 kp_load = 0
-acceleration = 80
+acceleration = 40
 
 [[joint]]
 name = "shoulder_lift"
-kp = 172.8254176
-kv = 5.224792754
-damping = 0.5864028686
-friction = 0.3468267007
-limit = 1.81930531
-delay = 0.03331538985
-armature = 0.001957836595
+kp = 14.37450392
+kv = 0.6131381896
+damping = 0.2784110523
+friction = 0.3101694661
+limit = 1.221570799
+delay = 0.0005343158578
+armature = 0.001866109956
 kp_load = 0
-acceleration = 80
+acceleration = 40
 
 [[joint]]
 name = "elbow_flex"
-kp = 92.68231019
-kv = 3.435542183
-damping = 0.2031305327
-friction = 0.9447563616
-limit = 2.82148235
-delay = 0.0003387979201
-armature = 0.001957836595
+kp = 15.35799504
+kv = 0.6610102144
+damping = 0.2169801088
+friction = 0.4006883467
+limit = 1.199718585
+delay = 0.0002365589993
+armature = 0.001866109956
 kp_load = 0
-acceleration = 80
+acceleration = 40
 
 [[joint]]
 name = "wrist_flex"
-kp = 23.38184229
-kv = 0.9439758993
-damping = 0.2724161528
-friction = 0.2613024925
+kp = 17.09391413
+kv = 0.7934265071
+damping = 0.1766836234
+friction = 0.1473065421
 limit = 0.8814061345
-delay = 0.00693035168
-armature = 0.001957836595
+delay = 0.004807348728
+armature = 0.001866109956
 kp_load = 0
-acceleration = 80
+acceleration = 40
 
 [[joint]]
 name = "wrist_roll"
-kp = 17.30465473
-kv = 0.8065599197
-damping = 0.1648134806
-friction = 0.1215279415
+kp = 17.15650631
+kv = 0.8372846578
+damping = 0.1766308192
+friction = 0.1127454912
 limit = 0.8426131192
-delay = 0.008431260739
-armature = 0.001957836595
+delay = 0.009301638764
+armature = 0.001866109956
 kp_load = 0
-acceleration = 20
+acceleration = 40
 
 [[joint]]
 name = "gripper"
-kp = 9.852055033
-kv = 0.1473439957
-damping = 0.09580152923
-friction = 0.6099351035
-limit = 0.7835004758
-delay = 1.826511838e-09
-armature = 0.001957836595
+kp = 10.53998372
+kv = 0.3326989594
+damping = 0.106067214
+friction = 0.5599719854
+limit = 0.7922762885
+delay = 3.89981292e-06
+armature = 0.001866109956
 kp_load = 0
-acceleration = 80
+acceleration = 40

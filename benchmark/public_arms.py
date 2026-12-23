@@ -3,7 +3,7 @@
     cd python && python ../benchmark/public_arms.py --model path/to/SO-ARM100/Simulation/SO101/so101_new_calib.xml \\
         --fits DIR --report ../benchmark/results/public_arms.md
 
-Datasets: the "degrees" ones of benchmark/community_datasets.txt, then community_library.discover() (most
+Datasets: the degrees, old and new ones of benchmark/community_datasets.txt, then community_library.discover() (most
 downloaded LeRobot datasets that pass community_library.judge: SO-100/SO-101, six joints, fps 30 or more, 4
 episodes or more, units proven from the data). Kept only with a license in LICENSES, one dataset per Hub user
 (so N counts arms, not tasks), and only if the held-out episode stays inside the stock model's joint ranges, by
@@ -112,7 +112,7 @@ def main():
 
     saved = args.fits / "licenses.json"
     licenses = json.loads(saved.read_text()) if saved.is_file() else {}
-    listed = [r for r, kind in community.read_list().items() if kind == "degrees"]
+    listed = [r for r, kind in community.read_list().items() if kind in ("degrees", "old", "new")]
     for repo in listed:
         if repo not in licenses:
             licenses[repo] = community.license_of(repo)

@@ -4,7 +4,9 @@
     cd python && python ../benchmark/community_library.py --fits DIR --write  # also write actuatorid/library/sts3215-community.toml
     cd python && python ../benchmark/community_library.py --fits DIR --discover --max-new 2   # look for new datasets first
 
-The datasets are listed in benchmark/community_datasets.txt. --discover searches the Hub for LeRobot datasets
+The datasets are listed in benchmark/community_datasets.txt, as benchmark/public_arms.py picked them (one per Hub
+user, inside the stock model's joint ranges), each with the LeRobot calibration it was recorded in: old (before
+0.2, mapped to the model's zeros as `--calibration old` does) or new. --discover searches the Hub for LeRobot datasets
 not listed yet (most downloaded first, --scan of them) and keeps those with robot_type SO-100/SO-101, the six
 SO-101 joints, a license in PERMISSIVE, fps 30 or more, 4 episodes or more and units proven from the data:
 meta/stats.json past 100.5 (degrees) or main_ joint names (LeRobot before 0.2, degrees). Normalized, radians and
@@ -53,7 +55,7 @@ sys.path.insert(0, str(PYTHON))
 DEGREES = ["--units", "degrees"]
 GUESSED = ["--units", "normalized", "--range-deg", "200"]  # LeRobot 0.2 normalized, calibrated range unknown
 LIST = HERE / "community_datasets.txt"  # seed: picked by downloads, one arm, SO-101 joint names, 30 fps or more, real
-KINDS = {"degrees": DEGREES, "guessed": GUESSED}
+KINDS = {"degrees": DEGREES, "guessed": GUESSED, "old": DEGREES + ["--calibration", "old"], "new": DEGREES + ["--calibration", "new"]}
 PERMISSIVE = {"apache-2.0", "mit", "cc0-1.0", "cc-by-4.0", "bsd-3-clause", "bsd-2-clause", "odc-by"}
 SEARCH = ["so100", "so101", "so-100", "so-101", "so_100", "so_101"]  # with the LeRobot tag
 SIMULATED = re.compile(r"(^|[-_/])(sim|simulat\w*|isaac\w*|mujoco|genesis|gazebo)([-_/.]|$)", re.IGNORECASE)
@@ -186,6 +188,11 @@ def fit(repo, flags, fits, timeout=None):
     return Path(f"{out}.toml")
 
 
+def calibration(flags):
+    """The LeRobot calibration a dataset fitted with `flags` is scored in: as fitted, auto for plain degrees."""
+    return flags[flags.index("--calibration") + 1] if "--calibration" in flags else "auto" if flags == DEGREES else "new"
+
+
 def ramp(values, names):
     return [values[n].get("acceleration", np.inf) for n in names]
 
@@ -263,9 +270,9 @@ def main():
     tests, own = {}, {}
     for repo, flags in usable:
         units = flags[1]
-        tests[repo] = hub_logs(repo, names, units, [200.0] if units == "normalized" else None, [EPISODES[-1]])[0]
+        tests[repo] = hub_logs(repo, names, units, [200.0] if units == "normalized" else None, [EPISODES[-1]], calibration(flags))[0]
         own[repo] = score(fitted[repo], tests[repo])
-    degrees = [repo for repo, flags in usable if flags == DEGREES]
+    degrees = [repo for repo, flags in usable if flags != GUESSED]
     insane = sane({r: own[r] for r in degrees})
     for repo, reason in insane.items():
         print(f"rejected {repo}: {reason}")
@@ -328,7 +335,7 @@ def write(values, names, build, licenses, loo, rewrite=False):
              "# of it: the datasets are 30 to 60 fps teleoperation, so kp of shoulder_lift and elbow_flex is loosely pinned.",
              "[metadata]", 'servo = "sts3215"', 'role = "follower"', 'arm = "SO-100/SO-101, public LeRobot datasets"',
              'method = "median per joint and value of per-dataset fits (episodes 0 to 2 fitted, 3 held out); acceleration: '
-             'the most common limit among the arms that chose one"',
+             'the most common limit among the arms that chose one; old LeRobot calibration mapped to the model zeros"',
              'data = "30 to 60 fps teleoperation with contact; kp of shoulder_lift and elbow_flex loosely pinned"',
              f'date = "{date.today()}"', "source = [" + ", ".join(f'"{r}"' for r in build) + "]",
              "licenses = [" + ", ".join(sorted({f'"{licenses[r]}"' for r in build})) + "]",

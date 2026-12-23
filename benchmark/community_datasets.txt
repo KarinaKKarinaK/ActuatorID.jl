@@ -1,20 +1,73 @@
 # Datasets of library:sts3215-community, read and appended by community_library.py --discover --write.
-# One per line: repo units. degrees: in the build if the license allows; guessed: LeRobot 0.2 normalized,
-# fitted with --range-deg 200, scored but not in the build; rejected: skipped (reason after the #).
-Rorschach4153/so101_60_new degrees
-BasedLukas/so101_test_8 degrees
-Rorschach4153/so101_30_1 degrees
-chrvngr/so101_grab degrees
-Stevenyu8888/so101_3d_grab degrees
-ReubenLim/so101_ball_in_cup degrees
-StrandsAgents/so101_arm1_fill_trim degrees
-RoboColosseum/so101-stack-cubes degrees
-sari-abdan/vial-sort-slots-100 degrees
+# One per line: repo kind. old and new: degrees, in the build if the license allows, fitted and scored with
+# --calibration old (LeRobot before 0.2, mapped to the model's zeros) or new (as stored), as
+# benchmark/public_arms.py found it; degrees: calibration auto; guessed: LeRobot 0.2 normalized, fitted with
+# --range-deg 200, scored but not in the build; rejected: skipped (reason after the #).
+Rorschach4153/so101_60_new rejected  # outside the model's joint ranges as stored and mapped, LeRobot calibration unclear
+BasedLukas/so101_test_8 rejected  # outside the model's joint ranges as stored and mapped, LeRobot calibration unclear
+Rorschach4153/so101_30_1 rejected  # outside the model's joint ranges as stored and mapped, LeRobot calibration unclear
+chrvngr/so101_grab rejected  # outside the model's joint ranges as stored and mapped, LeRobot calibration unclear
+Stevenyu8888/so101_3d_grab old
+ReubenLim/so101_ball_in_cup old
+StrandsAgents/so101_arm1_fill_trim new
+RoboColosseum/so101-stack-cubes rejected  # outside the model's joint ranges as stored and mapped, LeRobot calibration unclear
+sari-abdan/vial-sort-slots-100 rejected  # outside the model's joint ranges as stored and mapped, LeRobot calibration unclear
 5hadytru/so101_bench_real guessed
 MCeut/so101_lab_openBin_putCube guessed
 zacapa/SO101_AVE_07 guessed
-VoicAndrei/so100_cubes_noaptea_companiilor_2 degrees
-aaronsu11/so100_lego degrees
-sergiov2000/test_red_50_episodes degrees
-Odog16/so100_cube_stacking_v1 degrees
-samsitol/so100_peg01 degrees
+VoicAndrei/so100_cubes_noaptea_companiilor_2 old
+aaronsu11/so100_lego old
+sergiov2000/test_red_50_episodes old
+Odog16/so100_cube_stacking_v1 old
+samsitol/so100_peg01 rejected  # outside the model's joint ranges as stored and mapped, LeRobot calibration unclear
+lerobot/svla_so100_pickplace new
+00ri/so100_battery old
+dragon-95/so100_sorting old
+pranavsaroha/so100_medicine_0602 old
+Loki0929/so100_lan old
+vasco281204/so101-stack-blocks-failure-correction new
+cagataydev/so101-tic-tac-toe new
+zsoo0o/so101_color_cup_3task_148eps new
+SalZa2004/so101_stack_cubes_depth new
+jmhf46/so101_push_v2 new
+356c/so100_nut_test_11 old
+slowturtle99/so100_dataset_2 old
+shreyasgite/so100_base_env old
+SahilChande/so100_pick_carrot old
+danaaubakirova/so100_v2_task_3 old
+WY1007/so101_cylinder_v2_20261126_112009 new
+dobri420/pick-cube-so101 new
+boyangs235/so100-Put_square_into_area old
+jiuyal2/so100_marker old
+geonmin-kim/SO101-lv4-3color-cube-mat-to-mat-no-human-reset-v1 new
+maximilienroberti/so100_lego_red_box old
+nevertmr/so101_coffee_rollouts new
+SharkDan/so100_test_f1 old
+Sah1lMane/so101_pick_three new
+bjb7/so101_berm_build_test_1 old
+nikodembartnik/so101_pencil_holder_2 new
+apayan/so100_ball8 old
+Akhila2895/so101_ball_cup_20261206_163240 new
+Deviant65/so101_redcube_3new new
+dmowns/so101_pick_place_items new
+LeRobot-worldwide-hackathon/191-Dum-E-so100-fries old
+hoon-shin/so100_basketball old
+liuhuanjim013/so100_th_1 old
+chanwook/so101_boat_in_basket_20260610_200641 new
+gdut508/final_so100_test_bowl old
+Jeevesh2009/so101_gray_block_lowvar_test old
+khanhnd61/so101-multi-task new
+Tacoin/so101_pick_place_50 new
+MsJNeko/so101_prac2 old
+labaruss/so100_cube_to_cup old
+baladhurgesh97/so100_test old
+sixpigs1/so100_stack_cube_error old
+sshh11/so100_orange_50ep_2cam_2 old
+dnn1002/so101_cleanup_table_test_20260725_101717 new
+klvarshaa/so101_barcode_ep_v5 new
+Jiamo0912/so101-cube-drawer new
+pengjunkun/so100_push_to_hole old
+AshBastian9/so101_init_5episodes old
+pandaRQ/so100_test old
+charleyong/so100_tic_tac_toe_updated old
+Bryan304/so101_pickplace_real_01_20261127_162330 new
