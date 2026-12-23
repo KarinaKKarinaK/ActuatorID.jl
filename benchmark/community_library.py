@@ -277,7 +277,12 @@ def main():
     for repo, reason in insane.items():
         print(f"rejected {repo}: {reason}")
     rejected |= insane
-    build = [repo for repo in degrees if repo not in insane]
+    from actuatorid.convention import outside  # a new dataset joins only inside the model's joint ranges, as listed ones were checked
+    for repo in {r for r, _, _ in new} & set(tests):
+        if repo not in rejected and (joints := outside([tests[repo]], names)):
+            rejected[repo] = f"outside the model's joint ranges ({', '.join(joints)})"
+            print(f"rejected {repo}: {rejected[repo]}")
+    build = [repo for repo in degrees if repo not in rejected]
 
     rows = []
     for repo, flags in usable:

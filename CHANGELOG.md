@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `benchmark/community_library.py --discover` leaves out a newly found dataset whose held-out episode is outside the model's joint ranges after calibration detection, as the listed arms were checked by hand.
+
 - Docs: API documentation site (Documenter) with an example for every exported Julia function and every public Python function, a generated Python API page, a docs workflow deploying to GitHub Pages, and Statement of need, Getting help and governance sections in README and CONTRIBUTING.
 
 - `library:sts3215-community` is now the median of 52 public arms, one per Hub user (31 recorded with LeRobot before 0.2, mapped to the model's zeros), instead of 14: leave-one-out on 58 public arms 29.1 mrad against 34.7 for the old entry, better on 51 of 58. `benchmark/community_datasets.txt` records each arm's calibration (old or new) and drops 7 arms outside the model's joint ranges.
