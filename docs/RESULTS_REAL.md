@@ -11,7 +11,7 @@ These numbers and tables were the results section of the README.
 | **51 to 8 mrad** | error of the official SO-101 MuJoCo model against a real arm, before and after calibration (50.7 to 8.2), on 42 logs in three poses recorded a day after the fit (`hardware/second_day.sh`) |
 | **39 to 5 mrad** | the same on natural motion: a leader arm moved by hand, five runs in no fit (the fit saw a sixth such run), with the servos' acceleration limit in the model |
 | **16.9 to 3.8 mrad** | tracking error of a real SO-101 following a path, commands designed in the stock model and in the calibrated one |
-| **4.3 against 6.3 to 6.4** | the same test from one `--record` command, against `mujoco.sysid` fitted on the same logs; on a second arm 11.6 to 12.5 against 13.3 to 14.7. Ahead in all twelve rounds |
+| **4.3 against 6.3 to 6.4** | the same test from one `--record` command, against `mujoco.sysid` fitted on the same logs without the firmware ramp; on a second arm 11.6 to 12.5 against 13.3 to 14.7. Ahead in all twelve rounds |
 | **Two real arms** | follower and leader, different gearboxes: 3 to 9 times less simulation error than the stock model on both |
 | **One command** | from the arm, or your logs, to calibrated MuJoCo, Isaac Lab and mjlab files: `actuatorid-calibrate --record /dev/ttyACM0 --out my_arm` |
 | **Within 1.1%** | in simulation, where the truth is known: gain, damping, torque limit and rotor inertia of all six SO-101 joints, from two short logs |
@@ -23,7 +23,9 @@ These numbers and tables were the results section of the README.
 
 **Both tools on the same six logs** ([table](../hardware/results/compare_6logs.md)), scored on
 held-out logs in MuJoCo, mrad: follower stock 47.3, `mujoco.sysid` 8.0, ActuatorID.jl **5.2**;
-leader stock 42.3, `mujoco.sysid` 11.0, ActuatorID.jl **10.5**, close to a tie.
+leader stock 42.3, `mujoco.sysid` 11.0, ActuatorID.jl **10.5**, close to a tie. `mujoco.sysid` has no
+firmware ramp here; given the same ramp it is within 0.1 mrad of ours on the follower
+([sysid_ramp.md](../benchmark/results/sysid_ramp.md)).
 
 **How well `actuatorid-calibrate` works.** It picks the servos' acceleration limit on the
 fitted logs, fits all logs but the last and scores the last against no model. On our leader
@@ -74,7 +76,7 @@ in turns with ours in one session, on two paths, three rounds each
 | Leader | `mujoco.sysid`, the same `--record` logs, own delay | 14.7 | 13.3 | **12.5** and **11.6** |
 
 Ours is what `actuatorid-calibrate --record` wrote, unchanged, and it is ahead in all
-eighteen rounds. BAM is the closest and needs no recording, but it has values for one gearbox of
+eighteen rounds. `mujoco.sysid` here is fitted without the firmware ramp. BAM is the closest and needs no recording, but it has values for one gearbox of
 this servo, and on the elbow it is ahead of us (5.0 against 5.6 and 6.3). On six older logs with
 the same motions for both tools: 3.7 and 3.8 for ours, 7.1 and 6.7 for `mujoco.sysid`
 ([runs](../hardware/results/so101_two_paths.md)).
@@ -121,7 +123,11 @@ settles it: replaying one step log on the arm, the ramp takes the error from 7.5
 ([check](../hardware/results/so101_ramp_check.md), `hardware/ramp_check.py`). The limit is the one the servos' registers
 give, and it depends on them: record an arm with the Acceleration it will run with
 ([registers](../hardware/results/acceleration_registers.md)). `mujoco.sysid` has no
-such ramp; given ramped commands it would likely gain too (not tried). Fits in the package's simulator: [so101_firmware_ramp.md](../hardware/results/so101_firmware_ramp.md).
+such ramp. Given the same ramp (40 rad/s²) it comes within 0.1 mrad of ours on the follower,
+ours 5.50, 5.36 and 4.51 against its 5.58, 5.47 and 4.67 on three log sets, ours closer on 31
+of 42 logs, a tie within noise; on the leader 10.18 against 9.76 on one log
+([sysid_ramp.md](../benchmark/results/sysid_ramp.md), `benchmark/sysid_ramp/`). The rows above
+are without the ramp for `mujoco.sysid`. Fits in the package's simulator: [so101_firmware_ramp.md](../hardware/results/so101_firmware_ramp.md).
 
 - Each tool gets the same training logs and the same start, and is scored by the same
   MuJoCo replay. Each tool's column shows its best variant on that row (fitted on step

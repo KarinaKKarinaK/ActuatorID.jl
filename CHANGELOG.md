@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `benchmark/sysid_ramp`: mujoco.sysid given the same firmware ramp comes within 0.1 mrad on the follower (5.50, 5.36, 4.51 against 5.58, 5.47, 4.67; ours closer on 31 of 42 logs, a tie within noise) and 0.4 on the leader's one log; the README's lead over mujoco.sysid is the ramp, not the fitting method.
+
 - `library:sts3215-leader` is now fitted on all of 2026-12-15's leader logs except the locked set (26 logs, `hardware/leader_all_data.py`, source `hardware/logs_2026_12_15/leader_all_data.toml`): 17.6 mrad on the locked held-out logs against 20.0 for the previous entry (`manual/leader.toml`, the `--record` logs only), elbow_flex 39.2 against 46.4; 5 fits on random 70% subsets give 16.7 to 18.0. The follower entry stays: the same procedure scored 5.0 against 4.6.
 
 - Fix: a fit could crash Julia with signal 11 inside `mass_matrix!` when many windows ran in parallel (seen once on dnn1002/so101_cleanup_table_test_20260725_101717 with 5 fits at a time). Two triple products there took a generic LinearAlgebra path that dispatches at run time; grouped, the mass matrix no longer allocates. Results do not change.

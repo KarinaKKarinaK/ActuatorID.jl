@@ -4,7 +4,9 @@ Back to the [README](../README.md). The short version is in the README's [Limits
 
 - **Not ahead everywhere.** BAM's published values beat ours on the follower's elbow
   (5.0 against 5.6 and 6.3 mrad), and on the leader our lead over `mujoco.sysid` is smaller
-  (12.5 and 11.6 against 14.7 and 13.3). The leader's elbow motor heats up holding the arm,
+  (12.5 and 11.6 against 14.7 and 13.3). That is `mujoco.sysid` without the firmware
+  ramp; given the same ramp it is a tie within noise on the follower, 0.1 mrad behind
+  ([sysid_ramp.md](../benchmark/results/sysid_ramp.md)). The leader's elbow motor heats up holding the arm,
   and at 57 °C its error roughly doubles.
 - **Stiff position control hides the gains.** From a position log of a stiff servo only
   the time constant, the torque or acceleration limit, the delay and the deadband can be

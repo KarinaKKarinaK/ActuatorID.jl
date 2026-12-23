@@ -1,0 +1,70 @@
+[meta]
+delay_kind = "command"
+note = "train 4.53 mrad own sim, 2010 s"
+
+[[joint]]
+name = "shoulder_pan"
+kp = 20.95972843
+kv = 1.309726745
+damping = 0.0168046211
+friction = 0.09299196238
+limit = 0.6173074807
+delay = 2.052035775e-15
+armature = 0.01370639951
+acceleration = 40.0
+
+[[joint]]
+name = "shoulder_lift"
+kp = 27.53017567
+kv = 0.5102788719
+damping = 0.3074022952
+friction = 9.105110387e-14
+limit = 1.749026066
+delay = 0.01327204822
+armature = 0.01370639951
+acceleration = 40.0
+
+[[joint]]
+name = "elbow_flex"
+kp = 28.88614605
+kv = 0.6484124308
+damping = 0.1565945239
+friction = 0.1461805217
+limit = 1.563978565
+delay = 0.009372719099
+armature = 0.01370639951
+acceleration = 40.0
+
+[[joint]]
+name = "wrist_flex"
+kp = 17.03334227
+kv = 2.142135231e-09
+damping = 0.993319006
+friction = 0.1623167669
+limit = 2.839726649
+delay = 2.04740895e-15
+armature = 0.01370639951
+acceleration = 40.0
+
+[[joint]]
+name = "wrist_roll"
+kp = 34.00681754
+kv = 1.895395242
+damping = 0.09605786562
+friction = 0.1410068884
+limit = 0.6289387037
+delay = 0.001762851928
+armature = 0.01370639951
+acceleration = 40.0
+
+[[joint]]
+name = "gripper"
+kp = 197.4344026
+kv = 10.53588077
+damping = 0.2176852007
+friction = 0.9081966645
+limit = 1.563300027
+delay = 0.007581555257
+armature = 0.01370639951
+acceleration = 40.0
+
