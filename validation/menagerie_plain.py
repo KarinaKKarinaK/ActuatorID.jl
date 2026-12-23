@@ -2,7 +2,7 @@
 
     python validation/menagerie_plain.py MENAGERIE/robotstudio_so101/so101.xml follower=NO_RAMP.toml leader=NO_RAMP.toml
 
-The NO_RAMP files are fitted without the acceleration ramp, on the same logs as the library entries:
+The NO_RAMP files are fitted without the acceleration ramp, on manual/<arm>_logs (the follower entry's logs; the leader entry now uses all of the day's leader data, hardware/leader_all_data.py):
 
     actuatorid-calibrate $(ls hardware/logs_2026_12_15/manual/follower_logs/*.csv | sort) --acceleration none --no-ranges-per-log --out follower
 

@@ -1,7 +1,8 @@
-# Values fitted by `actuatorid-calibrate --acceleration none` on the same SO-101 leader logs as
-# "sts3215-leader", with no firmware ramp in the model, copied unchanged from the source file below.
+# Values fitted by `actuatorid-calibrate --acceleration none` on the SO-101 leader's --record logs
+# (the logs of manual/leader.toml, the "sts3215-leader" entry until 2026-12-22, which is now fitted on
+# all of the day's leader data), with no firmware ramp in the model, copied unchanged from the source file below.
 # For simulators that run a plain MJCF or PD actuator with no acceleration limit: as a plain MJCF in
-# MuJoCo Menagerie's so101.xml they track the real arm better than "sts3215-leader" does
+# MuJoCo Menagerie's so101.xml they tracked the real arm better than manual/leader.toml does
 # (validation/menagerie_plain.py). With the ramp available, use "sts3215-leader".
 [metadata]
 servo = "sts3215"

@@ -1,89 +1,93 @@
-# Values fitted by `actuatorid-calibrate --record` on a real SO-101 leader, copied unchanged from
-# the source file below. Read with actuatorid.library.get("sts3215", role="leader") or
-# "library:sts3215-leader" wherever a values file is taken.
+# Values fitted by `actuatorid-calibrate` on a real SO-101 leader, copied unchanged from the source
+# file below. Fitted on all of 2026-12-15's leader logs (26: the --record logs, the cold, warm and
+# heldout_a random logs, two multisines, two chirps) except the locked set more/leader_heldout_b.
+# On the locked set (6 logs, mean mrad RMS) it scores 17.6 against 20.0 for the previous entry
+# (manual/leader.toml, --record logs only), elbow_flex 39.2 against 46.4; 5 fits on random 70%
+# subsets of the same logs score 16.7 to 18.0. Made and scored by hardware/leader_all_data.py.
+# heldout_mrad is on more/leader_heldout_b/mid_random30.csv, the fit's test log.
+# Read with actuatorid.library.get("sts3215", role="leader") or "library:sts3215-leader" wherever
+# a values file is taken.
 [metadata]
 servo = "sts3215"
 role = "leader"
 arm = "SO-101 leader"
 firmware_ramp = "Acceleration register 254, as LeRobot sets it; fitted limit per joint in `acceleration`, rad/s^2"
-date = "2026-12-15"
-source = "hardware/logs_2026_12_15/manual/leader.toml"
-heldout_mrad = 6.85  # all joints, RMS of the per-joint heldout_mrad on the log kept out
+date = "2026-12-22"
+source = "hardware/logs_2026_12_15/leader_all_data.toml"
+heldout_mrad = 19.93  # all joints, RMS of the per-joint heldout_mrad on the log kept out
 
 [[joint]]
 name = "shoulder_pan"
-kp = 8.106207583
-kv = 0.3871674759
-damping = 3.983572209e-11
-friction = 0.1792626375
-limit = 0.5160968016
-delay = 0.007457900976
-armature = 0.007693450233
+kp = 11.7657554
+kv = 0.4383897101
+damping = 2.347725271e-09
+friction = 0.2740619743
+limit = 0.5033980021
+delay = 0.01540487634
+armature = 0.008544736242
 kp_load = 0
-heldout_mrad = 5.733172166
-acceleration = 80
+heldout_mrad = 8.093682997
 
 [[joint]]
 name = "shoulder_lift"
-kp = 20.54251702
-kv = 0.2932754072
-damping = 0.2940920029
-friction = 1.39578775e-09
-limit = 1.495445085
-delay = 0.01749909652
-armature = 0.007693450233
+kp = 45.55059141
+kv = 0.2030988808
+damping = 0.5295288475
+friction = 0.005921238284
+limit = 1.554212672
+delay = 0.05036418289
+armature = 0.008544736242
 kp_load = 0
-heldout_mrad = 5.904155135
-acceleration = 40
+heldout_mrad = 10.11632652
 
 [[joint]]
 name = "elbow_flex"
-kp = 10.24601752
-kv = 0.2193355348
-damping = 0.1119239546
-friction = 0.1604259787
-limit = 1.186725556
-delay = 0.000213134062
-armature = 0.007693450233
+kp = 10.47919735
+kv = 0.3150959653
+damping = 0.04344940423
+friction = 0.2396252661
+limit = 1.183045521
+delay = 0.006140963842
+armature = 0.008544736242
 kp_load = 0
-heldout_mrad = 10.87814407
+heldout_mrad = 45.81829699
 
 [[joint]]
 name = "wrist_flex"
-kp = 4.777897153
-kv = 0.04302820241
-damping = 0.185365267
-friction = 0.02900248031
-limit = 0.7521361359
-delay = 2.468442896e-09
-armature = 0.007693450233
+kp = 4.967896143
+kv = 0.1643354871
+damping = 0.09290238401
+friction = 0.03633074286
+limit = 0.6279833681
+delay = 1.702868088e-14
+armature = 0.008544736242
 kp_load = 0
-heldout_mrad = 8.679000255
+heldout_mrad = 9.900427363
 acceleration = 80
 
 [[joint]]
 name = "wrist_roll"
-kp = 20.95796063
-kv = 0.4868198061
-damping = 0.09698910546
-friction = 0.3869103309
-limit = 0.9439086855
-delay = 0.001645542471
-armature = 0.007693450233
+kp = 20.38192494
+kv = 0.4653039624
+damping = 0.1362833651
+friction = 0.365741616
+limit = 1.059427921
+delay = 6.960727621e-05
+armature = 0.008544736242
 kp_load = 0
-heldout_mrad = 3.841091548
+heldout_mrad = 3.416793319
 acceleration = 40
 
 [[joint]]
 name = "gripper"
-kp = 18.60258311
-kv = 0.5009301762
-damping = 0.04270365216
-friction = 0.1346716543
-limit = 0.5072266513
-delay = 0.0001457725085
-armature = 0.007693450233
+kp = 20.48860045
+kv = 0.5290012772
+damping = 0.05792913175
+friction = 0.1430046797
+limit = 0.5736545982
+delay = 0.0005570368351
+armature = 0.008544736242
 kp_load = 0
-heldout_mrad = 2.260575187
+heldout_mrad = 2.530632482
 acceleration = 40
 

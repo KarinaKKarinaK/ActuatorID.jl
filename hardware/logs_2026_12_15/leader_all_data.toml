@@ -1,0 +1,78 @@
+# hardware/leader_all_data.py: actuatorid-calibrate on all of 2026-12-15's leader logs except more/leader_heldout_b,
+# test log more/leader_heldout_b/mid_random30.csv (heldout_mrad below is on that log). Source of library:sts3215-leader.
+
+[[joint]]
+name = "shoulder_pan"
+kp = 11.7657554
+kv = 0.4383897101
+damping = 2.347725271e-09
+friction = 0.2740619743
+limit = 0.5033980021
+delay = 0.01540487634
+armature = 0.008544736242
+kp_load = 0
+heldout_mrad = 8.093682997
+
+[[joint]]
+name = "shoulder_lift"
+kp = 45.55059141
+kv = 0.2030988808
+damping = 0.5295288475
+friction = 0.005921238284
+limit = 1.554212672
+delay = 0.05036418289
+armature = 0.008544736242
+kp_load = 0
+heldout_mrad = 10.11632652
+
+[[joint]]
+name = "elbow_flex"
+kp = 10.47919735
+kv = 0.3150959653
+damping = 0.04344940423
+friction = 0.2396252661
+limit = 1.183045521
+delay = 0.006140963842
+armature = 0.008544736242
+kp_load = 0
+heldout_mrad = 45.81829699
+
+[[joint]]
+name = "wrist_flex"
+kp = 4.967896143
+kv = 0.1643354871
+damping = 0.09290238401
+friction = 0.03633074286
+limit = 0.6279833681
+delay = 1.702868088e-14
+armature = 0.008544736242
+kp_load = 0
+heldout_mrad = 9.900427363
+acceleration = 80
+
+[[joint]]
+name = "wrist_roll"
+kp = 20.38192494
+kv = 0.4653039624
+damping = 0.1362833651
+friction = 0.365741616
+limit = 1.059427921
+delay = 6.960727621e-05
+armature = 0.008544736242
+kp_load = 0
+heldout_mrad = 3.416793319
+acceleration = 40
+
+[[joint]]
+name = "gripper"
+kp = 20.48860045
+kv = 0.5290012772
+damping = 0.05792913175
+friction = 0.1430046797
+limit = 0.5736545982
+delay = 0.0005570368351
+armature = 0.008544736242
+kp_load = 0
+heldout_mrad = 2.530632482
+acceleration = 40
+

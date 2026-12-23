@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `library:sts3215-leader` is now fitted on all of 2026-12-15's leader logs except the locked set (26 logs, `hardware/leader_all_data.py`, source `hardware/logs_2026_12_15/leader_all_data.toml`): 17.6 mrad on the locked held-out logs against 20.0 for the previous entry (`manual/leader.toml`, the `--record` logs only), elbow_flex 39.2 against 46.4; 5 fits on random 70% subsets give 16.7 to 18.0. The follower entry stays: the same procedure scored 5.0 against 4.6.
+
 - Fix: a fit could crash Julia with signal 11 inside `mass_matrix!` when many windows ran in parallel (seen once on dnn1002/so101_cleanup_table_test_20260725_101717 with 5 fits at a time). Two triple products there took a generic LinearAlgebra path that dispatches at run time; grouped, the mass matrix no longer allocates. Results do not change.
 
 - `benchmark/public_arms.py`: held-out error on 19 public SO-100/SO-101 arms (one per Hub user, units proven, permissive license, inside the stock model's joint ranges): median 59.7 mrad with no model, 65.3 with stock so101_new_calib.xml, 36.4 with `library:sts3215-community` (leave-one-out for arms in its source list), 22.1 with the arm's own fit (`benchmark/results/public_arms.md`).

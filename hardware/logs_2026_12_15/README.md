@@ -17,4 +17,5 @@ also carry `speed_`, `load_` (fraction of full drive), `voltage_`, `current_` (A
 | `follower_elbow_warm/`, `leader_elbow/` | elbow approach-and-hold, warm |
 | `follower_policy/`, `policy_retest*/` | blinded policy runs: `real_<letter>_<path>.csv`, letters in `key.json` (opened after scoring) |
 | `sim2servo/` | first sim2servo runs on the arm: robot configs, `probe` results per joint, excite logs |
+| `leader_all_data.toml` | leader fit on all of the leader logs except `more/leader_heldout_b`, source of `library:sts3215-leader` (`hardware/leader_all_data.py`) |
 | `temperatures.csv` | servo temperatures at the start and end of each `--record` log |
