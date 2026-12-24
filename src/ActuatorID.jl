@@ -1,7 +1,7 @@
 module ActuatorID
 
 using ForwardDiff
-using LinearAlgebra: Diagonal, I, LAPACKException, SingularException, cond, cross, diag, dot, eigen, logdet, Symmetric
+using LinearAlgebra: Diagonal, I, LAPACKException, SingularException, cond, cross, diag, dot, logdet
 using PrecompileTools: @compile_workload, @setup_workload
 using Printf
 using Random

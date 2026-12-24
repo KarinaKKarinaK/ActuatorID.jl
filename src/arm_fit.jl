@@ -582,11 +582,7 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
         return reduce(vcat, [vec(model) for model in models]) .- measured
     end
     jacobian = ForwardDiff.jacobian(miss, q, ForwardDiff.JacobianConfig(miss, q, ForwardDiff.Chunk(min(length(q), 14))))
-    # at a bound of the fit: a delay at either end of its range, a positive value at the floor of its log
-    # (the clamps of `arm_encode`, with a little room for rounding)
-    pinned = [name === :delay ? !(1.01e-4 < value / max_delay < 1 - 1.01e-4) : name !== :kp_load && value <= 1.01e-9
-              for (name, value) in zip(vcat(repeat(own, n), tied ? [:armature] : Symbol[]), q)]
-    bars = errors_from(jacobian, q, miss(q); pinned)
+    bars = errors_from(jacobian, q, miss(q))
     stderr = map(1:n) do joint
         values = map(SERVO_FIELDS) do name
             i = findfirst(==(name), own)
