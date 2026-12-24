@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Command line: one `actuatorid <command>` entry point (`--help`, `--version`), the `actuatorid-*` scripts kept as aliases; `actuatorid setup` installs Julia and compiles once. Julia setup output goes to `~/.cache/actuatorid/julia-setup.log`, shown as stages with elapsed time (`--verbose` shows it raw); Hugging Face progress bars are off, one line per download; the steps of a fit show their time.
+- Fewer flags: `--units` defaults to auto (read from the data), `--out` to the dataset name or `my_arm`, and `--model so101` downloads the official SO-101 model once. `--record` or `--port` without a port lists the serial ports found. Values the logs do not pin are marked; passport prints its comparison with the public arms as one table.
+- The Julia package is pinned to a commit (to the release tag at a release) instead of following main.
+
 - `fit_arm` and `fit_acceleration` take `prior` (default 0, off) and `prior_at`: a weak pull toward the start that settles the directions the logs leave flat (kv against damping below the torque limit, a limit never reached, the torque scale of a light joint), where the fitted values otherwise depend on how the package was compiled.
 
 - Koch (Dynamixel) public benchmark: `benchmark/public_arms_dynamixel.py` scores 40 public LeRobot Koch arms against MuJoCo Menagerie's `low_cost_robot_arm` (joint limits off, as most logs rest past them); on the arm joints the median held-out error goes from 47.8 mrad (stock) to 25.3 (own fit), 29.6 with the other arms' median fit. `actuatorid-calibrate --hf-dataset` reads Koch datasets with `--servos dynamixel`, and `--calibration old` maps LeRobot before 0.2's Koch angles to the Menagerie model.

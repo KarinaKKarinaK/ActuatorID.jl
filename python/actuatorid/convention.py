@@ -35,6 +35,8 @@ import re
 
 import numpy as np
 
+from . import ui
+
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 OLD = {"shoulder_pan": (1, 0.0), "shoulder_lift": (-1, 90.0), "elbow_flex": (1, -90.0),
        "wrist_flex": (1, 0.0), "wrist_roll": (1, 2.8), "gripper": (1, 0.0)}
@@ -94,16 +96,28 @@ def detect(info, logs, names, units="degrees"):
         return None, "not an SO-101 or Koch joint set in degrees: the old convention only applies to degrees data of these joints"
     said = names_say(info)
     plain, mapped = outside(logs, names), outside(to_model(logs, names), names)
-    shown = f"as stored past the model's ranges: {', '.join(plain) or 'none'}; mapped: {', '.join(mapped) or 'none'}"
+    past = f"past them as stored: {', '.join(plain)}" if plain else ""
     if not plain and (mapped or said != "old"):
-        return "new", f"inside the model's ranges as stored ({shown})"
+        return "new", "angles inside the model's ranges as stored"
     if plain and not mapped and said == "old":
-        return "old", f"main_ joint names (LeRobot before 0.2) and the data fits only once mapped ({shown})"
+        return "old", f"main_ joint names, and the angles fit the model's ranges only once shifted to its zeros ({past})"
     if plain and not mapped:
-        return None, f"the data fits only once mapped, but the joint names do not say LeRobot before 0.2 ({shown})"
+        return None, f"the angles fit the model's ranges only once shifted to its zeros, but the joint names are LeRobot 0.2+ ones ({past})"
     if not plain:
-        return None, f"inside the model's ranges both as stored and mapped ({shown})"
-    return None, f"neither as stored nor mapped inside the model's ranges ({shown})"
+        return None, "the angles fit the model's ranges both as stored and shifted to its zeros"
+    return None, f"the angles leave the model's ranges both as stored and shifted ({past}; shifted: {', '.join(mapped)})"
+
+
+def describe(found, why):
+    """One plain line on a dataset's calibration convention, from detect's (found, why).
+
+    Example:
+
+        >>> describe("new", "angles inside the model's ranges as stored")
+        "new (LeRobot 0.2+), angles inside the model's ranges as stored"
+    """
+    name = {"new": "new (LeRobot 0.2+)", "old": "old (LeRobot before 0.2)"}.get(found, "unclear")
+    return f"{name}, {why}" if found else f"{name}: {why}"
 
 
 def apply(info, logs, names, calibration="auto", units="degrees", label="dataset"):
@@ -117,11 +131,10 @@ def apply(info, logs, names, calibration="auto", units="degrees", label="dataset
     if calibration == "old":
         if units != "degrees":
             raise ValueError(f"{label}: --calibration old needs degrees data (LeRobot before 0.2 stored degrees)")
-        print(f"{label}: calibration old, as asked: mapped to the model's zeros (detected: {found or 'unclear'}, {why})")
+        ui.info(ui.labelled("calibration", f"old, as asked: shifted to the model's zeros (the data says {describe(found, why)})"))
         return to_model(logs, names), "old"
     if found == "old":
-        print(f"{label}: calibration old (auto): {why}; mapped to the model's zeros, pass --calibration new to keep the data as stored")
+        ui.info(ui.labelled("calibration", f"{describe(found, why)}; shifted to the model's zeros (--calibration new keeps them as stored)"))
         return to_model(logs, names), "old"
-    print(f"{label}: calibration {found or 'unclear'} (auto): {why}; kept as stored" +
-          ("" if found == "new" else ", pass --calibration old to map it"))
+    ui.info(ui.labelled("calibration", describe(found, why) + ("" if found == "new" else "; kept as stored (--calibration old shifts them)")))
     return logs, "new"

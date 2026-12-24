@@ -4,6 +4,7 @@ forced, and user errors as one error line, a hint and exit 2. No Julia, no seria
 import contextlib
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -41,7 +42,7 @@ for name, groups in COMMANDS.items():
     positions = [text.index("\n" + g + "\n") for g in groups]
     assert positions == sorted(positions), (name, groups)
     examples = text.split("examples:\n")[1].rstrip().splitlines()
-    assert 2 <= len(examples) <= 3 and all(e.startswith(f"  actuatorid-{name} ") for e in examples), (name, examples)
+    assert 2 <= len(examples) <= 3 and all(e.startswith(f"  actuatorid {name} ") for e in examples), (name, examples)
     if name in ("calibrate", "check", "passport", "drift", "lerobot"):
         assert "-q, --quiet" in text, name
 print("help: ok")
@@ -100,7 +101,7 @@ print("colour: ok")
 err = io.StringIO()
 with contextlib.redirect_stderr(err), ui.progress("fitting 3 log(s)"):
     pass
-assert err.getvalue().startswith("fitting 3 log(s): done in ") and "\r" not in err.getvalue(), err.getvalue()
+assert err.getvalue().startswith("fitting 3 log(s)" + " " * 34 + "  done ") and "\r" not in err.getvalue(), err.getvalue()
 ui.QUIET = True
 err = io.StringIO()
 with contextlib.redirect_stderr(err), ui.progress("fitting"):
@@ -146,3 +147,107 @@ with contextlib.redirect_stderr(err):
         assert stop.code == 1
 assert "Traceback" in err.getvalue() and ui.ISSUES in err.getvalue(), err.getvalue()
 print("unexpected errors: ok")
+
+# stage lines with a fake clock: text, status from the same column, the time taken
+import doctest  # noqa: E402
+import json  # noqa: E402
+import time  # noqa: E402
+import tomllib  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from actuatorid import calibrate, cli, convention, hub, models, passport, record  # noqa: E402
+
+ticks = iter([0.0, 41.2, 41.2, 41.9, 50.0, 52.3])
+ui.clock = lambda: next(ticks)
+err = io.StringIO()
+with contextlib.redirect_stderr(err):
+    with ui.progress("setting up Julia (first run only, about 2 minutes)") as step:
+        step.next("installing packages")
+    with ui.progress("downloading user/repo metadata") as step:
+        step.detail = "24 files, 1.2 MB"
+assert err.getvalue() == """\
+setting up Julia (first run only, about 2 minutes)  done 41 s
+installing packages                                 done 0.7 s
+downloading user/repo metadata                      done 24 files, 1.2 MB, 2.3 s
+""", err.getvalue()
+ui.clock = time.monotonic
+assert [ui.elapsed(s) for s in (0.84, 41.2, 125)] == ["0.8 s", "41 s", "2 min 5 s"]
+print("stages: ok")
+
+# Hugging Face downloads: progress bars off, their output (written straight to fd 2, with carriage returns) kept in
+# the log, one line of ours instead; a second run says it used the cache
+import huggingface_hub  # noqa: E402
+
+with tempfile.TemporaryDirectory() as folder:
+    os.environ["XDG_CACHE_HOME"] = folder
+    snap = Path(folder, "snap")
+    (snap / "meta").mkdir(parents=True)
+
+    def fake(repo, repo_type, allow_patterns):
+        assert os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] == "1" and huggingface_hub.utils.are_progress_bars_disabled()
+        os.write(2, b"\rFetching 24 files: 100%|####| 24/24\rDownload complete: | 0.00B\n")
+        if not (snap / "meta" / "info.json").exists():  # a second run finds it in the cache
+            (snap / "meta" / "info.json").write_text("{}" * 300)
+        return str(snap)
+
+    real, huggingface_hub.snapshot_download = huggingface_hub.snapshot_download, fake
+    try:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            hub.download("user/repo", ["meta/*"])
+            old = time.time() - 3600
+            os.utime(snap / "meta" / "info.json", (old, old))
+            hub.download("user/repo", ["meta/*"])
+    finally:
+        huggingface_hub.snapshot_download = real
+    lines = err.getvalue().splitlines()
+    assert "\r" not in err.getvalue() and "Fetching" not in err.getvalue(), err.getvalue()
+    assert re.fullmatch(r"downloading user/repo metadata +done 1 file, 600 B, \d\.\d s", lines[0]), lines
+    assert re.fullmatch(r"downloading user/repo metadata +using cached copy, \d\.\d s", lines[1]), lines
+    assert "Fetching 24 files" in Path(folder, "actuatorid", "download.log").read_text()
+    del os.environ["XDG_CACHE_HOME"]
+print("downloads: ok")
+
+# plain messages: the calibration convention, units, ports, values the logs do not pin
+assert convention.describe("new", "angles inside the model's ranges as stored") == "new (LeRobot 0.2+), angles inside the model's ranges as stored"
+assert convention.describe(None, "x").startswith("unclear: ")
+for module in (convention, record, passport, models, calibrate):
+    failed, _ = doctest.testmod(module)
+    assert failed == 0, module.__name__
+line = calibrate.not_pinned_line([{"name": "wrist_roll", "stderr": {"delay": float("inf"), "kp": 0.5, "kv": float("nan")}}])
+assert line.startswith("not pinned: wrist_roll delay. ") and "faster moves or a load" in line, line
+line = calibrate.not_pinned_line([{"name": "a", "stderr": {"kp": float("inf"), "delay": float("inf")}}])
+assert line.startswith("error bars: none for this fit"), line
+assert calibrate.not_pinned_line([{"name": "a", "stderr": {"kp": 0.5}}]) is None
+assert ui.not_pinned(0.02, float("inf"), "20") == "not pinned" and ui.not_pinned(0.02, 0.001, "20") == "20"
+assert record.port_list(lambda: []).startswith("no serial ports found")
+print("messages: ok")
+
+# one entry point: actuatorid --help lists every command, --version, and the aliases still run
+done = subprocess.run([sys.executable, "-m", "actuatorid.cli", "--help"], capture_output=True, text=True)
+assert done.returncode == 0 and all(f"    {name} " in done.stdout for name in cli.COMMANDS), done.stdout
+done = subprocess.run([sys.executable, "-m", "actuatorid.cli", "--version"], capture_output=True, text=True)
+assert done.stdout.strip() == f"actuatorid {ui.version()}", done.stdout
+done = subprocess.run([sys.executable, "-m", "actuatorid.cli", "check", "--help"], capture_output=True, text=True)
+assert done.returncode == 0 and done.stdout.startswith("usage: actuatorid check "), done.stdout[:80]
+done = subprocess.run([sys.executable, "-m", "actuatorid.cli", "setup", "--help"], capture_output=True, text=True)
+assert done.returncode == 0 and "--verbose" in done.stdout, done.stdout
+for name in ("calibrate", "passport", "drift", "lerobot"):
+    assert "--verbose" in run(name, "--help").stdout, name
+print("entry point: ok")
+
+# the Julia package is pinned, so Python and Julia match and nothing refetches: to a full commit between releases,
+# to the tag v<version> of this Python package at a release
+here = Path(__file__).parent
+pinned = json.loads((here / "actuatorid" / "juliapkg.json").read_text())["packages"]["ActuatorID"]["rev"]
+release = "v" + tomllib.loads((here / "pyproject.toml").read_text())["project"]["version"]
+assert pinned == release or re.fullmatch(r"[0-9a-f]{40}", pinned), pinned
+print("julia pin: ok")
+
+# passport: a value the logs do not pin still shows, with a "*" and one footnote
+from actuatorid.passport import next_to
+loose = next_to([{"name": "elbow_flex", "values": {"kp": 15.5, "friction": 0.2, "delay": 0.001},
+                  "stderr": {"kp": float("inf"), "friction": 0.01, "delay": 0.001}}],
+                {"elbow_flex": {"kp": [9.0, 14.0, 17.0], "friction": [0.1, 0.2, 0.3], "delay": [0.01, 0.012, 0.015]}})
+assert "15.5*" in loose and "0.200 " in loose and "* not pinned by these logs" in loose, loose
+print("passport not pinned marker: ok")

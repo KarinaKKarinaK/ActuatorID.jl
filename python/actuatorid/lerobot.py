@@ -220,11 +220,11 @@ def main():
 
         actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml
     """
-    parser = ui.ArgumentParser(description=__doc__.split("\n")[0], quiet=True,
+    parser = ui.ArgumentParser(description=__doc__.split("\n")[0], quiet=True, julia=True,
                                epilog="examples:\n"
-                                      "  actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out so101_actuators\n"
-                                      "  actuatorid-lerobot file-000.parquet --units degrees --out my_arm --model so101_new_calib.xml\n"
-                                      "  actuatorid-lerobot file-001.parquet --check my_arm.toml   # has a joint got worse?")
+                                      "  actuatorid lerobot file-000.parquet --units normalized --range-deg 200 --out so101_actuators\n"
+                                      "  actuatorid lerobot file-000.parquet --units degrees --out my_arm --model so101_new_calib.xml\n"
+                                      "  actuatorid lerobot file-001.parquet --check my_arm.toml   # has a joint got worse?")
     parser.add_argument("parquet", help="episode or chunk file of the dataset")
     parser.add_argument("--out", required=True, help="path of the .xml and .toml to write, without the ending")
     parser.add_argument("--episodes", type=int, nargs="+", default=None, help="episodes to use (default: all in the file); the last one is the test")
@@ -240,7 +240,7 @@ def main():
     if args.units == "normalized" and args.range_deg is None:
         parser.error("--units normalized needs --range-deg")
 
-    ui.header("actuatorid-lerobot")
+    ui.header("actuatorid lerobot")
     import actuatorid  # Julia starts on the first fit, only after the arguments are checked
 
     try:

@@ -185,7 +185,7 @@ def test_parquet_and_hub():
         assert code == 1 and re.search(r"^  wrist_flex  ", text, re.M) and "wrist_flex command passes the follower" in text, text
         assert status(text, "units") == "WARN" and "not provable" in text, text  # stays within 60: not provable
         download = hub.download
-        hub.download = lambda repo, patterns: root
+        hub.download = lambda repo, patterns, what=None: root
         try:
             code, text = run(["--hf-dataset", "user/repo"])
             assert code == 1 and "2 episode(s)" in text and "30 fps in meta/info.json" in text, text

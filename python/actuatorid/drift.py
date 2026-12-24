@@ -178,11 +178,11 @@ def main(argv=None):
         actuatorid-drift my_arm_passport.toml today_passport.toml
         actuatorid-drift my_arm_passport.toml --logs a.csv b.csv c.csv d.csv --out today || echo "recalibrate"
     """
-    parser = ui.ArgumentParser(description="Has the arm drifted since an earlier fit? Exits 1 if a value drifted, 0 if none did.", quiet=True,
+    parser = ui.ArgumentParser(description="Has the arm drifted since an earlier fit? Exits 1 if a value drifted, 0 if none did.", quiet=True, julia=True,
                                epilog="examples:\n"
-                                      "  actuatorid-drift my_arm_passport.toml today_passport.toml\n"
-                                      "  actuatorid-drift my_arm.toml --logs a.csv b.csv c.csv d.csv --out today || echo recalibrate\n"
-                                      "  actuatorid-drift my_arm.toml --hf-dataset user/repo --units degrees --episodes 0 1 2 3")
+                                      "  actuatorid drift my_arm_passport.toml today_passport.toml\n"
+                                      "  actuatorid drift my_arm.toml --logs a.csv b.csv c.csv d.csv --out today || echo recalibrate\n"
+                                      "  actuatorid drift my_arm.toml --hf-dataset user/repo --units degrees --episodes 0 1 2 3")
     parser.add_argument("before", help="the earlier values or passport file (actuatorid-calibrate's my_arm.toml, actuatorid-passport's my_arm_passport.toml)")
     parser.add_argument("after", nargs="?", default=None, help="today's values or passport file; or give --logs or --hf-dataset to fit today's first")
     fit = parser.add_argument_group("fit today's values first")
@@ -206,7 +206,7 @@ def main(argv=None):
     if joints is None:
         from . import calibrate
 
-        forward = [*(args.logs or []), "--out", args.out, "--no-ranges-per-log"] + (["--quiet"] if args.quiet else [])
+        forward = [*(args.logs or []), "--out", args.out, "--no-ranges-per-log"] + (["--quiet"] if args.quiet else []) + (["--verbose"] if args.verbose else [])
         for flag in ("hf_dataset", "units"):
             if getattr(args, flag) is not None:
                 forward += ["--" + flag.replace("_", "-"), getattr(args, flag)]

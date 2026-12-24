@@ -59,6 +59,24 @@ PLAN = [("mid", "steps", 0.3, 10), ("mid", "random1", 0.25, 15), ("mid", "small"
 QUICK = [("mid", "steps", 0.3, 10), ("mid", "random1", 0.25, 15), ("mid", "small", 0.1, 10), ("mid", "random2", 0.25, 15)]
 
 
+def port_list(comports=None):
+    """The serial ports found, with what they say they are, as one line for a hint; nothing is opened.
+
+    Example:
+
+        >>> from types import SimpleNamespace as Port
+        >>> port_list(lambda: [Port(device="/dev/ttyACM0", description="USB Single Serial")])
+        'ports found: /dev/ttyACM0 (USB Single Serial)'
+    """
+    if comports is None:
+        try:
+            from serial.tools.list_ports import comports
+        except ImportError:
+            return "pyserial is missing to list the ports: pip install 'actuatorid[arm]'"
+    found = [f"{p.device} ({p.description})" if p.description and p.description != "n/a" else p.device for p in comports()]
+    return f"ports found: {', '.join(found)}" if found else "no serial ports found: is the arm plugged in over USB and powered?"
+
+
 def packet(servo, instruction, params=b""):
     body = bytes([servo, len(params) + 2, instruction]) + params
     return b"\xff\xff" + body + bytes([(~sum(body)) & 0xFF])

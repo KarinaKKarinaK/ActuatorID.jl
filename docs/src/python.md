@@ -1035,6 +1035,28 @@ def results_table(joints, test, model, other, label, community, key, unit, show,
 
 The held-out error per joint against no model, the compared values or stock model and the community values, as a table.
 
+### `actuatorid.calibrate.no_error_bars`
+
+```python
+def no_error_bars(joints)
+```
+
+True when every fitted value of every joint has an infinite standard error: no error bars at all for this fit.
+
+### `actuatorid.calibrate.not_pinned_line`
+
+```python
+def not_pinned_line(joints)
+```
+
+One line naming the fitted values the logs do not pin down (an infinite standard error), and how to pin them, or None.
+
+Example:
+
+    >>> from actuatorid.calibrate import not_pinned_line
+    >>> not_pinned_line([{"name": "gripper", "stderr": {"delay": float("inf"), "kp": 0.4}}])[:33]
+    'not pinned: gripper delay. These '
+
 ### `actuatorid.calibrate.summary`
 
 ```python
@@ -1342,6 +1364,34 @@ Example:
     ['delay 23 ms, higher than the middle half of 60 public arms (10 to 15 ms)', 'stiffness 15 N m/rad, inside the middle half of 60 public arms (9 to 17)']
     >>> meaning("elbow_flex", {"delay": 0.023}, spread, 60)[-1]
     'no acceleration limit found; 30 of 60 public arms have one on this joint'
+
+### `actuatorid.passport.band`
+
+```python
+def band(value, quartiles)
+```
+
+"low", "typical" or "high" for `value` against the public arms' [25th, 50th, 75th] percentiles, coloured on a terminal.
+
+### `actuatorid.passport.next_to`
+
+```python
+def next_to(joints, spread)
+```
+
+The fitted stiffness, friction, delay and acceleration limit of each joint as one table, with where each of the
+first three falls among the public arms (low, typical, high). Values the logs do not pin carry a "\*".
+
+Example:
+
+    >>> from actuatorid.passport import next_to
+    >>> spread = {"elbow_flex": {"kp": [9.0, 14.0, 17.0], "friction": [0.1, 0.2, 0.3], "delay": [0.010, 0.012, 0.015]}}
+    >>> joint = {"name": "elbow_flex", "values": {"kp": 15.0, "friction": 0.5, "delay": 0.023}, "stderr": {"kp": 0.4, "friction": 0.01, "delay": 0.001}}
+    >>> print(next_to([joint], spread))
+      joint       stiffness  friction  delay  accel limit  vs public arms
+                    N m/rad       N m     ms  rad/s^2      stiffness, friction, delay
+      ----------  ---------  --------  -----  -----------  --------------------------
+      elbow_flex       15.0     0.500     23  none         typical, high, high
 
 ### `actuatorid.passport.score`
 

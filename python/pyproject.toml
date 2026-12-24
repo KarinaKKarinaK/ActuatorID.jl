@@ -24,6 +24,8 @@ mujoco = ["mujoco>=3.2"]
 arm = ["pyserial>=3.5", "mujoco>=3.2"]
 
 [project.scripts]
+actuatorid = "actuatorid.cli:main"
+actuatorid-setup = "actuatorid.cli:setup"
 actuatorid-lerobot = "actuatorid.lerobot:main"
 actuatorid-export = "actuatorid.export:main"
 actuatorid-calibrate = "actuatorid.calibrate:main"

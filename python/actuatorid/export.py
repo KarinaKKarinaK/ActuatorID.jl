@@ -439,9 +439,9 @@ def main():
     """
     parser = ui.ArgumentParser(description=__doc__.split("\n")[0],
                                epilog="examples:\n"
-                                      "  actuatorid-export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py\n"
-                                      "  actuatorid-export mjlab library:sts3215-follower > so101_mjlab.py\n"
-                                      "  actuatorid-export ranges a.toml b.toml c.toml --margin 0.1 --out ranges.toml")
+                                      "  actuatorid export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py\n"
+                                      "  actuatorid export mjlab library:sts3215-follower > so101_mjlab.py\n"
+                                      "  actuatorid export ranges a.toml b.toml c.toml --margin 0.1 --out ranges.toml")
     sub = parser.add_subparsers(dest="command", required=True)
     isaac = sub.add_parser("isaaclab", help="print Isaac Lab actuator configs")
     isaac.add_argument("values", nargs="?", default=SO101_VALUES, help="values file or library:<entry> (default: the measured SO-101)")

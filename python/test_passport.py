@@ -89,7 +89,7 @@ from actuatorid.calibrate import read_logs  # noqa: E402
 asked = []
 
 
-def local_hub(repo, names, units, range_deg=None, chosen=None, calibration="new"):
+def local_hub(repo, names, units, range_deg=None, chosen=None, calibration="new", found=None):
     asked.append(repo)
     return read_logs(LOGS, names)
 
@@ -115,7 +115,7 @@ for part in ("<h2>Fitted values</h2>", "<h2>What this means</h2>", "public arms"
              "--create-pr", "Hugging Face dataset user/so101_logs", "stock model", "sts3215-community"):
     assert part in page, part
 assert page.count("<svg") == 2 and "<script" not in page and str(tmp) not in page  # self-contained, no local paths
-assert "What the values mean, next to 60 public arms" in text and "hf upload" in text and "values with error bars" in text
+assert "Next to 60 public arms" in text and "hf upload" in text and "values with error bars" in text
 assert Path(f"{out}.toml").exists() and Path(f"{out}_isaaclab.py").exists()  # actuatorid-calibrate's files too
 code, text = run(drift.main, [f"{out}_passport.toml", f"{out}_passport.toml"])
 assert code == 0 and "\nno drift since " in text, text

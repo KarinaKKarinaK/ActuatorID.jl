@@ -97,6 +97,45 @@ def meaning(name, values, spread, arms):
     return out
 
 
+def band(value, quartiles):
+    """"low", "typical" or "high" for `value` against the public arms' [25th, 50th, 75th] percentiles, coloured on a terminal."""
+    low, _, high = quartiles
+    word = "high" if value > high else "low" if value < low else "typical"
+    return ui.style(word, "green" if word == "typical" else "yellow")
+
+
+def next_to(joints, spread):
+    """The fitted stiffness, friction, delay and acceleration limit of each joint as one table, with where each of the
+    first three falls among the public arms (low, typical, high). Values the logs do not pin carry a "*".
+
+    Example:
+
+        >>> from actuatorid.passport import next_to
+        >>> spread = {"elbow_flex": {"kp": [9.0, 14.0, 17.0], "friction": [0.1, 0.2, 0.3], "delay": [0.010, 0.012, 0.015]}}
+        >>> joint = {"name": "elbow_flex", "values": {"kp": 15.0, "friction": 0.5, "delay": 0.023}, "stderr": {"kp": 0.4, "friction": 0.01, "delay": 0.001}}
+        >>> print(next_to([joint], spread))
+          joint       stiffness  friction  delay  accel limit  vs public arms
+                        N m/rad       N m     ms  rad/s^2      stiffness, friction, delay
+          ----------  ---------  --------  -----  -----------  --------------------------
+          elbow_flex       15.0     0.500     23  none         typical, high, high
+    """
+    rows, loose = [], False
+    for joint in joints:
+        values, errors, theirs = joint["values"], joint.get("stderr", {}), spread.get(joint["name"], {})
+        pinned = {k: math.isfinite(errors.get(k, 0.0)) for k in ("kp", "friction", "delay")}
+        loose |= not all(pinned.values())
+        mark = {k: "" if pinned[k] else "*" for k in pinned}
+        cells = [f"{values.get('kp', math.nan):.1f}{mark['kp']}", f"{values.get('friction', math.nan):.3f}{mark['friction']}",
+                 _number(values.get("delay", math.nan), "delay") + mark["delay"]]
+        limit = values.get("acceleration", math.inf)
+        where = [band(values[k], theirs[k]) + mark[k] if k in values and k in theirs else "-" for k in ("kp", "friction", "delay")]
+        rows.append([joint["name"], *cells, f"{limit:.0f}" if math.isfinite(limit) else "none", ", ".join(where)])
+    table = ui.table(["joint", "stiffness", "friction", "delay", "accel limit", "vs public arms"], rows,
+                     units=["", "N m/rad", "N m", "ms", "rad/s^2", "stiffness, friction, delay"])
+    return table + ("\n  " + ui.style("* not pinned by these logs: the best fit, but it could move without changing the error", "dim")
+                    if loose else "")
+
+
 def score(arm, names, joints, acceleration, test, model=None, community=True):
     """Error on the log kept out, mrad RMS per joint, and the simulated angles, for: no model (the command as the angle),
     this arm's fit, library:sts3215-community (`community=True`) and the stock MuJoCo model `model` (a .xml path).
@@ -261,7 +300,8 @@ def page(summary, errors, traces, test, names, drift_lines=None, share=None):
         cells = []
         for key, _, _, scale in PLAIN:
             value, error = joint["values"].get(key, math.inf), joint["stderr"].get(key, math.nan)
-            text = "none" if key == "acceleration" and not math.isfinite(value) else f"{scale * value:.3g}"
+            text = ("none" if key == "acceleration" and not math.isfinite(value) else "not pinned" if error == math.inf
+                    else f"{scale * value:.3g}")
             bar = f" <small>± {scale * error:.2g}</small>" if math.isfinite(error) else ""
             cells.append(f"<td>{text}{bar}</td>")
         cells += [f"<td>{errors[k][i]:.1f}</td>" for k in keys]
@@ -332,33 +372,37 @@ def main(argv=None):
 
         actuatorid-passport hardware/logs/so101_arm_*.csv --out my_arm --before old_passport.toml --share
     """
-    parser = ui.ArgumentParser(description=__doc__.split("\n")[0], quiet=True,
+    parser = ui.ArgumentParser(description=__doc__.split("\n")[0], quiet=True, julia=True,
                                epilog="examples:\n"
-                                      "  actuatorid-passport a.csv b.csv c.csv d.csv --out my_arm\n"
-                                      "  actuatorid-passport --port /dev/ttyACM0 --out my_arm --before last_month_passport.toml\n"
-                                      "  actuatorid-passport --hf-dataset user/repo --units degrees --model so101_new_calib.xml --out their_arm")
+                                      "  actuatorid passport --hf-dataset user/repo --model so101\n"
+                                      "  actuatorid passport a.csv b.csv c.csv d.csv --out my_arm\n"
+                                      "  actuatorid passport --port /dev/ttyACM0 --out my_arm --before last_month_passport.toml")
     data = parser.add_argument_group("input (logs, a recording or a Hugging Face dataset)")
     fit = parser.add_argument_group("fit")
     report = parser.add_argument_group("report")
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs, as for actuatorid-calibrate; the last log is kept out and scored")
-    data.add_argument("--port", default=None, help="record the logs first from the arm on this serial port (actuatorid-calibrate --record --quick)")
+    data.add_argument("--port", nargs="?", const="", default=None, help="record the logs first from the arm on this serial port (actuatorid-calibrate --record --quick)")
     data.add_argument("--full", action="store_true", help="with --port: the three-pose plan, about three minutes, instead of one pose")
     data.add_argument("--yes", action="store_true", help="with --port, start moving without asking")
     data.add_argument("--servos", choices=["feetech", "dynamixel"], default="feetech", help="with --port: feetech (SO-100, SO-101) or dynamixel (Koch)")
-    data.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset on the Hugging Face Hub instead (needs --units)")
+    data.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset on the Hugging Face Hub instead")
     data.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use, the last is kept out")
-    data.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset")
+    data.add_argument("--units", choices=["auto", "degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset (default: auto)")
     data.add_argument("--calibration", choices=["auto", "old", "new"], default=None, help="with --hf-dataset: LeRobot's calibration convention")
     data.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints")
     fit.add_argument("--arm", default=None, help="description of the links: a file, or so101, so100, lekiwi, koch")
     data.add_argument("--lerobot-id", default=None, help="the arm's --robot.id in LeRobot: read its calibration")
-    fit.add_argument("--model", default=None, help="the stock MuJoCo model, such as so101_new_calib.xml: also score it as it is (needs mujoco)")
+    fit.add_argument("--model", default=None, help="the stock MuJoCo model, so101 (downloaded once) or a file such as so101_new_calib.xml: also score it as it is (needs mujoco)")
     report.add_argument("--before", metavar="TOML", default=None, help="an earlier passport or values file: add a drift section")
     report.add_argument("--sigmas", type=float, default=3.0, help="with --before: width of the drift band, in standard errors (default 3)")
     report.add_argument("--share", action="store_true", help="print, and add to the page, the steps to contribute the values to "
                         f"{VALUES_DATASET} by pull request; nothing is uploaded")
-    report.add_argument("--out", required=True, help="path of the files to write, without the ending")
+    report.add_argument("--out", default=None, help="path of the files to write, without the ending (default: the dataset's name, or my_arm)")
     args = parser.parse_args(argv)
+    if args.port == "":
+        from .record import port_list
+
+        ui.fail("--port needs the arm's serial port", f"{port_list()}; then: actuatorid passport --port PORT")
     if bool(args.port) + bool(args.logs) + bool(args.hf_dataset) != 1:
         parser.error("give either logs, --port PORT or --hf-dataset REPO")
     if args.full and not args.port:
@@ -372,7 +416,8 @@ def main(argv=None):
             ui.fail(f"--before {ui.problem(problem)[0]}" if isinstance(problem, OSError) else f"--before {args.before}: {problem}",
                     "give the my_arm_passport.toml or my_arm.toml of an earlier fit")
 
-    forward = [*args.logs, "--out", args.out, "--servos", args.servos] + (["--quiet"] if args.quiet else [])
+    forward = [*args.logs, *(["--out", args.out] if args.out else []), "--servos", args.servos] + (["--quiet"] if args.quiet else []) \
+        + (["--verbose"] if args.verbose else [])
     if args.port:
         forward += ["--record", args.port] + ([] if args.full else ["--quick"]) + (["--yes"] if args.yes else [])
     for flag in ("hf_dataset", "units", "calibration", "arm", "lerobot_id"):
@@ -392,6 +437,8 @@ def main(argv=None):
 
     names, joints, acceleration, test = state["names"], state["result"]["joints"], state["acceleration"], state["logs"][-1]
     used = state["args"]
+    args.out = used.out
+    args.model = used.compare if args.model else None  # so101 is downloaded by calibrate: use its path
     errors, traces = score(used.arm, names, joints, acceleration, test, args.model, community=args.servos == "feetech")
     source = (f"recorded on {args.port}" if args.port else f"Hugging Face dataset {args.hf_dataset}" if args.hf_dataset
               else ", ".join(Path(p).name for p in args.logs))
@@ -416,16 +463,15 @@ def main(argv=None):
     share = share_steps(toml_path, Path(args.out).name) if args.share else None
     Path(html_path).write_text(page(summary, errors, traces, test, names, drift_lines, share))
     spread, arms = load_spread()
-    print(ui.section(f"What the values mean, next to {arms} public arms"))
-    for joint in joints:
-        print(f"  {joint['name']}\n" + "\n".join(f"    {text}" for text in meaning(joint["name"], joint["values"], spread, arms)))
-    print("  (the public arms are teleoperation at 30 to 60 fps; logs from --port run at 200 Hz and pin a higher stiffness)")
+    print(ui.section(f"Next to {arms} public arms") + "\n" + next_to(joints, spread))
+    print(f"  (low, high: outside the middle half of the {arms} public arms, teleoperation at 30 to 60 fps; logs from --port, "
+          "at 200 Hz, pin a higher stiffness. The page explains each value.)")
     total = errors["all"]
     against = ", ".join(f"{label} {total[key]:.1f}" for key, label in (("none", "no model"), ("stock", "stock"), ("community", "community")) if key in total)
     print(ui.section("Passport") + "\n" + ui.fields([
         ("held-out error", f"{total['fitted']:.1f} mrad RMS ({against})"),
         ("wrote", f"{html_path} (open it in a browser)\n{toml_path}"),
-        ("next", f"actuatorid-drift {toml_path} --logs <new logs>   (later: has the arm changed?)")]))
+        ("next", f"actuatorid drift {toml_path} --logs <new logs>   (later: has the arm changed?)")]))
     if share:
         print("\n" + share)
     return 0

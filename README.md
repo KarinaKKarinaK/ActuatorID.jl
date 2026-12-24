@@ -25,7 +25,7 @@ with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are in
 <p align="center"><img src="docs/real_arm_results.png" width="860" alt="Bar charts of error on the real arm in mrad, lower is better. Follower against mujoco.sysid: 6.4 and 6.3 for mujoco.sysid, 4.3 and 4.3 for ActuatorID.jl. Follower against BAM: 4.9 and 5.4 for BAM, 4.3 and 4.0 for ActuatorID.jl. Leader against mujoco.sysid: 14.7 and 13.3 for mujoco.sysid, 12.5 and 11.6 for ActuatorID.jl. A policy trained in simulation and run on the real follower: stock model 25.7, mujoco.sysid 9.1, ActuatorID.jl 6.4."></p>
 
 Commands designed in MuJoCo with each tool's values, played on the real arm in turns, three rounds per path.
-Ours (green) is what `actuatorid-calibrate --record` wrote, unchanged.
+Ours (green) is what `actuatorid calibrate --record` wrote, unchanged.
 [Every round](hardware/results/head_to_head.md), [policy runs](hardware/results/so101_learned_policy_both_tools.md).
 
 ## Key numbers
@@ -65,33 +65,45 @@ Calibrate your own SO-100 or SO-101. Every arm needs its own fit.
 
 ```sh
 pip install "actuatorid[arm]"
-actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
+actuatorid setup                                  # once: installs Julia and compiles, about 3 minutes
+actuatorid calibrate --record /dev/ttyACM0 --model so101
+```
+
+No arm at hand? Fit someone else's from the Hugging Face Hub (`pip install "actuatorid[lerobot]"`):
+
+```sh
+actuatorid calibrate --hf-dataset user/repo --model so101
 ```
 
 The arm moves around three poses for about three minutes, then the tool fits, scores a log
 it kept out, and writes a calibrated MuJoCo model plus Isaac Lab, mjlab and Genesis files. It also writes
 `my_arm_ranges.toml`, each value -/+ 2 standard errors widened to the spread between logs fitted alone, for domain randomization. Already calibrated the
 arm in LeRobot? Add `--lerobot-id my_arm` to record with its ids and limits. Keep a hand
-on the power switch the first time. The first run installs Julia, about one to two minutes once.
-`so101_new_calib.xml` is the official model from the
-[SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`).
+on the power switch the first time. Without `actuatorid setup` the first fit does the same setup itself.
+`--record` without a port lists the serial ports found. Units of LeRobot data are read from the data
+(`--units` overrides), and `--out` defaults to `my_arm` or the dataset's name.
+`--model so101` downloads the official model once, with its meshes, from the
+[SO-ARM100 repository](https://github.com/TheRobotStudio/SO-ARM100) (`Simulation/SO101`, Apache-2.0);
+a path to your own model file works too. `actuatorid --help` lists every command; the older
+`actuatorid-calibrate` style names still work. `--verbose` shows Julia's raw setup output
+(otherwise in `~/.cache/actuatorid/julia-setup.log`).
 Details: [calibration guide](docs/CALIBRATE.md).
 
 No arm at hand? Fit a public LeRobot dataset and score it against the stock model:
 
 ```sh
 pip install "actuatorid[lerobot,mujoco]"
-actuatorid-calibrate --hf-dataset user/so101_dataset --units degrees --compare so101_new_calib.xml --out their_arm
+actuatorid calibrate --hf-dataset user/so101_dataset --units degrees --compare so101_new_calib.xml --out their_arm
 ```
 
-One page per arm, to keep or share: `actuatorid-passport` records (or reads logs, or a Hub dataset), fits and
+One page per arm, to keep or share: `actuatorid passport` records (or reads logs, or a Hub dataset), fits and
 writes `my_arm_passport.html` with the fitted stiffness, friction, delay and acceleration limit per joint, the error
 against the stock model and `library:sts3215-community`, and how each joint compares with 60 public arms. Weeks
-later, `actuatorid-drift` says what changed, with an exit code for scripts:
+later, `actuatorid drift` says what changed, with an exit code for scripts:
 
 ```sh
-actuatorid-passport --port /dev/ttyACM0 --model so101_new_calib.xml --out my_arm   # about a minute at one pose
-actuatorid-drift my_arm_passport.toml today_passport.toml                          # exits 1 if a value drifted
+actuatorid passport --port /dev/ttyACM0 --model so101_new_calib.xml --out my_arm   # about a minute at one pose
+actuatorid drift my_arm_passport.toml today_passport.toml                          # exits 1 if a value drifted
 ```
 
 Or in the browser, nothing to install: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)
@@ -118,12 +130,13 @@ Pkg.add(url = "https://github.com/KarinaKKarinaK/ActuatorID.jl")
 
 | Command | What it does | Needs |
 |---|---|---|
-| `actuatorid-calibrate` | records or reads logs, fits every joint, writes MuJoCo, Isaac Lab, mjlab and Genesis files | an arm, logs or a Hub dataset |
-| `actuatorid-check` | checks a dataset before fitting: range gaps, joints at a limit, offsets, odd lags | a dataset, no Julia |
-| `actuatorid-passport` | one-page report of an arm, compared with the stock model and 60 public arms | an arm, logs or a Hub dataset |
-| `actuatorid-drift` | what changed between two fits, exit code 1 on drift | two passports or values files |
-| `actuatorid-export` | writes fitted values for Isaac Lab, mjlab or Genesis | a values file, no Julia |
-| `actuatorid-lerobot` | fits a LeRobot parquet file | a parquet file |
+| `actuatorid setup` | installs Julia and compiles once, about 3 minutes | nothing |
+| `actuatorid calibrate` | records or reads logs, fits every joint, writes MuJoCo, Isaac Lab, mjlab and Genesis files | an arm, logs or a Hub dataset |
+| `actuatorid check` | checks a dataset before fitting: range gaps, joints at a limit, offsets, odd lags | a dataset, no Julia |
+| `actuatorid passport` | one-page report of an arm, compared with the stock model and 60 public arms | an arm, logs or a Hub dataset |
+| `actuatorid drift` | what changed between two fits, exit code 1 on drift | two passports or values files |
+| `actuatorid export` | writes fitted values for Isaac Lab, mjlab or Genesis | a values file, no Julia |
+| `actuatorid lerobot` | fits a LeRobot parquet file | a parquet file |
 
 **No arm to record?** Use values measured on a real SO-101, in plain Python:
 
@@ -141,16 +154,16 @@ The values also come per servo model as `library:sts3215-follower` and `library:
 values file is taken (`-noramp` versions for simulators with no acceleration limit, see Limits), and on the Hugging Face Hub as
 [karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values).
 
-**Check a dataset before fitting:** `actuatorid-check --hf-dataset user/repo` flags range gaps, joints at a limit, offsets and odd lags, no Julia needed.
+**Check a dataset before fitting:** `actuatorid check --hf-dataset user/repo` flags range gaps, joints at a limit, offsets and odd lags, no Julia needed.
 
-**Have a LeRobot dataset?** `actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml`
+**Have a LeRobot dataset?** `actuatorid lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml`
 ([try it in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)).
 
-**Training in Isaac Lab, mjlab or Genesis?** `actuatorid-export isaaclab my_arm.toml --dt 0.005 --acceleration 40 > my_arm_actuators.py`
+**Training in Isaac Lab, mjlab or Genesis?** `actuatorid export isaaclab my_arm.toml --dt 0.005 --acceleration 40 > my_arm_actuators.py`
 (or `mjlab`, `genesis`). Genesis has no actuator delay, so its file carries a small command filter for the delay and
 the firmware ramp.
 
-**Changing a Feetech servo's registers?** `actuatorid-calibrate logs/*.csv --actuator firmware --out my_arm` fits an
+**Changing a Feetech servo's registers?** `actuatorid calibrate logs/*.csv --actuator firmware --out my_arm` fits an
 opt-in model of the STS3215's own position loop, with P, D, dead zone and torque limit taken from the register values
 (stock STS3215 defaults, or `--registers FILE`) and only the motor fitted. On two follower sessions it was 0.6 to 0.8 mrad closer on the locked test logs, and after halving P
 with no refit it predicted the arm at 6.7 to 7.0 mrad against 20.6 for the default model (one run per setting). It has no MuJoCo or Isaac Lab
@@ -201,8 +214,8 @@ behind each method are listed in [docs/REFERENCES.md](docs/REFERENCES.md).
 
 Bugs and questions go to [GitHub issues](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues).
 Please include the version (`pip show actuatorid`, or `] status ActuatorID` in Julia), the arm
-and servos, the command you ran, and the output of `actuatorid-check` on the logs you fitted.
-To share how `actuatorid-calibrate` did on your arm, use the
+and servos, the command you ran, and the output of `actuatorid check` on the logs you fitted.
+To share how `actuatorid calibrate` did on your arm, use the
 [calibration result](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues/new/choose) issue template.
 Every Julia and Python function is documented, with an example, in the
 [API docs](https://karinakkarinak.github.io/ActuatorID.jl/dev/).

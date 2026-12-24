@@ -47,7 +47,7 @@ asked = []
 
 
 def fake(root):
-    def download(repo, patterns):
+    def download(repo, patterns, what=None):
         asked.append(list(patterns))
         return root
     return download

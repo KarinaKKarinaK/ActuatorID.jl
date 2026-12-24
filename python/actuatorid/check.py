@@ -23,9 +23,9 @@ Per joint it reports, from `action` (the command, the leader in teleoperation) a
 - calibration: for SO-100/SO-101 degrees data, LeRobot's convention, old (before 0.2, arm stretched out
   = 0, `main_` joint names) or new (zero mid-range), from the names and the ranges (actuatorid.convention).
   With --calibration auto (default) an old dataset is checked mapped to the model's zeros, as
-  actuatorid-calibrate --hf-dataset fits it.
+  actuatorid calibrate --hf-dataset fits it.
 - with --model: share of samples past the model's joint range by more than 0.05 rad, as
-  actuatorid-calibrate --compare notes it. WARN past 5%, FAIL past 50% (the zeros differ).
+  actuatorid calibrate --compare notes it. WARN past 5%, FAIL past 50% (the zeros differ).
 
 The gripper is never FAIL: closing on an object holds it short of its command.
 Normalized data is read as -100 to 100 over --range-deg (default 200, so about one unit per
@@ -39,7 +39,7 @@ from pathlib import Path
 import numpy as np
 
 from . import ui
-from .convention import RANGES, detect, to_model
+from .convention import RANGES, describe, detect, to_model
 
 HERE = Path(__file__).parent
 
@@ -148,7 +148,7 @@ def load_hub(repo, chosen=None):
     if missing:
         raise ValueError(f"{repo} has episodes 0 to {total - 1}, not {missing}")
     files = episode_files(root, info, chosen)
-    root = download(repo, ["meta/*", "meta/**", *files])
+    root = download(repo, ["meta/*", "meta/**", *files], f"episodes {chosen[0]} to {chosen[-1]}" if len(chosen) > 1 else f"episode {chosen[0]}")
     logs = [log for path, wanted in files.items() for log in raw_episodes(root / path, wanted)]
     return logs, names, info, stats_largest(root)
 
@@ -416,9 +416,9 @@ def main(argv=None):
     """
     parser = ui.ArgumentParser(description="Check a LeRobot dataset or CSV logs for problems a dynamics fit cannot fix, before fitting. No Julia needed.",
                                quiet=True, epilog="Exits 1 if an item fails, else 0.\n\nexamples:\n"
-                                                  "  actuatorid-check --hf-dataset user/repo --episodes 0 1 2 3\n"
-                                                  "  actuatorid-check file-000.parquet --model so101_new_calib.xml\n"
-                                                  "  actuatorid-check log1.csv log2.csv log3.csv")
+                                                  "  actuatorid check --hf-dataset user/repo --episodes 0 1 2 3\n"
+                                                  "  actuatorid check file-000.parquet --model so101_new_calib.xml\n"
+                                                  "  actuatorid check log1.csv log2.csv log3.csv")
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs (t, command_<joint>, angle_<joint>, radians)")
     data = parser.add_argument_group("data")
     data.add_argument("--hf-dataset", metavar="REPO", default=None, help="a LeRobot dataset on the Hugging Face Hub, such as user/repo; "
@@ -460,7 +460,7 @@ def main(argv=None):
     if not csv and units == "degrees" and set(RANGES) <= set(names):
         found, reason = detect(info, logs_rad, names, units)
         use = args.calibration if args.calibration != "auto" else ("old" if found == "old" else "new")
-        convention = f"calibration: {found or 'unclear'} ({reason}); checked as {'mapped to the model zeros' if use == 'old' else 'stored'}"
+        convention = describe(found, reason) + ("; shifted to the model's zeros for this check" if use == "old" else "")
         if use == "old":
             logs_rad = to_model(logs_rad, names)
     logs_deg = [{"t": log["t"], "commands": log["commands"] * 180 / math.pi, "angles": log["angles"] * 180 / math.pi} for log in logs_rad]
@@ -483,7 +483,7 @@ def main(argv=None):
                      ("data", f"{len(logs)} episode(s), {samples} samples, {fps:.1f} fps from the timestamps{stated}"),
                      ("units", f"{units}{'' if proven else ' (not proven)'}; values below in degrees"
                       + (" (normalized: about one unit per degree with a 200 deg range)" if units == "normalized" else "")),
-                     ("calibration", convention and convention.split(": ", 1)[1])]))
+                     ("calibration", convention)]))
     print(ui.section("Per joint"))
     print(table(rows, bool(args.model)))
     items = verdicts(rows, units, proven, why, fps, args.model)
