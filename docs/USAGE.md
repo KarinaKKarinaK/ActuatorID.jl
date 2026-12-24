@@ -32,6 +32,38 @@ for LeKiwi's arm `--arm lekiwi`, which is the SO-101 file. `--arm koch` is the K
 default with `--servos dynamixel`), and `--arm path/to/arm.toml` takes any description written by
 `validation/mujoco_arm.py`.
 
+## Passport: one page per arm
+
+```sh
+actuatorid-passport --port /dev/ttyACM0 --model so101_new_calib.xml --out my_arm          # records one pose, about a minute
+actuatorid-passport --port /dev/ttyACM0 --full --out my_arm                               # the three-pose plan, about three minutes
+actuatorid-passport a.csv b.csv c.csv d.csv --out my_arm                                  # logs you have; the last is kept out
+actuatorid-passport --hf-dataset user/repo --units degrees --model so101_new_calib.xml --out their_arm
+```
+
+It runs `actuatorid-calibrate` (same recording, same fit, same files: `my_arm.toml`, `my_arm.xml`, the Isaac Lab,
+mjlab and Genesis files, the ranges) and then writes two more:
+
+- `my_arm_passport.html`: one self-contained page. Arm and servos, the fitted values per joint in plain terms
+  (stiffness, velocity gain, damping, friction, torque limit, delay, acceleration limit) with their standard
+  errors, the error on the log kept out for no model, the stock model (`--model`), `library:sts3215-community`
+  and the fit, a bar chart of those, the most moved joint over time, a "what this means" line per joint and
+  the export commands.
+- `my_arm_passport.toml`: the summary. Date, arm, the values with their standard errors and the held-out
+  errors. `load_values` reads it and `actuatorid-drift` compares two of them.
+
+"What this means" places each joint's delay, stiffness and friction against the middle half (25th to 75th
+percentile) of the own fits of the 60 public arms in `benchmark/results/public_arms.md`, for example
+`delay 27 ms, higher than the middle half of 60 public arms (0 to 10 ms)`. Those arms are teleoperation
+datasets at 30 to 60 fps; logs recorded with `--port` run at 200 Hz and pin a higher stiffness, so a
+stiffness above theirs is expected for your own recording. The spread ships as
+`actuatorid/public_arms.toml`, made by `benchmark/public_spread.py`.
+
+`--before old_passport.toml` adds a drift section (as `actuatorid-drift`, below). `--share` prints, and adds
+to the page, the steps to contribute the passport to
+[karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values) as a pull request
+with `hf upload ... --create-pr`. The command itself uploads nothing.
+
 ## Use measured values, nothing to record
 
 **Using an SO-100 or SO-101 in MuJoCo, nothing to record?** Use values measured on a real arm. Plain
@@ -330,6 +362,29 @@ are on the narrow side, so the floors are what keep small changes from being cal
 first: if `my_arm.toml` scores about as well as today's fit on today's log, the arm is the one
 you calibrated. If a joint is marked DRIFT and its held-out error also grew, recalibrate with the
 full plan.
+
+### Drift since an earlier fit, from a script
+
+```sh
+actuatorid-drift my_arm_passport.toml today_passport.toml               # two files, no fitting, no Julia
+actuatorid-drift my_arm.toml --logs a.csv b.csv c.csv d.csv --out today  # fits today's logs first
+```
+
+One line per value that moved, then a summary, for example:
+
+```
+elbow_flex: kp 9% higher than on 2026-12-15 (18.5, was 17; beyond the 3 sigma band)
+wrist_flex: delay 8.0 ms longer than on 2026-12-15 (18 ms, was 10 ms; beyond the 3 sigma band)
+2 of 4 values with error bars drifted; 2 without error bars not judged
+```
+
+The exit code is 1 if a value drifted and 0 if none did, so `actuatorid-drift ... || echo recalibrate` works
+in a script. The rule is `drift.compare`, as above: a change counts when it is beyond `--sigmas` (default 3)
+standard errors and above `--relative` (default 15%) or `--delay-ms` (default 3 ms). A passport file keeps
+its fit's standard errors, so between two passports the band is both errors combined, as in ActuatorID.jl's
+`drift(before, after)`; a plain values file has none, so only today's count. The earlier fit's date comes
+from the passport, or from the file's last change. Values with no finite error bar (the acceleration limit,
+or a value the logs do not pin down) are listed as not judged.
 
 ## Firmware-emulating model (Feetech, opt-in)
 

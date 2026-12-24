@@ -1,0 +1,72 @@
+# Spread of the own fits of the 60 public SO-100/SO-101 arms of benchmark/results/public_arms.md (2026-12-23),
+# made by benchmark/public_spread.py. Teleoperation at 30 to 60 fps: kp of shoulder_lift and elbow_flex is loosely pinned.
+[metadata]
+n_arms = 60
+date = "2026-12-23"
+source = "benchmark/results/public_arms.md"
+
+[[joint]]
+name = "shoulder_pan"
+kp = [14.17, 16.21, 17.57]
+kv = [0.6457, 0.7885, 0.9167]
+damping = [0.09694, 0.2213, 0.2888]
+friction = [0.08198, 0.1149, 0.1574]
+limit = [0.943, 1.026, 1.026]
+delay = [0.001599, 0.01224, 0.02156]
+armature = [0.0002623, 0.001468, 0.008057]
+acceleration_arms = 35
+
+[[joint]]
+name = "shoulder_lift"
+kp = [9.713, 14.04, 17.13]
+kv = [0.3754, 0.6196, 0.8194]
+damping = [0.1623, 0.2743, 0.3301]
+friction = [0.235, 0.3213, 0.3997]
+limit = [1.152, 1.222, 1.439]
+delay = [1.367e-09, 0.0005343, 0.009568]
+armature = [0.0002623, 0.001468, 0.008057]
+acceleration_arms = 33
+
+[[joint]]
+name = "elbow_flex"
+kp = [12.82, 15.43, 23.71]
+kv = [0.5165, 0.6954, 1.148]
+damping = [0.1529, 0.217, 0.2892]
+friction = [0.3202, 0.4029, 0.5896]
+limit = [1.076, 1.2, 1.484]
+delay = [1.948e-07, 0.0002366, 0.009634]
+armature = [0.0002623, 0.001468, 0.008057]
+acceleration_arms = 35
+
+[[joint]]
+name = "wrist_flex"
+kp = [11.88, 17.62, 25.37]
+kv = [0.6331, 0.8219, 1.18]
+damping = [0.09541, 0.1923, 0.2863]
+friction = [0.1137, 0.168, 0.3519]
+limit = [0.6363, 0.8814, 0.9094]
+delay = [2.474e-05, 0.004888, 0.01663]
+armature = [0.0002623, 0.001468, 0.008057]
+acceleration_arms = 33
+
+[[joint]]
+name = "wrist_roll"
+kp = [15.29, 17.21, 20.34]
+kv = [0.7752, 0.8534, 1.119]
+damping = [0.1139, 0.1766, 0.2794]
+friction = [0.07962, 0.1127, 0.1693]
+limit = [0.5069, 0.8426, 0.8426]
+delay = [0.002372, 0.009917, 0.02035]
+armature = [0.0002623, 0.001468, 0.008057]
+acceleration_arms = 34
+
+[[joint]]
+name = "gripper"
+kp = [5.922, 10.33, 12.68]
+kv = [0.01887, 0.3292, 0.7296]
+damping = [0.02966, 0.11, 0.1905]
+friction = [0.3049, 0.5952, 0.7357]
+limit = [0.5881, 0.8224, 1.125]
+delay = [4.43e-11, 3.438e-06, 0.0002771]
+armature = [0.0002623, 0.001468, 0.008057]
+acceleration_arms = 32

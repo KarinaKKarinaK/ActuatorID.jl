@@ -28,9 +28,11 @@ actuatorid-lerobot = "actuatorid.lerobot:main"
 actuatorid-export = "actuatorid.export:main"
 actuatorid-calibrate = "actuatorid.calibrate:main"
 actuatorid-check = "actuatorid.check:main"
+actuatorid-passport = "actuatorid.passport:main"
+actuatorid-drift = "actuatorid.drift:main"
 
 [project.urls]
 Homepage = "https://github.com/KarinaKKarinaK/ActuatorID.jl"
 
 [tool.setuptools.package-data]
-actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml", "so101_calibrated.toml", "so101_ranges.toml", "so100.toml", "koch.toml", "koch_start.toml", "presets/*.toml", "library/*.toml"]
+actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml", "so101_calibrated.toml", "so101_ranges.toml", "so100.toml", "koch.toml", "koch_start.toml", "public_arms.toml", "presets/*.toml", "library/*.toml"]

@@ -182,12 +182,20 @@ def fit_each(args, logs, joints, acceleration):
                                                          tolerance=1e-6, errors=False, separately=True)]
 
 
-def main(argv=None):
+def main(argv=None, keep=None):
     """Command line entry point of `actuatorid-calibrate`: record or read logs, fit the arm and write the calibrated model. Run with `--help` for every option.
+
+    `keep`, a dict, gets the parsed arguments, the logs, the fit and the acceleration limits, for commands built on
+    this one (`actuatorid-passport`, `actuatorid-drift`).
 
     Example:
 
         actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
+
+        from actuatorid.calibrate import main
+        state = {}
+        main(["a.csv", "b.csv", "c.csv", "--out", "my_arm"], keep=state)
+        state["result"]["joints"][0]["stderr"]["delay"]   # s
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs; the last log is the test")
@@ -400,6 +408,8 @@ def main(argv=None):
         copy = Path(args.model).with_name(out.name + "_model.xml")
         delays = write_calibrated(args.model, copy, f"{out}.toml")
         print(f"wrote {copy}" + (f"; this MuJoCo has no actuator delay, hold commands back by (s): {[round(d, 4) for d in delays]}" if any(delays) else ", delays included"))
+    if keep is not None:
+        keep.update(args=args, logs=logs, names=names, result=result, acceleration=acceleration, calibration=calibration)
 
 
 def firmware(args, logs, start, names, reference=None, stock=None):

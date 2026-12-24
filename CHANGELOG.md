@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `actuatorid-passport`: one command that fits an arm (or logs, or a Hub dataset) and writes a one-page HTML passport and a TOML summary, comparing each joint with 60 public arms (`benchmark/public_spread.py`, fits in `benchmark/results/public_arms_fits/`); `--share` prints how to contribute the values by pull request. `actuatorid-drift`: compares two fits and prints what moved, with exit code 1 on drift.
+
 - `actuatorid.sim.firmware_controller(model, values)`: run the firmware model in a MuJoCo step loop (plain numpy), matching `simulate_firmware` to 2e-16 rad on independent hinges. `actuatorid-export` now names this and `sim2servo run --firmware` when given a firmware values file.
 
 - Opt-in firmware-emulating model for Feetech STS3215 arms (`fit_firmware`, `simulate_firmware`; `actuatorid-calibrate --actuator firmware [--registers FILE]`): the servo's own 1 kHz integer-count loop with P, D, dead zone, bias and torque limit from the register values, only the motor fitted. 0.6 to 0.8 mrad closer on the follower's locked test logs and 6.7 to 7.0 against 20.6 mrad after halving P with no refit, one run per setting (`benchmark/results/firmware.md`). No MuJoCo or Isaac Lab export; the default model is unchanged.

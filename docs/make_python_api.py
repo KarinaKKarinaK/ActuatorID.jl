@@ -18,6 +18,8 @@ MODULES = [
     ("actuatorid.lerobot", "LeRobot datasets and calibration files. Command line: `actuatorid-lerobot`."),
     ("actuatorid.calibrate", "Record, fit and write a calibrated model in one command. Command line: `actuatorid-calibrate`."),
     ("actuatorid.check", "Check a dataset before fitting, no Julia needed. Command line: `actuatorid-check`."),
+    ("actuatorid.passport", "A one-page report of an arm's fit, to keep or share. Command line: `actuatorid-passport`."),
+    ("actuatorid.drift", "Has the arm drifted since an earlier fit? Command line: `actuatorid-drift`."),
 ]
 
 

@@ -32,7 +32,7 @@ jobs:
       - name: Python docstring examples
         run: |
           pip install -e python
-          python -c "import doctest, importlib, sys; sys.exit(sum(doctest.testmod(importlib.import_module('actuatorid.' + m)).failed for m in ('sim', 'export', 'check', 'lerobot', 'calibrate')))"
+          python -c "import doctest, importlib, sys; sys.exit(sum(doctest.testmod(importlib.import_module('actuatorid.' + m)).failed for m in ('sim', 'export', 'check', 'lerobot', 'calibrate', 'passport', 'drift')))"
       - uses: julia-actions/setup-julia@v2
         with:
           version: "1"

@@ -1,0 +1,72 @@
+[[joint]]
+name = "shoulder_pan"
+kp = 31.90121149
+kv = 0.4943406717
+damping = 0.07566153309
+friction = 0.432869723
+limit = 1.026325117
+delay = 0.07278197188
+armature = 0.02853093871
+kp_load = 0
+heldout_mrad = 6.509039617
+
+[[joint]]
+name = "shoulder_lift"
+kp = 9.86874098
+kv = 0.7330362438
+damping = 0.3181063659
+friction = 0.3994868288
+limit = 1.437592502
+delay = 0.01867947564
+armature = 0.02853093871
+kp_load = 0
+heldout_mrad = 57.21562247
+
+[[joint]]
+name = "elbow_flex"
+kp = 11.736946
+kv = 0.6428390787
+damping = 0.4798993769
+friction = 0.4298231782
+limit = 1.695851653
+delay = 0.02985426858
+armature = 0.02853093871
+kp_load = 0
+heldout_mrad = 14.75868804
+
+[[joint]]
+name = "wrist_flex"
+kp = 7.831660692
+kv = 0.8065560954
+damping = 0.1251510482
+friction = 0.06716012611
+limit = 0.4420989911
+delay = 0.008327294109
+armature = 0.02853093871
+kp_load = 0
+heldout_mrad = 5.255981107
+
+[[joint]]
+name = "wrist_roll"
+kp = 10.85806125
+kv = 0.7680967859
+damping = 0.1713348484
+friction = 0.1306197306
+limit = 0.8426131192
+delay = 0.02630760503
+armature = 0.02853093871
+kp_load = 0
+heldout_mrad = 2.613222606
+
+[[joint]]
+name = "gripper"
+kp = 8.853958278
+kv = 0.572106261
+damping = 2.31389746e-06
+friction = 0.6014860699
+limit = 0.865771681
+delay = 5.643234854e-14
+armature = 0.02853093871
+kp_load = 0
+heldout_mrad = 86.34498055
+

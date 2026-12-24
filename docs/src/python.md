@@ -994,14 +994,22 @@ Example:
 ### `actuatorid.calibrate.main`
 
 ```python
-def main(argv=None)
+def main(argv=None, keep=None)
 ```
 
 Command line entry point of `actuatorid-calibrate`: record or read logs, fit the arm and write the calibrated model. Run with `--help` for every option.
 
+`keep`, a dict, gets the parsed arguments, the logs, the fit and the acceleration limits, for commands built on
+this one (`actuatorid-passport`, `actuatorid-drift`).
+
 Example:
 
     actuatorid-calibrate --record /dev/ttyACM0 --out my_arm --model so101_new_calib.xml
+
+    from actuatorid.calibrate import main
+    state = {}
+    main(["a.csv", "b.csv", "c.csv", "--out", "my_arm"], keep=state)
+    state["result"]["joints"][0]["stderr"]["delay"]   # s
 
 ### `actuatorid.calibrate.firmware`
 
@@ -1264,3 +1272,246 @@ Command line entry point of `actuatorid-check`: check a dataset before fitting, 
 Example:
 
     actuatorid-check --hf-dataset user/so101_dataset
+
+## `actuatorid.passport`
+
+A one-page report of an arm's fit, to keep or share. Command line: `actuatorid-passport`.
+
+### `actuatorid.passport.load_spread`
+
+```python
+def load_spread(path=PUBLIC)
+```
+
+The public arms' spread: ({joint: {value: [25th, 50th, 75th percentile], "acceleration\_arms": count}}, number of arms).
+
+Example:
+
+    >>> from actuatorid.passport import load_spread
+    >>> spread, arms = load_spread()
+    >>> arms, len(spread["elbow_flex"]["delay"])
+    (60, 3)
+
+### `actuatorid.passport.meaning`
+
+```python
+def meaning(name, values, spread, arms)
+```
+
+Plain sentences on one joint's fit next to the public arms: delay, stiffness and friction against the middle
+half of their fits, and the acceleration limit. `values` is a joint's values ({"delay": 0.023, ...}).
+
+Example:
+
+    >>> from actuatorid.passport import meaning
+    >>> spread = {"elbow_flex": {"delay": [0.010, 0.012, 0.015], "kp": [9.0, 14.0, 17.0], "acceleration_arms": 30}}
+    >>> meaning("elbow_flex", {"delay": 0.023, "kp": 15.0}, spread, 60)[:2]
+    ['delay 23 ms, higher than the middle half of 60 public arms (10 to 15 ms)', 'stiffness 15 N m/rad, inside the middle half of 60 public arms (9 to 17)']
+    >>> meaning("elbow_flex", {"delay": 0.023}, spread, 60)[-1]
+    'no acceleration limit found; 30 of 60 public arms have one on this joint'
+
+### `actuatorid.passport.score`
+
+```python
+def score(arm, names, joints, acceleration, test, model=None, community=True)
+```
+
+Error on the log kept out, mrad RMS per joint, and the simulated angles, for: no model (the command as the angle),
+this arm's fit, library:sts3215-community (`community=True`) and the stock MuJoCo model `model` (a .xml path).
+
+Example:
+
+    from actuatorid.passport import score
+
+    errors, traces = score(arm, names, result["joints"], acceleration, logs[-1], "so101_new_calib.xml")
+    errors["fitted"][2], errors["stock"][2]   # elbow_flex, mrad
+
+### `actuatorid.passport.save_summary`
+
+```python
+def save_summary(summary, path)
+```
+
+Write a passport summary (see `summary`) as TOML; `actuatorid.load_values` and `actuatorid-drift` read it.
+
+Example:
+
+    >>> import os, tempfile
+    >>> from actuatorid.passport import save_summary
+    >>> from actuatorid.sim import load_values
+    >>> path = os.path.join(tempfile.mkdtemp(), "arm_passport.toml")
+    >>> save_summary({"metadata": {"date": "2026-12-24", "arm": "so101"}, "joints": [{"name": "elbow_flex",
+    ...     "values": {"kp": 15.0, "delay": 0.023}, "stderr": {"kp": 0.4, "delay": math.inf}, "heldout": {"fitted": 9.1}}]}, path)
+    >>> load_values(path)["elbow_flex"]["stderr"]
+    {'kp': 0.4, 'delay': inf}
+
+### `actuatorid.passport.bars`
+
+```python
+def bars(errors, names, keys)
+```
+
+An SVG bar chart of the held-out error per joint, one bar per entry of `keys` in `errors`.
+
+Example:
+
+    >>> from actuatorid.passport import bars
+    >>> bars({"none": [40.0, 30.0], "fitted": [10.0, 8.0]}, ["elbow_flex", "gripper"], ["none", "fitted"]).count("<rect")
+    4
+
+### `actuatorid.passport.trace`
+
+```python
+def trace(t, series, width=900, height=240, points=800)
+```
+
+An SVG line chart of angles over time; `series` maps a key of COLORS (or "measured") to one column of angles, rad.
+
+Example:
+
+    >>> import numpy as np
+    >>> from actuatorid.passport import trace
+    >>> t = np.linspace(0, 10, 2000)
+    >>> trace(t, {"measured": np.sin(t), "fitted": np.sin(t - 0.01)}).count("<polyline")
+    2
+
+### `actuatorid.passport.share_steps`
+
+```python
+def share_steps(path, name)
+```
+
+The steps to contribute a passport to the public values dataset through a pull request. Nothing is uploaded here.
+
+Example:
+
+    >>> from actuatorid.passport import share_steps
+    >>> "--create-pr" in share_steps("my_arm_passport.toml", "my_arm")
+    True
+
+### `actuatorid.passport.page`
+
+```python
+def page(summary, errors, traces, test, names, drift_lines=None, share=None)
+```
+
+The passport as one self-contained HTML page (a string): no scripts, no files to load.
+
+Example:
+
+    from actuatorid.passport import page
+
+    Path("my_arm_passport.html").write_text(page(summary, errors, traces, logs[-1], names))
+
+### `actuatorid.passport.main`
+
+```python
+def main(argv=None)
+```
+
+Command line entry point of `actuatorid-passport`: fit through actuatorid-calibrate, then write the passport page
+and summary. Returns 0, or what actuatorid-calibrate returned if it stopped early. Run with `--help` for every option.
+
+Example:
+
+    actuatorid-passport hardware/logs/so101_arm_*.csv --out my_arm --before old_passport.toml --share
+
+## `actuatorid.drift`
+
+Has the arm drifted since an earlier fit? Command line: `actuatorid-drift`.
+
+### `actuatorid.drift.compare`
+
+```python
+def compare(joints, reference, k=2.0, relative=0.15, delay=0.003)
+```
+
+One row per joint and value both sides have: (joint, key, fitted, reference, change %, stderr, drifted).
+
+`joints` is `fit_arm(...)["joints"]`, `reference` {joint: {key: value}} as `sim.load_values`
+returns it. Change % is None when the reference is 0 (below 1e-9) or either side is not finite. Drifted is
+True or False when today's standard error is finite, None when it is not (no error bar, as for
+the acceleration limit, or a value the log does not pin down). A flag also needs a change above
+`relative` of the reference value, or above `delay` seconds for the delay (3 physics steps of 1 ms).
+A reference joint with a "stderr" table (a passport file) widens the band: the two errors are combined, as in
+ActuatorID.jl's `drift`.
+
+Example:
+
+    >>> from actuatorid.drift import compare
+    >>> today = [{"name": "elbow_flex", "values": {"kp": 20.0}, "stderr": {"kp": 0.5}}]
+    >>> compare(today, {"elbow_flex": {"kp": 16.0}})[0][4:]
+    (25.0, 0.5, True)
+    >>> compare(today, {"elbow_flex": {"kp": 16.0, "stderr": {"kp": 2.0}}})[0][6]   # 4 within 2 x 2.06
+    False
+
+### `actuatorid.drift.table`
+
+```python
+def table(rows, k=2.0)
+```
+
+`compare`'s rows as a markdown table, flagged rows marked DRIFT, unjudged ones '?'.
+
+### `actuatorid.drift.load`
+
+```python
+def load(path)
+```
+
+An earlier values or passport file: ({joint: values}, the day it was fitted). The day is the passport's date,
+else the file's last change.
+
+Example:
+
+    from actuatorid.drift import load
+
+    values, day = load("my_arm_passport.toml")
+    day                                       # "2026-12-15"
+
+### `actuatorid.drift.as_joints`
+
+```python
+def as_joints(values)
+```
+
+A values or passport file, as `load_values` reads it, in the shape of `fit_arm(...)["joints"]` (with the passport's
+standard errors, if any), for `compare`.
+
+Example:
+
+    >>> from actuatorid.drift import as_joints
+    >>> as_joints({"elbow_flex": {"name": "elbow_flex", "kp": 15.0, "heldout_mrad": 9.0, "stderr": {"kp": 0.4}}})
+    [{'name': 'elbow_flex', 'values': {'kp': 15.0}, 'stderr': {'kp': 0.4}}]
+
+### `actuatorid.drift.lines`
+
+```python
+def lines(rows, day, k=3.0)
+```
+
+`compare`'s rows as plain sentences: one per value that drifted, then a line on the rest.
+
+Example:
+
+    >>> from actuatorid.drift import lines
+    >>> rows = [("elbow_flex", "kp", 18.5, 17.0, 8.8, 0.3, True), ("elbow_flex", "delay", 0.021, 0.013, 61.5, 0.001, True),
+    ...         ("gripper", "kp", 17.0, 17.0, 0.0, 0.1, False), ("gripper", "acceleration", 40.0, 40.0, 0.0, float("nan"), None)]
+    >>> print("\n".join(lines(rows, "2026-12-15")))
+    elbow_flex: kp 9% higher than on 2026-12-15 (18.5, was 17; beyond the 3 sigma band)
+    elbow_flex: delay 8.0 ms longer than on 2026-12-15 (21 ms, was 13 ms; beyond the 3 sigma band)
+    2 of 3 values with error bars drifted; 1 without error bars not judged
+
+### `actuatorid.drift.main`
+
+```python
+def main(argv=None)
+```
+
+Command line entry point of `actuatorid-drift`: compare today's fit with an earlier one. Returns 1 if a value drifted,
+0 if none did (2 for a usage error), for scripts. Run with `--help` for every option.
+
+Example:
+
+    actuatorid-drift my_arm_passport.toml today_passport.toml
+    actuatorid-drift my_arm_passport.toml --logs a.csv b.csv c.csv d.csv --out today || echo "recalibrate"

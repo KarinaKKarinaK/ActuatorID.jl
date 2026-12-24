@@ -83,6 +83,16 @@ pip install "actuatorid[lerobot,mujoco]"
 actuatorid-calibrate --hf-dataset user/so101_dataset --units degrees --compare so101_new_calib.xml --out their_arm
 ```
 
+One page per arm, to keep or share: `actuatorid-passport` records (or reads logs, or a Hub dataset), fits and
+writes `my_arm_passport.html` with the fitted stiffness, friction, delay and acceleration limit per joint, the error
+against the stock model and `library:sts3215-community`, and how each joint compares with 60 public arms. Weeks
+later, `actuatorid-drift` says what changed, with an exit code for scripts:
+
+```sh
+actuatorid-passport --port /dev/ttyACM0 --model so101_new_calib.xml --out my_arm   # about a minute at one pose
+actuatorid-drift my_arm_passport.toml today_passport.toml                          # exits 1 if a value drifted
+```
+
 Or in the browser, nothing to install: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)
 
 ## Install
