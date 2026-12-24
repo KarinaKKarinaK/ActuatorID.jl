@@ -49,6 +49,14 @@ Back to the [README](../README.md). The short version is in the README's [Limits
   (teleoperated, 30 Hz) it never shows, so fit it (`fit_acceleration`, `--acceleration fit`)
   rather than assume it ([table](../hardware/results/presets_acceleration.md)). A policy trained without the ramp fails with it: in MuJoCo the
   best one goes from 2.3 to 59 mrad. Train with it (`learned_policy.py lm ... VALUES^39.0`).
+- **A fast sweep at one pose does not carry to another.** On the follower's `high_steps` test logs
+  shoulder_lift is off by 17 to 20 mrad, almost all of it in the last 2 s, where the sweep reaches
+  2 to 3 Hz at the high pose and the shoulder runs near its torque limit. The train logs sweep only at
+  the mid and side poses, so the torque limit and damping are not pinned there. Adding one high-pose
+  sweep from the other session brings `high_steps` from 13 to 7 or 8 mrad (shoulder 30 to 14) but costs
+  0.05 to 0.2 mrad on random logs, which is why `--record` has no high-pose sweep. A gain that falls with
+  gravity torque (`kp_load`) and a different torque limit alone do not fix it
+  ([notes](../benchmark/results/firmware.md#caveats)).
 - **Whole-arm fits take link masses as known.** Where gravity is too weak to give the
   torque scale, the rotor inertia has to be given, as on the Koch arm.
 - **Joint limits are not modelled.** Keep test moves away from them.

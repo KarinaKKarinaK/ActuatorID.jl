@@ -91,8 +91,11 @@ out until it is refitted.
 - One run per register setting, and no stock-register run from the same session: no interval and no
   floor for the register table.
 - The gain on normal logs is small. The follower test logs score about 9 mrad against 3.5 on
-  validation: shoulder_lift sits at 17 to 20 mrad on `high_steps` for both models, an offset neither
-  fixes. Both models stay 3 to 8 times above the noise floor.
+  validation: shoulder_lift sits at 17 to 20 mrad on `high_steps` for both models. It is not an offset
+  (mean 6 of 29 mrad), sag or a session difference: it sits in the last 2 s, a 2 to 3 Hz sweep at the
+  high pose, a move the train logs make only at the mid and side poses. Fitted with the other session's
+  `high_steps` added, the default model scores 7.3 and 8.0 mrad on `high_steps` (from 13.8 and 13.1);
+  adding a random log instead changes nothing. Both models stay 3 to 8 times above the noise floor.
 - Two test logs per arm on three of the four arms.
 - The fit is slower than the default model's; in the research runs 1.5 to 3 times on the same logs.
 - The D refresh period (10 ticks) was chosen on validation logs; register 81 may set it and was not read.
