@@ -247,6 +247,72 @@ Example:
     >>> ramp(np.array([1.0, -1.0]))
     array([ 0.00048, -0.00048])
 
+### `actuatorid.sim.load_firmware_values`
+
+```python
+def load_firmware_values(values)
+```
+
+Registers and motor values of a firmware-model values file, without Julia: a dict with `names`,
+`joints` (one dict of FirmwareServo values per joint) and `registers` (lists, as `fit_firmware` returns).
+Also takes what `actuatorid.load_firmware` or `fit_firmware` returns.
+
+Example:
+
+    from actuatorid.sim import load_firmware_values
+
+    fitted = load_firmware_values("my_arm.toml")
+    fitted["registers"]["P"], fitted["joints"][0]["tau"]
+
+### `actuatorid.sim.FirmwareController`
+
+```python
+class FirmwareController(model, values, names=None)
+```
+
+The firmware-emulating servo model in a MuJoCo step loop: the STS3215's own 1 kHz position loop,
+as `actuatorid.simulate_firmware` runs it, turning position targets into motor torques.
+Make it with `firmware_controller`, which has the details.
+
+### `actuatorid.sim.firmware_controller`
+
+```python
+def firmware_controller(model, values, names=None)
+```
+
+Run the firmware-emulating servo model in MuJoCo, for training and running policies on it.
+
+`values` is a firmware-model values file (`actuatorid-calibrate --actuator firmware`,
+`save_firmware`) or what `load_firmware` returns; `names` the joints to drive (default: the
+file's). Each of those joints needs a MuJoCo joint and an actuator of the same name; the actuator
+is turned into a torque motor in `model`, and the joint gets the fitted armature, damping (plus
+kemf, which MuJoCo then integrates implicitly) and friction loss. The model timestep must be
+1 ms or 1 ms divided by a whole number. Plain numpy: no Julia.
+
+The returned controller, called with the data and the position targets before every mj\_step,
+runs the STS3215 loop at its 1 kHz tick as `simulate_firmware` does: acceleration ramp, delay,
+whole encoder counts, dead zone, P\*e/4 + D\*de/8 with de refreshed every d\_period ticks,
+start-force bias, torque limit, then motor torque clamp(tau\*duty - kemf\*v, +-limit) at the
+nominal voltage. Targets are held between calls, as a servo holds its goal. `control.duty` is
+the last drive (-1 to 1). Call `control.reset(data)` after each reset of `data`.
+
+Damping and friction are MuJoCo's (simulate\_firmware smooths Coulomb friction with tanh), and its
+own rigid-body dynamics replace simulate\_firmware's, so the two agree to rounding only where
+those match; see python/test\_firmware\_sim.py.
+
+Example:
+
+    import mujoco
+    from actuatorid.sim import firmware_controller
+
+    model = mujoco.MjModel.from_xml_path("so101_new_calib.xml")
+    model.opt.timestep = 0.001
+    data = mujoco.MjData(model)
+    control = firmware_controller(model, "my_arm.toml")
+    for _ in range(1000):                 # in a gym env: inside step(), once per physics step
+        control(data, action)             # targets in the file's joint order, rad
+        mujoco.mj_step(model, data)
+
 ### `actuatorid.sim.DelayedCommands`
 
 ```python

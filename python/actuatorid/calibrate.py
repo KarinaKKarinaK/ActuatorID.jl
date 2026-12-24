@@ -410,7 +410,7 @@ def firmware(args, logs, start, names, reference=None, stock=None):
         actuatorid-calibrate logs/*.csv --actuator firmware --out my_arm   # writes my_arm.toml only
     """
     import actuatorid
-    from .sim import FIRMWARE_ONLY
+    from .sim import FIRMWARE_ONLY, FIRMWARE_SIM
 
     result = actuatorid.fit_firmware(args.arm, logs[:-1], start, registers=args.registers, window=10.0, iterations=40)
     test = logs[-1]
@@ -438,7 +438,7 @@ def firmware(args, logs, start, names, reference=None, stock=None):
     out = Path(args.out)
     actuatorid.save_firmware(result, f"{out}.toml")
     print(f"wrote {out}.toml (firmware model: simulate with actuatorid.simulate_firmware). No .xml, Isaac Lab, mjlab, Genesis or ranges "
-          f"files: {FIRMWARE_ONLY}")
+          f"files: {FIRMWARE_ONLY}. {FIRMWARE_SIM}")
     return 0
 
 

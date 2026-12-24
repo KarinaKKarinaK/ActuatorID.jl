@@ -355,8 +355,8 @@ dead_ccw = [3, 3, 3, 3, 3, 3]
 CSVs with `voltage_<joint>` columns (`--record --telemetry`) give the measured supply voltage to the fit.
 It writes `my_arm.toml` only (`model = "firmware"`, a `[registers]` table, one `[[joint]]` per joint).
 There is no `.xml`, Isaac Lab, mjlab, Genesis or ranges file: those simulators have no such loop, and
-`actuatorid-export` and `load_values` refuse the file with that reason. `--model` and `--acceleration`
-are refused with it too (the ramp comes from the registers).
+`load_values` refuses the file with that reason; `actuatorid-export` refuses it and names the two ways to
+simulate it in MuJoCo (below). `--model` and `--acceleration` are refused with it too (the ramp comes from the registers).
 
 From Python:
 
@@ -368,6 +368,36 @@ actuatorid.save_firmware(result, "my_arm.toml")
 fitted = actuatorid.load_firmware("my_arm.toml")
 angles = actuatorid.simulate_firmware("so101.toml", fitted["joints"], log["t"], log["commands"], registers=fitted["registers"])
 ```
+
+### In MuJoCo, for training and running policies
+
+The loop runs next to the physics, not in the model file. `actuatorid.sim.firmware_controller` (plain
+numpy, no Julia) turns each joint's actuator into a torque motor and sets its torque from the position
+targets before every `mj_step`:
+
+```python
+import mujoco
+from actuatorid.sim import firmware_controller
+
+model = mujoco.MjModel.from_xml_path("so101_new_calib.xml")
+model.opt.timestep = 0.001                   # the loop ticks at 1 kHz: 1 ms, or 1 ms / n
+data = mujoco.MjData(model)
+control = firmware_controller(model, "my_arm.toml")
+while running:                               # e.g. inside a gym env's step()
+    control(data, targets)                   # rad, in the file's joint order; held between calls
+    mujoco.mj_step(model, data)
+control.reset(data)                          # after every mj_resetData
+```
+
+Each joint needs a MuJoCo joint and actuator of the same name (`names=` picks a subset). The joint gets
+the fitted armature, damping plus `kemf` (so MuJoCo integrates the back-EMF implicitly) and friction loss;
+the motor torque is `clamp(tau * duty - kemf * v, ±limit)` at the nominal voltage. With MuJoCo's Euler
+integrator it matches `simulate_firmware` to 2e-16 rad over 1.2 s on two independent hinges
+(`python/test_firmware_sim.py`). On an arm the rigid-body dynamics are MuJoCo's, and friction is MuJoCo's
+friction loss where `simulate_firmware` smooths it with `tanh`, so the two then differ by more than rounding.
+
+[sim2servo](https://github.com/KarinaKKarinaK/sim2servo) runs the same loop in C++ in its MuJoCo backend:
+`Robot("so101", model="so101_1ms.xml", firmware="my_arm.toml")` or `sim2servo run --firmware my_arm.toml`.
 
 What it gives, on our SO-101 follower (`benchmark/results/firmware.md`): 0.6 to 0.8 mrad less error than
 the default model on the locked test logs of two sessions, and after a register change with no refit,
@@ -475,6 +505,6 @@ result = fit_arm(arm, [fast, (; held..., arm = loaded)]; tie_armature = true, ho
 | `explore_live` | the slider view as a native window, running the full model (`using GLMakie` first) |
 | `solver = :stick_slip` | whole-arm steps as MuJoCo takes them: held commands, static friction that stops a joint dead. With the firmware ramp it is closer on step moves (8.0 against 9.0 mrad in MuJoCo) and further off with a payload (9.1 against 7.3) |
 | `mujoco_xml`, `urdf_xml`, `save_servos` | export |
-| `fit_firmware`, `simulate_firmware`, `FirmwareRegisters` | the opt-in firmware model of a Feetech servo, see above; `save_firmware`, `load_firmware`, `load_registers` for its files |
+| `fit_firmware`, `simulate_firmware`, `FirmwareRegisters` | the opt-in firmware model of a Feetech servo, see above; `save_firmware`, `load_firmware`, `load_registers` for its files; `actuatorid.sim.firmware_controller` runs it in MuJoCo |
 
 No log yet? `julia --project examples/quickstart.jl` makes one with known values and fits it.

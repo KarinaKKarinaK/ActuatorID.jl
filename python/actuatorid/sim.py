@@ -10,6 +10,9 @@
 The command delay goes into the model as MuJoCo's actuator `delay` (MuJoCo 3.5 and
 newer). On older versions it comes back from `calibrated_model` for `DelayedCommands`.
 
+A firmware-model values file (`actuatorid-calibrate --actuator firmware`) has no MuJoCo actuator
+form; `firmware_controller` runs its servo loop in a MuJoCo step loop instead.
+
 Or write a calibrated copy of the model file, for tools that load an XML:
 
     python -m actuatorid.sim so101_new_calib.xml so101_calibrated.xml
@@ -72,7 +75,11 @@ def load_values(values=SO101_VALUES):
 
 # why a firmware-model fit has no MuJoCo, Isaac Lab, mjlab or Genesis form
 FIRMWARE_ONLY = ("the firmware model's integer-count servo loop, dead zone, start-force bias and D refreshed every few ticks have no "
-                 "faithful MuJoCo, Isaac Lab, mjlab or Genesis form, so it is not exported; fit the default model (no --actuator) to export")
+                 "MuJoCo actuator, Isaac Lab, mjlab or Genesis form, so it is not exported; fit the default model (no --actuator) to export")
+# how to simulate one in MuJoCo all the same
+FIRMWARE_SIM = ("To simulate it in MuJoCo, run its servo loop next to the physics: with sim2servo, Robot(robot, model=xml, firmware=path) "
+                "or `sim2servo run --firmware path`; or in your own step loop, control = actuatorid.sim.firmware_controller(model, path), "
+                "then control(data, targets) before every mujoco.mj_step")
 
 
 def save_values(joints, path):
@@ -338,6 +345,177 @@ class FirmwareRamp:
         self.speed += np.clip(wanted - self.speed, -a * h, a * h)
         self.goal = np.where(limited, self.goal + self.speed * h, command)
         return self.goal.copy()
+
+
+def load_firmware_values(values):
+    """Registers and motor values of a firmware-model values file, without Julia: a dict with `names`,
+    `joints` (one dict of FirmwareServo values per joint) and `registers` (lists, as `fit_firmware` returns).
+    Also takes what `actuatorid.load_firmware` or `fit_firmware` returns.
+
+    Example:
+
+        from actuatorid.sim import load_firmware_values
+
+        fitted = load_firmware_values("my_arm.toml")
+        fitted["registers"]["P"], fitted["joints"][0]["tau"]
+    """
+    if isinstance(values, dict):
+        joints = values["joints"]
+        registers = values.get("registers")
+        if registers is None:
+            raise ValueError("the firmware values need their registers")
+        return {"names": [j["name"] for j in joints], "joints": [dict(j.get("values", j)) for j in joints], "registers": registers}
+    with open(values, "rb") as file:
+        data = tomllib.load(file)
+    if data.get("model") != "firmware":
+        raise ValueError(f"{values} holds no firmware-model values (model = \"firmware\"); use calibrated_model for the default model")
+    registers = data.get("registers", {})
+    for key in ("P", "D", "bias", "dead_cw", "dead_ccw", "torque_limit", "acceleration"):
+        if len(registers.get(key, [])) != len(data["joint"]):
+            raise ValueError(f"{values}: [registers] needs one {key} per joint")
+    return {"names": [j["name"] for j in data["joint"]], "joints": [{k: v for k, v in j.items() if k != "name"} for j in data["joint"]],
+            "registers": registers}
+
+
+FIRMWARE_TICK = 0.001  # s: the STS3215 position loop runs at 1 kHz
+
+
+class FirmwareController:
+    """The firmware-emulating servo model in a MuJoCo step loop: the STS3215's own 1 kHz position loop,
+    as `actuatorid.simulate_firmware` runs it, turning position targets into motor torques.
+    Make it with `firmware_controller`, which has the details.
+    """
+
+    def __init__(self, model, values, names=None):
+        import mujoco
+
+        fitted = load_firmware_values(values)
+        names = list(fitted["names"] if names is None else names)
+        index = [fitted["names"].index(name) for name in names]
+        h = model.opt.timestep
+        self.steps_per_tick = round(FIRMWARE_TICK / h)
+        if self.steps_per_tick < 1 or abs(self.steps_per_tick * h - FIRMWARE_TICK) > 1e-9:
+            raise ValueError(f"the firmware model ticks at 1 kHz: set the MuJoCo timestep to 1 ms or 1 ms divided by a whole number, not {h} s")
+        if any(fitted["registers"].get("I", [0])):
+            raise ValueError("register I must be 0: the firmware model has no integral term")
+        self.address, self.motor = motors(model, names)
+        self.dof = [model.jnt_dofadr[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)] for name in names]
+        reg = fitted["registers"]
+        pick = lambda key, kind=int: np.array([kind(reg[key][i]) for i in index])  # noqa: E731
+        self.P, self.D, self.bias = pick("P"), pick("D"), pick("bias")
+        self.dead_cw, self.dead_ccw, self.torque_limit = pick("dead_cw"), pick("dead_ccw"), pick("torque_limit")
+        self.acceleration = pick("acceleration", float)
+        self.d_period, self.counts = int(reg.get("d_period", 10)), float(reg.get("counts", 4096 / (2 * math.pi)))
+        joint = lambda key: np.array([float(fitted["joints"][i][key]) for i in index])  # noqa: E731
+        self.tau, self.kemf, self.limit, delay = joint("tau"), joint("kemf"), joint("limit"), joint("delay")
+        ticks = delay / FIRMWARE_TICK
+        self.whole = np.floor(ticks + 1e-9).astype(int)
+        self.part = np.where(ticks - self.whole < 1e-9, 0.0, ticks - self.whole)
+        self.history = np.zeros((int(self.whole.max(initial=0)) + 2, len(names)))
+        for k, (dof, motor) in enumerate(zip(self.dof, self.motor)):
+            # the motor drives the joint directly; MuJoCo integrates damping and kemf implicitly as joint damping
+            model.dof_armature[dof], model.dof_damping[dof] = joint("armature")[k], joint("damping")[k] + self.kemf[k]
+            model.dof_frictionloss[dof] = joint("friction")[k]
+            model.actuator_dyntype[motor], model.actuator_gaintype[motor] = mujoco.mjtDyn.mjDYN_NONE, mujoco.mjtGain.mjGAIN_FIXED
+            model.actuator_biastype[motor] = mujoco.mjtBias.mjBIAS_NONE
+            model.actuator_gainprm[motor] = 0.0
+            model.actuator_gainprm[motor, 0] = 1.0
+            model.actuator_biasprm[motor] = 0.0
+            model.actuator_gear[motor] = [1, 0, 0, 0, 0, 0]
+            model.actuator_ctrllimited[motor] = model.actuator_forcelimited[motor] = 0
+            if hasattr(model, "actuator_delay"):
+                model.actuator_delay[motor] = 0.0  # the values carry their own delay
+        self.duty = np.zeros(len(names))
+        self.torque = np.zeros(len(names))
+        self.started = False
+
+    def reset(self, data):
+        """Start over from the joints' current angles. Call after every reset of `data`."""
+        self.goal = np.array(data.qpos[self.address], dtype=float)
+        self.speed = np.zeros_like(self.goal)
+        self.last, self.change = np.zeros_like(self.goal), np.zeros_like(self.goal)
+        self.ticks, self.steps, self.started = 0, 0, True
+        self.fresh = True
+
+    def tick(self, target, position, velocity):
+        """One 1 kHz tick of the loop: the motor torque of every joint, N m, for targets and the measured state."""
+        h, target = FIRMWARE_TICK, np.asarray(target, dtype=float)
+        # the acceleration ramp: this tick uses the goal reached so far, then moves it toward the target
+        a, limited = self.acceleration, np.isfinite(self.acceleration)
+        ramped = np.where(limited, self.goal, target)
+        a = np.where(limited, a, 1.0)
+        gap = target - self.goal
+        wanted = np.sign(gap) * np.minimum(np.sqrt(2 * a * np.abs(gap)), np.abs(gap) / h)
+        self.speed = np.where(limited, self.speed + np.clip(wanted - self.speed, -a * h, a * h), 0.0)
+        self.goal = np.where(limited, self.goal + self.speed * h, self.goal)
+        # the delay, interpolated between ticks; before the first tick the goal is the first one
+        n, cols = len(self.history), np.arange(len(ramped))
+        if self.fresh:
+            self.history[:] = ramped
+        self.history[self.ticks % n] = ramped
+        recent = self.history[(self.ticks + n - self.whole) % n, cols]
+        w = 1.0 - self.part
+        delayed = np.where(self.part > 0, (1.0 - w) * self.history[(self.ticks + n - self.whole - 1) % n, cols] + w * recent, recent)
+        # the loop, in whole encoder counts (np.rint rounds half to even, as Julia's round)
+        raw = np.rint(delayed * self.counts) - np.rint(np.asarray(position, dtype=float) * self.counts)
+        e = raw - np.clip(raw, -self.dead_ccw, self.dead_cw)
+        if self.fresh:
+            self.last = e.copy()
+        if self.ticks % self.d_period == 0:
+            self.change, self.last = e - self.last, e
+        out = self.P * e / 4 + self.D * self.change / 8
+        out = np.clip(out + self.bias * np.sign(out), -self.torque_limit, self.torque_limit)
+        self.duty = out / 1000
+        self.torque = np.clip(self.tau * self.duty - self.kemf * np.asarray(velocity, dtype=float), -self.limit, self.limit)
+        self.ticks, self.fresh = self.ticks + 1, False
+        return self.torque
+
+    def __call__(self, data, targets):
+        """Set the motors' `data.ctrl` for position `targets` (rad, one per joint); call before every mj_step."""
+        if not self.started:
+            self.reset(data)
+        if self.steps % self.steps_per_tick == 0:
+            velocity = data.qvel[self.dof]
+            torque = self.tick(targets, data.qpos[self.address], velocity)
+            data.ctrl[self.motor] = torque + self.kemf * velocity  # the joint damping holds kemf
+        self.steps += 1
+
+
+def firmware_controller(model, values, names=None):
+    """Run the firmware-emulating servo model in MuJoCo, for training and running policies on it.
+
+    `values` is a firmware-model values file (`actuatorid-calibrate --actuator firmware`,
+    `save_firmware`) or what `load_firmware` returns; `names` the joints to drive (default: the
+    file's). Each of those joints needs a MuJoCo joint and an actuator of the same name; the actuator
+    is turned into a torque motor in `model`, and the joint gets the fitted armature, damping (plus
+    kemf, which MuJoCo then integrates implicitly) and friction loss. The model timestep must be
+    1 ms or 1 ms divided by a whole number. Plain numpy: no Julia.
+
+    The returned controller, called with the data and the position targets before every mj_step,
+    runs the STS3215 loop at its 1 kHz tick as `simulate_firmware` does: acceleration ramp, delay,
+    whole encoder counts, dead zone, P*e/4 + D*de/8 with de refreshed every d_period ticks,
+    start-force bias, torque limit, then motor torque clamp(tau*duty - kemf*v, +-limit) at the
+    nominal voltage. Targets are held between calls, as a servo holds its goal. `control.duty` is
+    the last drive (-1 to 1). Call `control.reset(data)` after each reset of `data`.
+
+    Damping and friction are MuJoCo's (simulate_firmware smooths Coulomb friction with tanh), and its
+    own rigid-body dynamics replace simulate_firmware's, so the two agree to rounding only where
+    those match; see python/test_firmware_sim.py.
+
+    Example:
+
+        import mujoco
+        from actuatorid.sim import firmware_controller
+
+        model = mujoco.MjModel.from_xml_path("so101_new_calib.xml")
+        model.opt.timestep = 0.001
+        data = mujoco.MjData(model)
+        control = firmware_controller(model, "my_arm.toml")
+        for _ in range(1000):                 # in a gym env: inside step(), once per physics step
+            control(data, action)             # targets in the file's joint order, rad
+            mujoco.mj_step(model, data)
+    """
+    return FirmwareController(model, values, names)
 
 
 class DelayedCommands:

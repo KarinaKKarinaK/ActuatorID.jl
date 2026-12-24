@@ -69,7 +69,7 @@ for attempt in (lambda: sim.load_values(path), lambda: isaaclab(path)):
     try:
         attempt()
     except ValueError as problem:
-        assert "no faithful MuJoCo" in str(problem), problem
+        assert "no MuJoCo actuator" in str(problem), problem
     else:
         raise AssertionError("a firmware values file was exported")
 print(f"firmware model from Python: fit rmse {1000 * np.sqrt(np.mean(np.square(result['rmse']))):.2f} mrad, values file round trip ok")

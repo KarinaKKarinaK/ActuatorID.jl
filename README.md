@@ -134,7 +134,8 @@ the firmware ramp.
 opt-in model of the STS3215's own position loop, with P, D, dead zone and torque limit taken from the register values
 (stock STS3215 defaults, or `--registers FILE`) and only the motor fitted. On two follower sessions it was 0.6 to 0.8 mrad closer on the locked test logs, and after halving P
 with no refit it predicted the arm at 6.7 to 7.0 mrad against 20.6 for the default model (one run per setting). It has no MuJoCo or Isaac Lab
-form, so nothing is exported ([results](benchmark/results/firmware.md)).
+actuator form, so nothing is exported ([results](benchmark/results/firmware.md)); to train or run policies on it in MuJoCo,
+`actuatorid.sim.firmware_controller(model, "my_arm.toml")` runs the loop in your step loop, or sim2servo's `--firmware`.
 
 Presets for six more arms, domain randomization ranges, drift checks and the Julia API are
 in [docs/USAGE.md](docs/USAGE.md).

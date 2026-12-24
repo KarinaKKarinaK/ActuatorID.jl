@@ -30,7 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .sim import SO101_VALUES, load_values
+from .sim import FIRMWARE_ONLY, FIRMWARE_SIM, SO101_VALUES, load_values
 
 SO101_RANGES = Path(__file__).parent / "so101_ranges.toml"
 VALUES = ("kp", "kv", "damping", "friction", "limit", "delay", "armature")
@@ -420,6 +420,15 @@ def set_values(model, values):
     return delays
 
 
+def _is_firmware(path):
+    """Whether a values file holds firmware-model values (model = "firmware")."""
+    try:
+        with open(path, "rb") as file:
+            return tomllib.load(file).get("model") == "firmware"
+    except (OSError, tomllib.TOMLDecodeError):
+        return False  # a preset or library name, or an unreadable file: load_values reports it
+
+
 def main():
     """Command line entry point of `actuatorid-export`: write Isaac Lab, mjlab or Genesis configs. Run with `--help` for every option.
 
@@ -451,6 +460,9 @@ def main():
     spread.add_argument("--out", required=True)
     sub.add_parser("library", help="list the shipped values per servo and arm role")
     args = parser.parse_args()
+    for path in [args.values] if isinstance(getattr(args, "values", None), (str, Path)) else getattr(args, "values", None) or []:
+        if _is_firmware(path):
+            parser.error(f"{path} holds firmware-model values: {FIRMWARE_ONLY}. {FIRMWARE_SIM}")
     if args.command == "isaaclab":
         print(isaaclab(args.values, args.dt, args.ranges, args.kind, args.vin, args.kp_fw, args.acceleration), end="")
     elif args.command == "mjlab":
