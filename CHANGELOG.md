@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Command line: aligned tables with units, a closing summary in calibrate and passport, check findings and drift values as tables with ok/warn/fail/drift words; results on stdout, progress and Julia setup on stderr, colour only on a terminal (`NO_COLOR`, `FORCE_COLOR`), `--quiet`, option groups and examples in every `--help`. calibrate also scores `library:sts3215-community` on the log kept out.
+- User errors (missing file, bad flags, port not found, firmware file given to export) print `error:` and `hint:` and exit 2 with no traceback; a failed recording on a bad port now exits 2 instead of 1.
+
 - `fit_arm`: a value at a bound (a delay at 0) or one the logs cannot tell apart (kv and damping when the torque limit is never reached) now gets an infinite error bar of its own instead of making every error bar infinite, so `actuatorid-drift` judges the other values again.
 
 - `actuatorid-passport`: one command that fits an arm (or logs, or a Hub dataset) and writes a one-page HTML passport and a TOML summary, comparing each joint with 60 public arms (`benchmark/public_spread.py`, fits in `benchmark/results/public_arms_fits/`); `--share` prints how to contribute the values by pull request. `actuatorid-drift`: compares two fits and prints what moved, with exit code 1 on drift.

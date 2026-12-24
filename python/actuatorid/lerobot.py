@@ -31,7 +31,6 @@ install needed; `actuatorid-calibrate --lerobot-id my_arm` uses it for the servo
 of each servo's stored limits and, for LeRobot files, `--range-deg`.
 """
 
-import argparse
 import json
 import math
 import os
@@ -39,6 +38,8 @@ import tomllib
 from pathlib import Path
 
 import numpy as np
+
+from . import ui
 
 HERE = Path(__file__).parent
 
@@ -179,10 +180,12 @@ def check(arm, values_file, logs, tolerance):
         from actuatorid.lerobot import check, episodes
 
         status = check("arm.toml", "my_arm.toml", episodes("file-001.parquet"), 1.5)
-        # prints | Joint | At fit time | Now | | per joint, CHECK where now > 1.5 times the error at fit time
+        # prints a table per joint, status warn where now > 1.5 times the error at fit time
         status                                # 0 if no joint got worse, else 1
     """
     import actuatorid
+
+    ui.start_julia()
     from actuatorid.core import _SERVO
 
     from .sim import load_values
@@ -196,19 +199,20 @@ def check(arm, values_file, logs, tolerance):
         squares += np.sum((model - log["angles"]) ** 2, axis=0)
         samples += len(log["t"])
     worse = []
-    print(f"replayed {len(logs)} episodes with {values_file}, mrad RMS")
-    print("| Joint | At fit time | Now | |")
-    print("|---|---|---|---|")
+    rows = []
     for (name, joint), square in zip(table.items(), squares):
         now, before = 1000 * float(np.sqrt(square / samples)), joint.get("heldout_mrad")
         # a 1 mrad floor, so a joint fitted to near zero is not flagged for noise
         flag = before is not None and now > tolerance * max(before, 1.0)
         worse += [name] if flag else []
-        print(f"| {name} | {'' if before is None else f'{before:.1f}'} | {now:.1f} | {'CHECK' if flag else ''} |")
-    print(f"worse than {tolerance} times the fit: {', '.join(worse)}; refit or check those servos" if worse else "no joint got worse")
+        rows.append([name, "" if before is None else f"{before:.1f}", f"{now:.1f}", ui.mark("warn" if flag else "ok")])
+    print(ui.section(f"Replayed {len(logs)} episode(s) with {values_file}") + "\n"
+          + ui.table(["joint", "at fit time", "now", "status"], rows, units=["", "mrad", "mrad", ""]))
+    print("\n" + (f"worse than {tolerance:g} times the fit: {', '.join(worse)}; refit or check those servos" if worse else "no joint got worse"))
     return 1 if worse else 0
 
 
+@ui.command
 def main():
     """Command line entry point of `actuatorid-lerobot`: fit an arm to a LeRobot dataset. Run with `--help` for every option.
 
@@ -216,7 +220,11 @@ def main():
 
         actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml
     """
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = ui.ArgumentParser(description=__doc__.split("\n")[0], quiet=True,
+                               epilog="examples:\n"
+                                      "  actuatorid-lerobot file-000.parquet --units normalized --range-deg 200 --out so101_actuators\n"
+                                      "  actuatorid-lerobot file-000.parquet --units degrees --out my_arm --model so101_new_calib.xml\n"
+                                      "  actuatorid-lerobot file-001.parquet --check my_arm.toml   # has a joint got worse?")
     parser.add_argument("parquet", help="episode or chunk file of the dataset")
     parser.add_argument("--out", required=True, help="path of the .xml and .toml to write, without the ending")
     parser.add_argument("--episodes", type=int, nargs="+", default=None, help="episodes to use (default: all in the file); the last one is the test")
@@ -232,9 +240,13 @@ def main():
     if args.units == "normalized" and args.range_deg is None:
         parser.error("--units normalized needs --range-deg")
 
-    import actuatorid  # starts Julia, so only after the arguments are checked
+    ui.header("actuatorid-lerobot")
+    import actuatorid  # Julia starts on the first fit, only after the arguments are checked
 
-    logs = episodes(args.parquet, args.units, args.range_deg, args.episodes)
+    try:
+        logs = episodes(args.parquet, args.units, args.range_deg, args.episodes)
+    except (OSError, ValueError) as problem:
+        ui.fail(*ui.problem(problem))
     if args.check:
         return check(args.arm, args.check, logs, args.tolerance)
     if len(logs) < 2:
@@ -248,31 +260,36 @@ def main():
     test = logs[-1]
     model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=acceleration)
     rms = lambda values: 1000 * float(np.sqrt(np.mean(values**2)))
-    print(f"fitted {len(logs) - 1} episodes; error on the episode kept out, mrad RMS")
-    print("| Joint | No model | Fitted | kp | delay, ms |")
-    print("|---|---|---|---|---|")
+    rows = []
     for i, joint in enumerate(result["joints"]):
         error = rms(model[:, i] - test["angles"][:, i])
         joint["values"]["heldout_mrad"] = error  # for --check later; the fit ignores it
         if np.isfinite(acceleration[i]):
             joint["values"]["acceleration"] = acceleration[i]  # a note: simulate with FirmwareRamp
-        print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {error:.1f} | "
-              f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
+        rows.append([joint["name"], f"{rms(test['commands'][:, i] - test['angles'][:, i]):.1f}", f"{error:.1f}",
+                     f"{joint['values']['kp']:.1f}", ui.ms(joint["values"]["delay"])])
+    print(ui.section(f"Error on the episode kept out, fitted on {len(logs) - 1} episode(s)") + "\n"
+          + ui.table(["joint", "no model", "fitted", "kp", "delay"], rows, units=["", "mrad", "mrad", "N m/rad", "ms"],
+                     footer=[["all joints", f"{rms(test['commands'] - test['angles']):.1f}", f"{rms(model - test['angles']):.1f}", "", ""]]))
     Path(f"{args.out}.xml").write_text(result["mujoco_xml"])
     from .sim import save_values
 
     save_values(result["joints"], f"{args.out}.toml")
-    print(f"wrote {args.out}.xml and {args.out}.toml")
+    wrote, notes = [f"{args.out}.xml (joint and actuator lines to paste into the model)", f"{args.out}.toml (values)"], []
     if args.model:
         from .sim import write_calibrated
 
         copy = Path(args.model).with_name(Path(args.out).name + "_model.xml")
         delays = write_calibrated(args.model, copy, f"{args.out}.toml")
+        wrote.insert(0, f"{copy} (calibrated model)")
         if any(delays):
-            print(f"wrote {copy}; this MuJoCo has no actuator delay, so hold each command back by (s): {[round(d, 4) for d in delays]}")
-            print("in Python: actuatorid.DelayedCommands(delays, model.opt.timestep)")
+            notes.append(("delays", f"this MuJoCo has no actuator delay: hold each command back by (s) {[round(d, 4) for d in delays]}\n"
+                                    "in Python: actuatorid.DelayedCommands(delays, model.opt.timestep)"))
         else:
-            print(f"wrote {copy}, delays included; call actuatorid.sim.prime(model, data) after each reset")
+            notes.append(("reset", "delays included; call actuatorid.sim.prime(model, data) after each reset"))
+    print(ui.section("Summary") + "\n" + ui.fields([("held-out error", f"{rms(model - test['angles']):.1f} mrad RMS (no model {rms(test['commands'] - test['angles']):.1f})"),
+                                                     ("wrote", "\n".join(wrote)), *notes,
+                                                     ("next", f"actuatorid-lerobot <a new recording>.parquet --check {args.out}.toml   (later: has a joint got worse?)")]))
 
 
 if __name__ == "__main__":

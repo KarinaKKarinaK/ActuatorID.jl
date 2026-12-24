@@ -871,7 +871,7 @@ Example:
     from actuatorid.lerobot import check, episodes
 
     status = check("arm.toml", "my_arm.toml", episodes("file-001.parquet"), 1.5)
-    # prints | Joint | At fit time | Now | | per joint, CHECK where now > 1.5 times the error at fit time
+    # prints a table per joint, status warn where now > 1.5 times the error at fit time
     status                                # 0 if no joint got worse, else 1
 
 ### `actuatorid.lerobot.main`
@@ -1010,6 +1010,38 @@ Example:
     state = {}
     main(["a.csv", "b.csv", "c.csv", "--out", "my_arm"], keep=state)
     state["result"]["joints"][0]["stderr"]["delay"]   # s
+
+### `actuatorid.calibrate.rms`
+
+```python
+def rms(error)
+```
+
+RMS of an error in rad, in mrad.
+
+### `actuatorid.calibrate.score_community`
+
+```python
+def score_community(args, names, test)
+```
+
+The angles library:sts3215-community predicts on the log kept out, or None off the SO-100/SO-101 joints.
+
+### `actuatorid.calibrate.results_table`
+
+```python
+def results_table(joints, test, model, other, label, community, key, unit, show, title)
+```
+
+The held-out error per joint against no model, the compared values or stock model and the community values, as a table.
+
+### `actuatorid.calibrate.summary`
+
+```python
+def summary(joints, test, model, other, label, community, wrote, extra, next_step)
+```
+
+The closing block: the held-out error against the others, the files written, notes and the command to run next.
 
 ### `actuatorid.calibrate.firmware`
 
@@ -1250,16 +1282,17 @@ Example:
 def table(rows, model=False)
 ```
 
-The per joint numbers of `analyze` as a Markdown table, with the model column when `model` is set.
+The per joint numbers of `analyze` as an aligned table with a units line, with the model column when `model` is set.
 
 Example:
 
     from actuatorid.check import analyze, table
 
     print(table(analyze(logs, names, 30.0)))
-    # | Joint | Command | State | Range gap, deg | At limit | Offset, deg | Delay, ms |
-    # |---|---|---|---|---|---|---|
-    # | shoulder_pan | -60.0 to 60.0 | -60.0 to 60.0 | 0.0 | 0.0% |  | 107 |
+    #   joint         command        state          range gap  at limit  offset  delay
+    #                 deg            deg            deg        %         deg     ms
+    #   ------------  -------------  -------------  ---------  --------  ------  -----
+    #   shoulder_pan  -60.0 to 60.0  -60.0 to 60.0        0.0       0.0             107
 
 ### `actuatorid.check.main`
 
@@ -1451,7 +1484,19 @@ Example:
 def table(rows, k=2.0)
 ```
 
-`compare`'s rows as a markdown table, flagged rows marked DRIFT, unjudged ones '?'.
+`compare`'s rows as an aligned table (value, unit, before, after, change, verdict) and a closing line.
+The verdict is drift, ok, or n/a for a value without a finite error bar, which is not judged.
+
+Example:
+
+    >>> from actuatorid.drift import table
+    >>> print(table([("elbow_flex", "kp", 18.5, 16.0, 15.6, 0.3, True), ("elbow_flex", "delay", 0.021, 0.020, 5.0, 0.001, False)]))
+      joint       value  unit     before  after  change  verdict
+      ----------  -----  -------  ------  -----  ------  -------
+      elbow_flex  kp     N m/rad      16   18.5    +16%  drift
+      elbow_flex  delay  ms         20.0   21.0     +5%  ok
+    <BLANKLINE>
+    drifted: elbow_flex
 
 ### `actuatorid.drift.load`
 

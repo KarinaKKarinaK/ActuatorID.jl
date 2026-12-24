@@ -32,13 +32,13 @@ Normalized data is read as -100 to 100 over --range-deg (default 200, so about o
 degree). Exit code 1 if any item is FAIL, else 0.
 """
 
-import argparse
 import json
 import math
 from pathlib import Path
 
 import numpy as np
 
+from . import ui
 from .convention import RANGES, detect, to_model
 
 HERE = Path(__file__).parent
@@ -384,31 +384,29 @@ def verdicts(rows, units, proven, why, fps, model=None):
 
 
 def table(rows, model=False):
-    """The per joint numbers of `analyze` as a Markdown table, with the model column when `model` is set.
+    """The per joint numbers of `analyze` as an aligned table with a units line, with the model column when `model` is set.
 
     Example:
 
         from actuatorid.check import analyze, table
 
         print(table(analyze(logs, names, 30.0)))
-        # | Joint | Command | State | Range gap, deg | At limit | Offset, deg | Delay, ms |
-        # |---|---|---|---|---|---|---|
-        # | shoulder_pan | -60.0 to 60.0 | -60.0 to 60.0 | 0.0 | 0.0% |  | 107 |
+        #   joint         command        state          range gap  at limit  offset  delay
+        #                 deg            deg            deg        %         deg     ms
+        #   ------------  -------------  -------------  ---------  --------  ------  -----
+        #   shoulder_pan  -60.0 to 60.0  -60.0 to 60.0        0.0       0.0             107
     """
     def pair(p):
         return f"{p[0]:.1f} to {p[1]:.1f}"
 
-    def num(v, fmt):
-        return "" if v is None or math.isnan(v) else fmt.format(v)
-
-    lines = ["| Joint | Command | State | Range gap, deg | At limit | Offset, deg | Delay, ms |" + (" Outside model |" if model else ""),
-             "|---|---|---|---|---|---|---|" + ("---|" if model else "")]
-    for r in rows:
-        lines.append(f"| {r['name']} | {pair(r['command'])} | {pair(r['state'])} | {r['gap']:.1f} | {100 * r['at_limit']:.1f}% | "
-                     f"{num(r['offset'], '{:+.1f}')} | {num(r['delay_ms'], '{:.0f}')} |" + (f" {num(r['outside'] and 100 * r['outside'], '{:.1f}%')} |" if model else ""))
-    return "\n".join(lines)
+    body = [[r["name"], pair(r["command"]), pair(r["state"]), f"{r['gap']:.1f}", f"{100 * r['at_limit']:.1f}",
+             ui.num(r["offset"], "{:+.1f}"), ui.num(r["delay_ms"], "{:.0f}")] + ([ui.num(r["outside"] and 100 * r["outside"], "{:.1f}")] if model else [])
+            for r in rows]
+    return ui.table(["joint", "command", "state", "range gap", "at limit", "offset", "delay"] + (["outside model"] if model else []), body,
+                    units=["", "deg", "deg", "deg", "%", "deg", "ms"] + (["%"] if model else []))
 
 
+@ui.command
 def main(argv=None):
     """Command line entry point of `actuatorid-check`: check a dataset before fitting, no Julia needed. Run with `--help` for every option.
 
@@ -416,17 +414,22 @@ def main(argv=None):
 
         actuatorid-check --hf-dataset user/so101_dataset
     """
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = ui.ArgumentParser(description="Check a LeRobot dataset or CSV logs for problems a dynamics fit cannot fix, before fitting. No Julia needed.",
+                               quiet=True, epilog="Exits 1 if an item fails, else 0.\n\nexamples:\n"
+                                                  "  actuatorid-check --hf-dataset user/repo --episodes 0 1 2 3\n"
+                                                  "  actuatorid-check file-000.parquet --model so101_new_calib.xml\n"
+                                                  "  actuatorid-check log1.csv log2.csv log3.csv")
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs (t, command_<joint>, angle_<joint>, radians)")
-    parser.add_argument("--hf-dataset", metavar="REPO", default=None, help="a LeRobot dataset on the Hugging Face Hub, such as user/repo; "
+    data = parser.add_argument_group("data")
+    data.add_argument("--hf-dataset", metavar="REPO", default=None, help="a LeRobot dataset on the Hugging Face Hub, such as user/repo; "
                         "needs pip install 'actuatorid[lerobot]'")
-    parser.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to check (default: the first 10)")
-    parser.add_argument("--units", choices=["degrees", "normalized", "radians"], default=None, help="the data's units, if known (default: inferred)")
-    parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized data: calibrated range of the joints, "
+    data.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to check (default: the first 10)")
+    data.add_argument("--units", choices=["degrees", "normalized", "radians"], default=None, help="the data's units, if known (default: inferred)")
+    data.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized data: calibrated range of the joints, "
                         "one value or one per joint (default 200, gripper 100)")
-    parser.add_argument("--calibration", choices=["auto", "old", "new"], default="auto", help="LeRobot's calibration convention of "
+    data.add_argument("--calibration", choices=["auto", "old", "new"], default="auto", help="LeRobot's calibration convention of "
                         "SO-100/SO-101 degrees data: old (before 0.2) is mapped to the model's zeros; auto (default) maps when detected")
-    parser.add_argument("--model", default=None, help="MuJoCo model of the arm: also count samples past its joint ranges (needs mujoco)")
+    parser.add_argument_group("model").add_argument("--model", default=None, help="MuJoCo model of the arm: also count samples past its joint ranges (needs mujoco)")
     args = parser.parse_args(argv)
     if bool(args.logs) == bool(args.hf_dataset):
         parser.error("give either logs or --hf-dataset REPO")
@@ -442,7 +445,7 @@ def main(argv=None):
         else:
             parser.error("give either parquet files or CSVs, not both")
     except (OSError, ValueError) as problem:
-        parser.error(str(problem))
+        ui.fail(*ui.problem(problem))
     if not logs:
         parser.error("no episodes found")
 
@@ -476,18 +479,20 @@ def main(argv=None):
     source = args.hf_dataset or ", ".join(Path(p).name for p in args.logs)
     stated = f", {info['fps']} fps in meta/info.json" if info.get("fps") else ""
     samples = sum(len(log["t"]) for log in logs)
-    print(f"{source}: {info.get('robot_type', 'robot type not given')}, {len(logs)} episode(s), {samples} samples, {fps:.1f} fps from the timestamps{stated}")
-    print(f"units: {units}{'' if proven else ' (not proven)'}; values below in degrees" + (" (normalized: about one unit per degree with a 200 deg range)" if units == "normalized" else "") + "\n")
-    if convention:
-        print(convention + "\n")
-    print(table(rows, bool(args.model)) + "\n")
+    print(ui.fields([("source", source), ("robot", info.get("robot_type", "not given")),
+                     ("data", f"{len(logs)} episode(s), {samples} samples, {fps:.1f} fps from the timestamps{stated}"),
+                     ("units", f"{units}{'' if proven else ' (not proven)'}; values below in degrees"
+                      + (" (normalized: about one unit per degree with a 200 deg range)" if units == "normalized" else "")),
+                     ("calibration", convention and convention.split(": ", 1)[1])]))
+    print(ui.section("Per joint"))
+    print(table(rows, bool(args.model)))
     items = verdicts(rows, units, proven, why, fps, args.model)
-    for label, status, text in items:
-        print(f"{status:4} {label}: {text}")
+    print(ui.section("Findings"))
+    print(ui.table(["item", "status", "detail"], [[label, ui.mark(status), text] for label, status, text in items]))
     worst = "FAIL" if any(s == "FAIL" for _, s, _ in items) else "WARN" if any(s == "WARN" for _, s, _ in items) else "OK"
-    print({"OK": "\nverdict: OK, nothing found that a fit cannot handle",
-           "WARN": "\nverdict: WARN, fit with care: the items above may skew some joints",
-           "FAIL": "\nverdict: FAIL, fix the items marked FAIL or leave those joints out before fitting"}[worst])
+    print("\n" + ui.fields([("verdict", ui.mark(worst) + {"OK": ": nothing found that a fit cannot handle",
+                                                           "WARN": ": fit with care, the items above may skew some joints",
+                                                           "FAIL": ": fix the items marked fail or leave those joints out before fitting"}[worst])], indent=0))
     return 1 if worst == "FAIL" else 0
 
 

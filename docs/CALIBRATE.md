@@ -39,13 +39,28 @@ Already have logs? Pass them instead of `--record`: LeRobot `.parquet` files, or
 ## 4. Read the result
 
 ```
-| Joint | No model | Fitted | kp | delay, ms |
-...
-| all joints | 59.0 | 9.6 | | |
+Error on the log kept out (<the last log>.csv), fitted on 9 log(s)
+  joint         no model  fitted  community       kp  delay
+                    mrad    mrad       mrad  N m/rad     ms
+  ------------  --------  ------  ---------  -------  -----
+  shoulder_pan      ...
+  ------------  --------  ------  ---------  -------  -----
+  all joints        59.0     9.6        ...
+
+Summary
+  held-out error  9.6 mrad RMS (no model 59.0, community ...)
+  wrote           my_arm_model.xml (calibrated model, delays included)
+                  my_arm.toml (values)
+                  ...
+  next            actuatorid-passport <the same logs> --out my_arm   (a page to keep or share)
 ```
 
-"No model" is how far the arm is from its commands; "Fitted" is how far the calibrated
-simulation is from the arm, on the log kept out. On our two SO-101s the fitted error is 5 to
+Progress (starting Julia, the fit and its time) goes to stderr, the results to stdout, so
+`actuatorid-calibrate ... > result.txt` keeps only the table and the summary; `--quiet` drops the progress.
+
+"no model" is how far the arm is from its commands; "fitted" is how far the calibrated
+simulation is from the arm, on the log kept out; "community" is the same for the values of 52 public
+SO-100/SO-101 datasets (`library:sts3215-community`), unfitted. On our two SO-101s the fitted error is 5 to
 12 mrad. Much higher than that: check the joint names, and that nothing touched the arm.
 
 ## 5. Use it

@@ -20,7 +20,6 @@ The public arms are the own fits of the 60 SO-100/SO-101 datasets of benchmark/r
 (public_arms.toml, made by benchmark/public_spread.py): teleoperation at 30 to 60 fps.
 """
 
-import argparse
 import html
 import math
 import tomllib
@@ -28,6 +27,8 @@ from datetime import date
 from pathlib import Path
 
 import numpy as np
+
+from . import ui
 
 PUBLIC = Path(__file__).parent / "public_arms.toml"
 VALUES_DATASET = "karinakk/actuatorid-values"
@@ -322,6 +323,7 @@ Later, <code>actuatorid-drift {out}_passport.toml today_passport.toml</code> say
 """
 
 
+@ui.command
 def main(argv=None):
     """Command line entry point of `actuatorid-passport`: fit through actuatorid-calibrate, then write the passport page
     and summary. Returns 0, or what actuatorid-calibrate returned if it stopped early. Run with `--help` for every option.
@@ -330,25 +332,32 @@ def main(argv=None):
 
         actuatorid-passport hardware/logs/so101_arm_*.csv --out my_arm --before old_passport.toml --share
     """
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = ui.ArgumentParser(description=__doc__.split("\n")[0], quiet=True,
+                               epilog="examples:\n"
+                                      "  actuatorid-passport a.csv b.csv c.csv d.csv --out my_arm\n"
+                                      "  actuatorid-passport --port /dev/ttyACM0 --out my_arm --before last_month_passport.toml\n"
+                                      "  actuatorid-passport --hf-dataset user/repo --units degrees --model so101_new_calib.xml --out their_arm")
+    data = parser.add_argument_group("input (logs, a recording or a Hugging Face dataset)")
+    fit = parser.add_argument_group("fit")
+    report = parser.add_argument_group("report")
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs, as for actuatorid-calibrate; the last log is kept out and scored")
-    parser.add_argument("--port", default=None, help="record the logs first from the arm on this serial port (actuatorid-calibrate --record --quick)")
-    parser.add_argument("--full", action="store_true", help="with --port: the three-pose plan, about three minutes, instead of one pose")
-    parser.add_argument("--yes", action="store_true", help="with --port, start moving without asking")
-    parser.add_argument("--servos", choices=["feetech", "dynamixel"], default="feetech", help="with --port: feetech (SO-100, SO-101) or dynamixel (Koch)")
-    parser.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset on the Hugging Face Hub instead (needs --units)")
-    parser.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use, the last is kept out")
-    parser.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset")
-    parser.add_argument("--calibration", choices=["auto", "old", "new"], default=None, help="with --hf-dataset: LeRobot's calibration convention")
-    parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints")
-    parser.add_argument("--arm", default=None, help="description of the links: a file, or so101, so100, lekiwi, koch")
-    parser.add_argument("--lerobot-id", default=None, help="the arm's --robot.id in LeRobot: read its calibration")
-    parser.add_argument("--model", default=None, help="the stock MuJoCo model, such as so101_new_calib.xml: also score it as it is (needs mujoco)")
-    parser.add_argument("--before", metavar="TOML", default=None, help="an earlier passport or values file: add a drift section")
-    parser.add_argument("--sigmas", type=float, default=3.0, help="with --before: width of the drift band, in standard errors (default 3)")
-    parser.add_argument("--share", action="store_true", help="print, and add to the page, the steps to contribute the values to "
+    data.add_argument("--port", default=None, help="record the logs first from the arm on this serial port (actuatorid-calibrate --record --quick)")
+    data.add_argument("--full", action="store_true", help="with --port: the three-pose plan, about three minutes, instead of one pose")
+    data.add_argument("--yes", action="store_true", help="with --port, start moving without asking")
+    data.add_argument("--servos", choices=["feetech", "dynamixel"], default="feetech", help="with --port: feetech (SO-100, SO-101) or dynamixel (Koch)")
+    data.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset on the Hugging Face Hub instead (needs --units)")
+    data.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use, the last is kept out")
+    data.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset")
+    data.add_argument("--calibration", choices=["auto", "old", "new"], default=None, help="with --hf-dataset: LeRobot's calibration convention")
+    data.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints")
+    fit.add_argument("--arm", default=None, help="description of the links: a file, or so101, so100, lekiwi, koch")
+    data.add_argument("--lerobot-id", default=None, help="the arm's --robot.id in LeRobot: read its calibration")
+    fit.add_argument("--model", default=None, help="the stock MuJoCo model, such as so101_new_calib.xml: also score it as it is (needs mujoco)")
+    report.add_argument("--before", metavar="TOML", default=None, help="an earlier passport or values file: add a drift section")
+    report.add_argument("--sigmas", type=float, default=3.0, help="with --before: width of the drift band, in standard errors (default 3)")
+    report.add_argument("--share", action="store_true", help="print, and add to the page, the steps to contribute the values to "
                         f"{VALUES_DATASET} by pull request; nothing is uploaded")
-    parser.add_argument("--out", required=True, help="path of the files to write, without the ending")
+    report.add_argument("--out", required=True, help="path of the files to write, without the ending")
     args = parser.parse_args(argv)
     if bool(args.port) + bool(args.logs) + bool(args.hf_dataset) != 1:
         parser.error("give either logs, --port PORT or --hf-dataset REPO")
@@ -360,9 +369,10 @@ def main(argv=None):
         try:
             before, before_date = drift.load(args.before)
         except (OSError, ValueError, KeyError, tomllib.TOMLDecodeError) as problem:
-            parser.error(f"--before {args.before}: {problem}")
+            ui.fail(f"--before {ui.problem(problem)[0]}" if isinstance(problem, OSError) else f"--before {args.before}: {problem}",
+                    "give the my_arm_passport.toml or my_arm.toml of an earlier fit")
 
-    forward = [*args.logs, "--out", args.out, "--servos", args.servos]
+    forward = [*args.logs, "--out", args.out, "--servos", args.servos] + (["--quiet"] if args.quiet else [])
     if args.port:
         forward += ["--record", args.port] + ([] if args.full else ["--quick"]) + (["--yes"] if args.yes else [])
     for flag in ("hf_dataset", "units", "calibration", "arm", "lerobot_id"):
@@ -402,15 +412,20 @@ def main(argv=None):
 
         rows = drift.compare(joints, before, k=args.sigmas)
         drift_lines = drift.lines(rows, before_date, args.sigmas)
-        print(f"\nagainst {args.before}:\n" + "\n".join(drift_lines))
+        print(ui.section(f"Drift since {before_date} ({args.before})") + "\n" + "\n".join("  " + line for line in drift_lines))
     share = share_steps(toml_path, Path(args.out).name) if args.share else None
     Path(html_path).write_text(page(summary, errors, traces, test, names, drift_lines, share))
     spread, arms = load_spread()
-    print(f"\nwhat this means (next to {arms} public arms):")
+    print(ui.section(f"What the values mean, next to {arms} public arms"))
     for joint in joints:
-        print(f"  {joint['name']}: " + "; ".join(meaning(joint["name"], joint["values"], spread, arms)))
+        print(f"  {joint['name']}\n" + "\n".join(f"    {text}" for text in meaning(joint["name"], joint["values"], spread, arms)))
     print("  (the public arms are teleoperation at 30 to 60 fps; logs from --port run at 200 Hz and pin a higher stiffness)")
-    print(f"\nwrote {html_path} (open it in a browser) and {toml_path}")
+    total = errors["all"]
+    against = ", ".join(f"{label} {total[key]:.1f}" for key, label in (("none", "no model"), ("stock", "stock"), ("community", "community")) if key in total)
+    print(ui.section("Passport") + "\n" + ui.fields([
+        ("held-out error", f"{total['fitted']:.1f} mrad RMS ({against})"),
+        ("wrote", f"{html_path} (open it in a browser)\n{toml_path}"),
+        ("next", f"actuatorid-drift {toml_path} --logs <new logs>   (later: has the arm changed?)")]))
     if share:
         print("\n" + share)
     return 0

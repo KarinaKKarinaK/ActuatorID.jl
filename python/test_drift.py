@@ -1,6 +1,7 @@
 """Drift check and arm presets, without Julia: python test_drift.py"""
 
 import math
+import re
 import sys
 import tomllib
 
@@ -27,7 +28,7 @@ assert rows["gripper", "friction"][6] is True  # +20%: beyond the 15% floor
 assert drift.compare(joints, reference, relative=0.3)[-2][6] is False and drift.compare(joints, reference, delay=0.001)[-1][6] is True  # the floors
 assert not drift.compare(joints, reference, k=100)[1][6]  # k widens the band
 text = drift.table(drift.compare(joints, reference))
-assert "| shoulder_pan | friction | 0.08 | 0.05 | +60% | DRIFT |" in text and "drifted: elbow_flex, gripper, shoulder_pan" in text, text
+assert re.search(r"^  shoulder_pan  friction +N m +0\.05 +0\.08 +\+60%  drift$", text, re.M) and "drifted: elbow_flex, gripper, shoulder_pan" in text, text
 print(text)
 
 # every preset loads, has the same joints as its start file, and links that can move

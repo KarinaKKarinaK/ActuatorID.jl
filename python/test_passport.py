@@ -46,12 +46,13 @@ code, text = run(drift.main, [str(tmp / "earlier_passport.toml"), str(tmp / "tod
 assert code == 1, (code, text)
 assert "elbow_flex: kp 9% higher than on 2026-12-15 (18.5, was 17; beyond the 3 sigma band)" in text, text
 assert "wrist_flex: delay 8.0 ms longer than on 2026-12-15 (18 ms, was 10 ms; beyond the 3 sigma band)" in text, text
-assert "wrist_flex: kp" not in text and "friction" not in text  # 0.6%: noise; friction has no finite error bar
+assert "wrist_flex: kp" not in text and "friction" not in text.split("\n\n")[-1]  # 0.6%: noise; friction has no finite error bar
+assert re.search(r"^  wrist_flex  friction +N m +0\.1 +0\.1 +\+0%  n/a$", text, re.M) and re.search(r"^  wrist_flex  delay +ms +10\.0 +18\.0 +\+80%  drift$", text, re.M), text
 assert "2 of 4 values with error bars drifted; 2 without error bars not judged" in text, text
 code, text = run(drift.main, [str(tmp / "earlier_passport.toml"), str(tmp / "today_passport.toml")])  # 9% is under the default 15%
 assert code == 1 and "elbow_flex: kp" not in text and "wrist_flex: delay" in text, text
 code, text = run(drift.main, [str(tmp / "earlier_passport.toml"), str(tmp / "earlier_passport.toml")])
-assert code == 0 and text.startswith("no drift since 2026-12-15: 4 values"), text
+assert code == 0 and text.split("\n\n")[-1].startswith("no drift since 2026-12-15: 4 values"), text
 code, _ = run(drift.main, [str(tmp / "earlier_passport.toml")])
 assert code == 2  # nothing to compare with
 
@@ -114,10 +115,10 @@ for part in ("<h2>Fitted values</h2>", "<h2>What this means</h2>", "public arms"
              "--create-pr", "Hugging Face dataset user/so101_logs", "stock model", "sts3215-community"):
     assert part in page, part
 assert page.count("<svg") == 2 and "<script" not in page and str(tmp) not in page  # self-contained, no local paths
-assert "what this means (next to 60 public arms):" in text and "hf upload" in text and "values with error bars" in text
+assert "What the values mean, next to 60 public arms" in text and "hf upload" in text and "values with error bars" in text
 assert Path(f"{out}.toml").exists() and Path(f"{out}_isaaclab.py").exists()  # actuatorid-calibrate's files too
 code, text = run(drift.main, [f"{out}_passport.toml", f"{out}_passport.toml"])
-assert code == 0 and text.startswith("no drift"), text
+assert code == 0 and "\nno drift since " in text, text
 # a delay at 0 gets no error bar of its own, but leaves the others finite: most values are judged
 judged = int(re.search(r"(\d+) values with error bars compared", text).group(1))
 assert judged >= 7 * len(NAMES) // 2, text

@@ -56,6 +56,7 @@ jobs:
       - run: python python/test_hub.py
       - run: python python/test_convention.py
       - run: python python/test_check.py
+      - run: python python/test_cli.py
       - run: python python/test_community.py
       - run: python python/test_public_arms.py
       - run: python python/test_drift.py

@@ -344,23 +344,23 @@ actuatorid-calibrate --record /dev/ttyACM0 --quick --compare my_arm.toml --out t
 motion, about a minute and a half with the moves between them, then the fit. With `--compare`
 the table scores `my_arm.toml` on today's test log next to today's fit, and a second table gives
 the % change of every value (kp, kv, damping, friction, limit, delay, armature, the acceleration
-limit) against `my_arm.toml`. A change is marked DRIFT only when it is larger than 2 standard
+limit) against `my_arm.toml`. A change is marked drift only when it is larger than 2 standard
 errors of today's fit, so noise is not called drift, and also large enough to matter: above 15%
 for the gains, friction, damping, limit and armature, above 3 ms for the delay
 (`drift.compare(..., relative=0.15, delay=0.003)`); `?` means today's fit has no finite error
 bar for that value (the acceleration limit never has one).
 
 Be careful with what a quick log can say. Its error bars are wider than the full plan's (less
-data, one pose), so a small real change can hide inside them: no DRIFT means "no change this log
+data, one pose), so a small real change can hide inside them: no drift mark means "no change this log
 can see", not "no change". One pose also pins gravity-dependent values less well, so a value can
 move only because the pose differs from the ones `my_arm.toml` was fitted on. The compared file
 has no error bars of its own, so its own error counts as drift too. In a simulated quick check (SO-101 links, library
 values, 1 mrad noise) with wrist_flex friction raised 60% and elbow_flex delay raised 8 ms, both were
-marked DRIFT and nothing else was, with two noise seeds. Without the 15% and 3 ms floors, two
+marked drift and nothing else was, with two noise seeds. Without the 15% and 3 ms floors, two
 unchanged delays were marked too (shoulder_pan +0.5 ms, gripper +1.9 ms): one fit's error bars
 are on the narrow side, so the floors are what keep small changes from being called drift. Trust the held-out errors
 first: if `my_arm.toml` scores about as well as today's fit on today's log, the arm is the one
-you calibrated. If a joint is marked DRIFT and its held-out error also grew, recalibrate with the
+you calibrated. If a joint is marked drift and its held-out error also grew, recalibrate with the
 full plan.
 
 ### Drift since an earlier fit, from a script
@@ -370,16 +370,27 @@ actuatorid-drift my_arm_passport.toml today_passport.toml               # two fi
 actuatorid-drift my_arm.toml --logs a.csv b.csv c.csv d.csv --out today  # fits today's logs first
 ```
 
-One line per value that moved, then a summary, for example:
+A table of every value both files have (`n/a`: no finite error bar, not judged), then one line per value
+that moved and a summary, for example:
 
 ```
+Drift since 2026-12-15 (3 sigma band)
+  joint       value         unit     before  after  change  verdict
+  ----------  ------------  -------  ------  -----  ------  -------
+  elbow_flex  kp            N m/rad      17   18.5     +9%  drift
+  elbow_flex  delay         ms         12.5     13     +4%  ok
+  wrist_flex  kp            N m/rad      20   20.1     +0%  ok
+  wrist_flex  delay         ms           10     18    +80%  drift
+  wrist_flex  friction      N m        0.11   0.12     +9%  n/a
+  wrist_flex  acceleration  rad/s^2      40     40     +0%  n/a
+
 elbow_flex: kp 9% higher than on 2026-12-15 (18.5, was 17; beyond the 3 sigma band)
 wrist_flex: delay 8.0 ms longer than on 2026-12-15 (18 ms, was 10 ms; beyond the 3 sigma band)
 2 of 4 values with error bars drifted; 2 without error bars not judged
 ```
 
 The exit code is 1 if a value drifted and 0 if none did, so `actuatorid-drift ... || echo recalibrate` works
-in a script. The rule is `drift.compare`, as above: a change counts when it is beyond `--sigmas` (default 3)
+in a script (2 for a usage error such as a missing file). The rule is `drift.compare`, as above: a change counts when it is beyond `--sigmas` (default 3)
 standard errors and above `--relative` (default 15%) or `--delay-ms` (default 3 ms). A passport file keeps
 its fit's standard errors, so between two passports the band is both errors combined, as in ActuatorID.jl's
 `drift(before, after)`; a plain values file has none, so only today's count. The earlier fit's date comes

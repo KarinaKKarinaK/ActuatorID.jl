@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import math
+import re
 import tempfile
 from pathlib import Path
 
@@ -50,7 +51,12 @@ def run(args):
 
 
 def status(text, item):
-    return next(line.split()[0] for line in text.splitlines() if line[5:].startswith(item + ":"))
+    """The status of a Findings row, upper case: "  range gap    fail  wrist_flex ..." gives "FAIL"."""
+    return next(m.group(1).upper() for m in re.finditer(rf"^  {item}  +(ok|warn|fail)  ", text, re.M))
+
+
+def detail(text, item):
+    return next(m.group(1) for m in re.finditer(rf"^  {item}  +(?:ok|warn|fail)  +(.*)$", text, re.M))
 
 
 def logs_for(folder, **joint_kwargs):
@@ -87,8 +93,8 @@ def test_range_gap_and_limit():
         code, text = run(logs_for(folder, wrist_flex={"top": 40.0}))
         assert code == 1, text
         assert status(text, "range gap") == "FAIL" and "wrist_flex command passes the follower" in text, text
-        assert status(text, "at limit") == "FAIL" and "shoulder_lift" not in text.split("at limit:")[1].split("\n")[0], text
-        assert "verdict: FAIL" in text
+        assert status(text, "at limit") == "FAIL" and "shoulder_lift" not in detail(text, "at limit"), text
+        assert "verdict  fail: " in text
 
 
 def test_offset():
@@ -147,9 +153,9 @@ def test_model_range():
         model = Path(folder) / "arm.xml"
         model.write_text(MODEL)
         code, text = run(logs_for(folder) + ["--model", str(model)])
-        assert code == 1 and status(text, "model range") == "FAIL" and "wrist_flex" in text.split("model range:")[1], text
-        assert "shoulder_lift" not in text.split("model range:")[1].split("\n")[0], text  # within -1.5 to 1.5 rad
-        assert "| gripper |" in text  # not in the model: left blank
+        assert code == 1 and status(text, "model range") == "FAIL" and "wrist_flex" in detail(text, "model range"), text
+        assert "shoulder_lift" not in detail(text, "model range"), text  # within -1.5 to 1.5 rad
+        assert re.search(r"^  gripper  ", text, re.M)  # not in the model: left blank
 
 
 def lerobot_dataset(root, top=95.0):
@@ -176,7 +182,7 @@ def test_parquet_and_hub():
         root = Path(folder) / "ds"
         lerobot_dataset(root, top=95.0)
         code, text = run([str(root / "data" / "chunk-000" / "episode_000000.parquet")])
-        assert code == 1 and "| wrist_flex |" in text and "wrist_flex command passes the follower" in text, text
+        assert code == 1 and re.search(r"^  wrist_flex  ", text, re.M) and "wrist_flex command passes the follower" in text, text
         assert status(text, "units") == "WARN" and "not provable" in text, text  # stays within 60: not provable
         download = hub.download
         hub.download = lambda repo, patterns: root

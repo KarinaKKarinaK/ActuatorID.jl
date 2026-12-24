@@ -23,13 +23,13 @@ a draw from them for each episode, put straight into a compiled MuJoCo model.
     delayed = DelayedCommands(delays, model.opt.timestep)
 """
 
-import argparse
 import math
 import tomllib
 from pathlib import Path
 
 import numpy as np
 
+from . import ui
 from .sim import FIRMWARE_ONLY, FIRMWARE_SIM, SO101_VALUES, load_values
 
 SO101_RANGES = Path(__file__).parent / "so101_ranges.toml"
@@ -429,6 +429,7 @@ def _is_firmware(path):
         return False  # a preset or library name, or an unreadable file: load_values reports it
 
 
+@ui.command
 def main():
     """Command line entry point of `actuatorid-export`: write Isaac Lab, mjlab or Genesis configs. Run with `--help` for every option.
 
@@ -436,10 +437,14 @@ def main():
 
         actuatorid-export isaaclab my_arm.toml --dt 0.005 --acceleration 40 > my_arm_actuators.py
     """
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = ui.ArgumentParser(description=__doc__.split("\n")[0],
+                               epilog="examples:\n"
+                                      "  actuatorid-export isaaclab my_arm.toml --dt 0.005 > my_arm_actuators.py\n"
+                                      "  actuatorid-export mjlab library:sts3215-follower > so101_mjlab.py\n"
+                                      "  actuatorid-export ranges a.toml b.toml c.toml --margin 0.1 --out ranges.toml")
     sub = parser.add_subparsers(dest="command", required=True)
     isaac = sub.add_parser("isaaclab", help="print Isaac Lab actuator configs")
-    isaac.add_argument("values", nargs="?", default=SO101_VALUES)
+    isaac.add_argument("values", nargs="?", default=SO101_VALUES, help="values file or library:<entry> (default: the measured SO-101)")
     isaac.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab simulation, s")
     isaac.add_argument("--ranges", default=None, help="ranges file: draw the delay per environment")
     isaac.add_argument("--kind", default="delayed_pd", choices=["delayed_pd", "delayed_implicit", "bam"], help="actuator model, see isaaclab()")
@@ -447,22 +452,22 @@ def main():
     isaac.add_argument("--kp-fw", type=float, default=32, help="bam: the servo's P setting")
     isaac.add_argument("--acceleration", type=float, default=None, help="firmware acceleration limit, rad/s^2 (about 39 on the SO-101): adds FirmwareRamp; default: the values file's")
     lab = sub.add_parser("mjlab", help="print mjlab actuator configs")
-    lab.add_argument("values", nargs="?", default=SO101_VALUES)
+    lab.add_argument("values", nargs="?", default=SO101_VALUES, help="values file or library:<entry> (default: the measured SO-101)")
     lab.add_argument("--dt", type=float, default=0.005, help="physics step of the mjlab simulation, s")
     lab.add_argument("--ranges", default=None, help="ranges file: the span of the delay")
     gen = sub.add_parser("genesis", help="print Genesis setters and a command filter")
-    gen.add_argument("values", nargs="?", default=SO101_VALUES)
+    gen.add_argument("values", nargs="?", default=SO101_VALUES, help="values file or library:<entry> (default: the measured SO-101)")
     gen.add_argument("--dt", type=float, default=0.005, help="time of one scene.step() in the Genesis simulation, s")
     gen.add_argument("--acceleration", type=float, default=None, help="firmware acceleration limit, rad/s^2 (about 39 on the SO-101); default: the values file's, none if it has none")
     spread = sub.add_parser("ranges", help="write ranges for domain randomization from several fits")
-    spread.add_argument("values", nargs="+")
-    spread.add_argument("--margin", type=float, default=0.0)
-    spread.add_argument("--out", required=True)
+    spread.add_argument("values", nargs="+", help="two or more values files")
+    spread.add_argument("--margin", type=float, default=0.0, help="widen each range by this share of its width (default 0)")
+    spread.add_argument("--out", required=True, help="ranges file to write")
     sub.add_parser("library", help="list the shipped values per servo and arm role")
     args = parser.parse_args()
     for path in [args.values] if isinstance(getattr(args, "values", None), (str, Path)) else getattr(args, "values", None) or []:
         if _is_firmware(path):
-            parser.error(f"{path} holds firmware-model values: {FIRMWARE_ONLY}. {FIRMWARE_SIM}")
+            ui.fail(f"{path} holds firmware-model values: {FIRMWARE_ONLY}", FIRMWARE_SIM)
     if args.command == "isaaclab":
         print(isaaclab(args.values, args.dt, args.ranges, args.kind, args.vin, args.kp_fw, args.acceleration), end="")
     elif args.command == "mjlab":
@@ -470,17 +475,19 @@ def main():
     elif args.command == "library":
         from . import library
 
+        rows = []
         for name in library.entries():
             meta = library.metadata(*name.split("-", 1))
             source = f"{len(meta['source'])} datasets" if isinstance(meta["source"], list) else meta["source"]
-            print(f"library:{name}  {meta['arm']}, {meta['date']}, held-out {meta['heldout_mrad']} mrad, from {source}")
+            rows.append([f"library:{name}", meta["arm"], str(meta["date"]), f"{float(meta['heldout_mrad']):.1f}", source])
+        print(ui.table(["entry", "arm", "date", "held-out", "from"], rows, units=["", "", "", "mrad", ""], indent=0))
     elif args.command == "genesis":
         print(genesis(args.values, args.dt, args.acceleration), end="")
     else:
         if len(args.values) < 2:
             parser.error("ranges need at least two fits")
         save_ranges(ranges_from(args.values, args.margin), args.out)
-        print(f"wrote {args.out}")
+        print(ui.fields([("wrote", args.out)], indent=0))
 
 
 if __name__ == "__main__":

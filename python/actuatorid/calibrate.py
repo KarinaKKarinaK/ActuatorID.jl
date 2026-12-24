@@ -34,11 +34,13 @@ Record varied logs: on our two SO-101s, six logs over three poses cut the held-o
 """
 
 import argparse
+import sys
 import tomllib
 from pathlib import Path
 
 import numpy as np
 
+from . import ui
 from .lerobot import LEROBOT_TYPES, calibration_file, episodes, range_degrees, read_calibration
 
 HERE = Path(__file__).parent
@@ -152,13 +154,15 @@ def fit(args, logs, start):
     import actuatorid
     from .sim import describe_acceleration
 
-    result = actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=parse_acceleration(args.acceleration))
+    ui.start_julia()
+    with ui.progress(f"fitting {len(logs)} log(s)"):
+        result = actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=parse_acceleration(args.acceleration))
     if result["tried"]:
-        print("acceleration limit (rad/s^2: error left on the fitted logs, mrad):",
-              ", ".join(f"{describe_acceleration(a)}: {1000 * e:.1f}" for a, e in result["tried"]), "->", describe_acceleration(result["acceleration"]))
+        ui.info("acceleration limit (rad/s^2: error left on the fitted logs, mrad): "
+                + ", ".join(f"{describe_acceleration(a)}: {1000 * e:.1f}" for a, e in result["tried"]) + " -> " + describe_acceleration(result["acceleration"]))
         note = near_tie(result.get("finished", []), [j["name"] for j in result["joints"]])
         if note:
-            print(note)
+            ui.note(note)
     return result, result["acceleration"]
 
 
@@ -178,10 +182,18 @@ def fit_each(args, logs, joints, acceleration):
     import actuatorid
 
     start = [joint["values"] for joint in joints]
-    return [fit["joints"] for fit in actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=acceleration,
-                                                         tolerance=1e-6, errors=False, separately=True)]
+    with ui.progress(f"fitting {len(logs)} logs one by one, for the ranges"):
+        return [fit["joints"] for fit in actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=acceleration,
+                                                             tolerance=1e-6, errors=False, separately=True)]
 
 
+EXAMPLES = """examples:
+  actuatorid-calibrate a.csv b.csv c.csv d.csv --out my_arm --model so101_new_calib.xml
+  actuatorid-calibrate --record /dev/ttyACM0 --out my_arm
+  actuatorid-calibrate --hf-dataset user/repo --units degrees --episodes 0 1 2 3 --out my_arm"""
+
+
+@ui.command
 def main(argv=None, keep=None):
     """Command line entry point of `actuatorid-calibrate`: record or read logs, fit the arm and write the calibrated model. Run with `--help` for every option.
 
@@ -197,48 +209,53 @@ def main(argv=None, keep=None):
         main(["a.csv", "b.csv", "c.csv", "--out", "my_arm"], keep=state)
         state["result"]["joints"][0]["stderr"]["delay"]   # s
     """
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = ui.ArgumentParser(description=__doc__.split("\n")[0], epilog=EXAMPLES, quiet=True)
+    data = parser.add_argument_group("input (logs, a Hugging Face dataset or a recording)")
+    rec = parser.add_argument_group("recording")
+    fitting = parser.add_argument_group("model")
+    output = parser.add_argument_group("output")
     parser.add_argument("logs", nargs="*", help="LeRobot .parquet files or CSVs; the last log is the test")
-    parser.add_argument("--record", metavar="PORT", default=None, help="record the logs first from the arm on this serial port; see actuatorid.record")
-    parser.add_argument("--telemetry", action="store_true", help="with --record on Feetech servos, also log speed, load, voltage, current and "
+    rec.add_argument("--record", metavar="PORT", default=None, help="record the logs first from the arm on this serial port; see actuatorid.record")
+    rec.add_argument("--telemetry", action="store_true", help="with --record on Feetech servos, also log speed, load, voltage, current and "
                         "temperature every tick (a longer read each tick; not yet checked to leave the fit unchanged)")
-    parser.add_argument("--servos", choices=["feetech", "dynamixel"], default="feetech",
+    rec.add_argument("--servos", choices=["feetech", "dynamixel"], default="feetech",
                         help="with --record: feetech (SO-100, SO-101, default) or dynamixel (Koch v1.1, X series; not run on hardware)")
-    parser.add_argument("--yes", action="store_true", help="with --record, start moving without asking")
-    parser.add_argument("--quick", action="store_true", help="with --record: one pose, under a minute of motion, for a drift check with --compare "
+    rec.add_argument("--yes", action="store_true", help="with --record, start moving without asking")
+    rec.add_argument("--quick", action="store_true", help="with --record: one pose, under a minute of motion, for a drift check with --compare "
                         "against an earlier fit; wider error bars than the full plan")
-    parser.add_argument("--out", required=True, help="path of the files to write, without the ending")
-    parser.add_argument("--model", default=None, help="MuJoCo model of the arm: also write a calibrated copy, next to it")
-    parser.add_argument("--arm", default=None, help="description of the links: a file, or so101, so100, lekiwi, koch (default: so101, or koch with --servos dynamixel)")
-    parser.add_argument("--start", default=None, help="starting values (default: a neutral servo in every joint of that arm)")
-    parser.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, one per joint as 'none/none/40/...', 'none', or 'fit' (default) to choose it on the fitted logs")
-    parser.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset of an SO-100 or SO-101 on the Hugging Face Hub, "
+    output.add_argument("--out", required=True, help="path of the files to write, without the ending")
+    output.add_argument("--model", default=None, help="MuJoCo model of the arm: also write a calibrated copy, next to it")
+    fitting.add_argument("--arm", default=None, help="description of the links: a file, or so101, so100, lekiwi, koch (default: so101, or koch with --servos dynamixel)")
+    fitting.add_argument("--start", default=None, help="starting values (default: a neutral servo in every joint of that arm)")
+    fitting.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, one per joint as 'none/none/40/...', 'none', or 'fit' (default) to choose it on the fitted logs")
+    data.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset of an SO-100 or SO-101 on the Hugging Face Hub, "
                         "such as user/repo, instead of logs; needs --units and pip install 'actuatorid[lerobot]'")
-    parser.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use (default: 0 to 3); the last is the test")
-    parser.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset (needed there, "
+    data.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use (default: 0 to 3); the last is the test")
+    data.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset (needed there, "
                         "the dataset does not say): degrees (use_degrees, or LeRobot before 0.2) or normalized (-100 to 100, LeRobot 0.2 and later's default)")
-    parser.add_argument("--calibration", choices=["auto", "old", "new"], default="auto", help="with --hf-dataset: LeRobot's calibration "
+    data.add_argument("--calibration", choices=["auto", "old", "new"], default="auto", help="with --hf-dataset: LeRobot's calibration "
                         "convention; old (before 0.2, arm stretched out = 0) is mapped to the model's zeros. auto (default) maps only when "
                         "the joint names and the data both say old, and prints what it did")
-    parser.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints, "
+    data.add_argument("--range-deg", type=float, nargs="+", default=None, help="for normalized LeRobot files: calibrated range of the joints, "
                         "one value or one per joint; a wrong range scales the angles and so the fitted stiffness and gains, not the delay")
-    parser.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab, mjlab and Genesis simulations, s")
-    parser.add_argument("--lerobot-id", default=None, help="the arm's --robot.id (or --teleop.id) in LeRobot: read its calibration")
-    parser.add_argument("--lerobot-robot", choices=list(LEROBOT_TYPES), default="so101_follower", help="with --lerobot-id: the LeRobot type of the arm")
-    parser.add_argument("--calibration-dir", default=None, help="with --lerobot-id: LeRobot's --robot.calibration_dir, if one was given")
-    parser.add_argument("--compare", metavar="VALUES|MODEL.xml", default=None, help="also score these values on the log kept out, unfitted: a values file "
+    output.add_argument("--dt", type=float, default=0.005, help="physics step of the Isaac Lab, mjlab and Genesis simulations, s")
+    data.add_argument("--lerobot-id", default=None, help="the arm's --robot.id (or --teleop.id) in LeRobot: read its calibration")
+    data.add_argument("--lerobot-robot", choices=list(LEROBOT_TYPES), default="so101_follower", help="with --lerobot-id: the LeRobot type of the arm")
+    data.add_argument("--calibration-dir", default=None, help="with --lerobot-id: LeRobot's --robot.calibration_dir, if one was given")
+    fitting.add_argument("--compare", metavar="VALUES|MODEL.xml", default=None, help="also score these values on the log kept out, unfitted: a values file "
                         "or a library entry such as library:sts3215-follower, to see how far they are from this arm; or a MuJoCo model "
                         ".xml, replayed as it is (needs mujoco)")
-    parser.add_argument("--actuator", choices=["pd", "firmware"], default="pd", help="pd (default): the delayed PD model, exported to "
+    fitting.add_argument("--actuator", choices=["pd", "firmware"], default="pd", help="pd (default): the delayed PD model, exported to "
                         "MuJoCo and Isaac Lab; firmware: the STS3215's own position loop with its registers, only the motor fitted, a little "
                         "closer on SO-101 logs and able to predict a register change without a refit, but not exportable (Feetech only)")
-    parser.add_argument("--registers", metavar="FILE", default=None, help="with --actuator firmware: a TOML of servo registers (P, D, bias, "
+    fitting.add_argument("--registers", metavar="FILE", default=None, help="with --actuator firmware: a TOML of servo registers (P, D, bias, "
                         "dead_cw, dead_ccw, torque_limit, acceleration, one value per joint) in place of the SO-101 follower's")
-    parser.add_argument("--ranges-k", type=float, default=2.0, help="width of the ranges file, in standard errors each side; 0 skips it")
-    parser.add_argument("--ranges-per-log", action=argparse.BooleanOptionalAction, default=True,
+    output.add_argument("--ranges-k", type=float, default=2.0, help="width of the ranges file, in standard errors each side; 0 skips it")
+    output.add_argument("--ranges-per-log", action=argparse.BooleanOptionalAction, default=True,
                         help="with 3 or more logs to fit on, also fit each alone and widen the ranges to hold the spread between them (default; "
                         "about a fifth more time)")
     args = parser.parse_args(argv)
+    ui.header("actuatorid-calibrate")
     from .arms import resolve
 
     args.arm, start_file = resolve(args.arm, args.servos)
@@ -287,22 +304,23 @@ def main(argv=None, keep=None):
             calibration = read_calibration(path, names)
         except (OSError, ValueError) as problem:
             parser.error(str(problem))
-        print(f"LeRobot calibration: {path}, servo ids {[calibration[n]['id'] for n in names]}")
+        ui.info(f"LeRobot calibration: {path}, servo ids {[calibration[n]['id'] for n in names]}")
         args.range_deg = args.range_deg or range_degrees(calibration)
     if args.record:
         from .record import PLAN, QUICK, record
 
         plan = QUICK if args.quick else PLAN
         moving = sum(seconds for *_, seconds in plan)
-        print(f"the arm on {args.record} will move around {len({p for p, *_ in plan})} pose(s) for about {moving // 60 + 1} minute(s); clear the space around it and stay next to it")
+        print(f"the arm on {args.record} will move around {len({p for p, *_ in plan})} pose(s) for about {moving // 60 + 1} minute(s); clear the space around it and stay next to it", file=sys.stderr)
         if not args.yes and input("start? [y/N] ").strip().lower() != "y":
             return 1
         try:
             args.logs = [str(p) for p in record(args.record, f"{args.out}_logs", names=names, servos=args.servos, **({"plan": QUICK} if args.quick else {}), **({"telemetry": True} if args.telemetry else {}),
                                                 **({"calibration": calibration} if calibration else {}))]
         except (OSError, RuntimeError) as problem:  # a wrong port, no power, a joint held back
-            hint = "" if isinstance(problem, RuntimeError) else "; list the ports with: ls /dev/tty.usbmodem* /dev/ttyACM*"
-            parser.exit(1, f"recording stopped: {problem}{hint}\n")
+            if isinstance(problem, RuntimeError):
+                ui.fail(f"recording stopped: {problem}", code=1)
+            ui.fail(f"recording stopped: {problem}", "list the ports with: ls /dev/tty.usbmodem* /dev/ttyACM*")
     if args.hf_dataset:
         from .hub import logs as hub_logs
 
@@ -311,11 +329,15 @@ def main(argv=None, keep=None):
         except ValueError as problem:
             parser.error(str(problem))
     else:
-        logs = read_logs(args.logs, names, args.units, args.range_deg, volts=args.actuator == "firmware")
+        try:
+            logs = read_logs(args.logs, names, args.units, args.range_deg, volts=args.actuator == "firmware")
+        except (OSError, ValueError) as problem:
+            message, hint = ui.problem(problem)
+            ui.fail(message, hint or "a CSV log needs the columns t, command_<joint> and angle_<joint>, in radians from the model's zero")
     if len(logs) < 2:
         parser.error("need at least two logs: one to fit, one to test")
     if len(logs) < 4:
-        print(f"note: {len(logs) - 1} log(s) to fit on; three or more, over several poses, predict the arm better")
+        ui.note(f"{len(logs) - 1} log(s) to fit on; three or more, over several poses, predict the arm better")
 
     reference = stock = None
     if args.compare and args.compare.lower().endswith(".xml"):
@@ -352,8 +374,6 @@ def main(argv=None, keep=None):
 
     test = logs[-1]
     model = actuatorid.simulate_arm(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], acceleration=acceleration)
-    rms = lambda e: 1000 * float(np.sqrt(np.mean(e**2)))
-    print(f"\nfitted on {len(logs) - 1} log(s); error on the log kept out, mrad RMS\n")
     other = None
     if stock is not None:
         from .sim import replay
@@ -361,27 +381,24 @@ def main(argv=None, keep=None):
         other = replay(stock, names, test["t"], test["commands"], test["angles"][0])
         outside = [n for n, out in zip(names, outside_range(stock, names, test["angles"])) if out is not None and out > 0.05]
         if outside:
-            print(f"note: {', '.join(outside)} spend over 5% of the log kept out past the joint range of {args.compare}: the log's zero is "
-                  "probably not the model's (LeRobot before 0.2 calibrated other zeros), so the stock column is not a fair score")
+            ui.note(f"{', '.join(outside)} spend over 5% of the log kept out past the joint range of {args.compare}: the log's zero is "
+                    "probably not the model's (LeRobot before 0.2 calibrated other zeros), so the stock column is not a fair score")
     elif reference is not None:
         ramp = [reference[n].get("acceleration", np.inf) for n in names]
         other = actuatorid.simulate_arm(args.arm, [reference[n] for n in names], test["t"], test["commands"], test["angles"][0], acceleration=ramp)
-    label = f"{Path(args.compare).name}, stock" if stock is not None else args.compare
-    extra = (" | " + label, "|---") if other is not None else ("", "")
-    print(f"| Joint | No model | Fitted{extra[0]} | kp | delay, ms |\n|---|---|---{extra[1]}|---|---|")
+    label = "stock" if stock is not None else Path(args.compare).stem if args.compare else None
+    community = score_community(args, names, test)
     for i, joint in enumerate(result["joints"]):
         joint["values"]["heldout_mrad"] = rms(model[:, i] - test["angles"][:, i])
         if np.isfinite(acceleration[i]):
             joint["values"]["acceleration"] = acceleration[i]  # a note: simulate with actuatorid.FirmwareRamp
-        print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {joint['values']['heldout_mrad']:.1f} | "
-              + (f"{rms(other[:, i] - test['angles'][:, i]):.1f} | " if other is not None else "")
-              + f"{joint['values']['kp']:.1f} | {1000 * joint['values']['delay']:.0f} |")
-    print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | "
-          + (f"{rms(other - test['angles']):.1f} | " if other is not None else "") + "| |\n")
+    print(results_table(result["joints"], test, model, other, label, community, "kp", "N m/rad", lambda v: f"{v['kp']:.1f}",
+                        f"Error on the log kept out ({Path(str(args.logs[-1])).name if args.logs else 'the last episode'}), fitted on {len(logs) - 1} log(s)"))
     if reference is not None:
         from . import drift
 
-        print(f"values against {args.compare} (drift: a change beyond 2 standard errors of this fit, and above 15%, or 3 ms for the delay)\n\n" + drift.table(drift.compare(result["joints"], reference)) + "\n")
+        print(ui.section(f"Values against {args.compare}") + "\n" + drift.table(drift.compare(result["joints"], reference))
+              + "\n(drift: a change beyond 2 standard errors of this fit, and above 15%, or 3 ms for the delay)")
 
     from . import ranges
     from .export import genesis, isaaclab, mjlab
@@ -393,23 +410,72 @@ def main(argv=None, keep=None):
     Path(f"{out}_isaaclab.py").write_text(isaaclab(f"{out}.toml", args.dt))
     Path(f"{out}_mjlab.py").write_text(mjlab(f"{out}.toml", args.dt))
     Path(f"{out}_genesis.py").write_text(genesis(f"{out}.toml", args.dt))
-    print(f"wrote {out}.toml, {out}.xml, {out}_isaaclab.py, {out}_mjlab.py, {out}_genesis.py")
+    wrote = [f"{out}.toml (values)", f"{out}.xml (MuJoCo actuators)", f"{out}_isaaclab.py, {out}_mjlab.py, {out}_genesis.py"]
     if args.ranges_k > 0:
         spread = ranges.from_logs(result["joints"], per_log, args.ranges_k) if per_log else ranges.from_fit(result["joints"], args.ranges_k)
         ranges.save(spread, f"{out}_ranges.toml", args.ranges_k, per_log=bool(per_log))
-        print(f"wrote {out}_ranges.toml: each value -/+ {args.ranges_k:g} standard errors" + (f", widened to the spread of {len(per_log)} logs fitted alone" if per_log else "")
-              + ", for domain randomization")
+        wrote.append(f"{out}_ranges.toml (domain randomization: -/+ {args.ranges_k:g} std. errors"
+                     + (f", widened to the spread of {len(per_log)} logs fitted alone)" if per_log else ")"))
+    ramp = None
     if np.isfinite(acceleration).any():
-        print(f"the servos limit their acceleration, rad/s^2: {describe_acceleration(acceleration)}; in MuJoCo pass commands through "
-              f"actuatorid.FirmwareRamp(acceleration_limits('{out}.toml'), ...)")
+        ramp = (f"{describe_acceleration(acceleration)} rad/s^2; in MuJoCo pass commands through "
+                f"actuatorid.FirmwareRamp(acceleration_limits('{out}.toml'), ...)")
+    delays_note = None
     if args.model:
         from .sim import write_calibrated
 
         copy = Path(args.model).with_name(out.name + "_model.xml")
         delays = write_calibrated(args.model, copy, f"{out}.toml")
-        print(f"wrote {copy}" + (f"; this MuJoCo has no actuator delay, hold commands back by (s): {[round(d, 4) for d in delays]}" if any(delays) else ", delays included"))
+        wrote.insert(0, f"{copy} (calibrated model" + (")" if any(delays) else ", delays included)"))
+        if any(delays):
+            delays_note = f"this MuJoCo has no actuator delay: hold commands back by (s) {[round(d, 4) for d in delays]}"
+    print(summary(result["joints"], test, model, other, label, community, wrote,
+                  [("acceleration", ramp), ("delays", delays_note)],
+                  None if keep is not None else f"actuatorid-passport <the same logs> --out {out}   (a page to keep or share)\n"
+                                                f"later: actuatorid-drift {out}.toml --logs <new logs>   (has the arm changed?)"))
     if keep is not None:
         keep.update(args=args, logs=logs, names=names, result=result, acceleration=acceleration, calibration=calibration)
+
+
+def rms(error):
+    """RMS of an error in rad, in mrad."""
+    return 1000 * float(np.sqrt(np.mean(error**2)))
+
+
+def score_community(args, names, test):
+    """The angles library:sts3215-community predicts on the log kept out, or None off the SO-100/SO-101 joints."""
+    from .library import get
+
+    if args.servos != "feetech":
+        return None
+    library = get("sts3215", "community")
+    if not all(n in library for n in names):
+        return None
+    import actuatorid
+
+    ramp = [library[n].get("acceleration", np.inf) for n in names]
+    angles = actuatorid.simulate_arm(args.arm, [library[n] for n in names], test["t"], test["commands"], test["angles"][0], acceleration=ramp)
+    return angles
+
+
+def results_table(joints, test, model, other, label, community, key, unit, show, title):
+    """The held-out error per joint against no model, the compared values or stock model and the community values, as a table."""
+    angles, commands = test["angles"], test["commands"]
+    columns = [("no model", commands), ("fitted", model)] + ([(label, other)] if other is not None else []) + ([("community", community)] if community is not None else [])
+    body = [[joint["name"]] + [f"{rms(sim[:, i] - angles[:, i]):.1f}" for _, sim in columns] + [show(joint["values"]), f"{1000 * joint['values']['delay']:.0f}"]
+            for i, joint in enumerate(joints)]
+    total = [["all joints"] + [f"{rms(sim - angles):.1f}" for _, sim in columns] + ["", ""]]
+    return ui.section(title) + "\n" + ui.table(["joint"] + [c for c, _ in columns] + [key, "delay"], body,
+                                                units=[""] + ["mrad"] * len(columns) + [unit, "ms"], footer=total)
+
+
+def summary(joints, test, model, other, label, community, wrote, extra, next_step):
+    """The closing block: the held-out error against the others, the files written, notes and the command to run next."""
+    angles = test["angles"]
+    against = [f"no model {rms(test['commands'] - angles):.1f}"] + ([f"{label} {rms(other - angles):.1f}"] if other is not None else []) \
+        + ([f"community {rms(community - angles):.1f}"] if community is not None else [])
+    return ui.section("Summary") + "\n" + ui.fields([("held-out error", f"{rms(model - angles):.1f} mrad RMS ({', '.join(against)})"),
+                                                     ("wrote", "\n".join(wrote)), *extra, ("next", next_step)])
 
 
 def firmware(args, logs, start, names, reference=None, stock=None):
@@ -422,11 +488,12 @@ def firmware(args, logs, start, names, reference=None, stock=None):
     import actuatorid
     from .sim import FIRMWARE_ONLY, FIRMWARE_SIM
 
-    result = actuatorid.fit_firmware(args.arm, logs[:-1], start, registers=args.registers, window=10.0, iterations=40)
+    ui.start_julia()
+    with ui.progress(f"fitting the firmware model on {len(logs) - 1} log(s)"):
+        result = actuatorid.fit_firmware(args.arm, logs[:-1], start, registers=args.registers, window=10.0, iterations=40)
     test = logs[-1]
     model = actuatorid.simulate_firmware(args.arm, result["joints"], test["t"], test["commands"], test["angles"][0], registers=result["registers"],
                                          volts=test.get("volts"))
-    rms = lambda e: 1000 * float(np.sqrt(np.mean(e**2)))
     other = None
     if stock is not None:
         from .sim import replay
@@ -435,20 +502,13 @@ def firmware(args, logs, start, names, reference=None, stock=None):
     elif reference is not None:
         ramp = [reference[n].get("acceleration", np.inf) for n in names]
         other = actuatorid.simulate_arm(args.arm, [reference[n] for n in names], test["t"], test["commands"], test["angles"][0], acceleration=ramp)
-    label = f"{Path(args.compare).name}, stock" if stock is not None else args.compare
-    extra = (" | " + label, "|---") if other is not None else ("", "")
-    print(f"\nfitted the firmware model on {len(logs) - 1} log(s); error on the log kept out, mrad RMS\n")
-    print(f"| Joint | No model | Firmware model{extra[0]} | tau, N m | delay, ms |\n|---|---|---{extra[1]}|---|---|")
-    for i, joint in enumerate(result["joints"]):
-        print(f"| {joint['name']} | {rms(test['commands'][:, i] - test['angles'][:, i]):.1f} | {rms(model[:, i] - test['angles'][:, i]):.1f} | "
-              + (f"{rms(other[:, i] - test['angles'][:, i]):.1f} | " if other is not None else "")
-              + f"{joint['values']['tau']:.2f} | {1000 * joint['values']['delay']:.0f} |")
-    print(f"| all joints | {rms(test['commands'] - test['angles']):.1f} | {rms(model - test['angles']):.1f} | "
-          + (f"{rms(other - test['angles']):.1f} | " if other is not None else "") + "| |\n")
+    label = "stock" if stock is not None else Path(args.compare).stem if args.compare else None
+    print(results_table(result["joints"], test, model, other, label, None, "tau", "N m", lambda v: f"{v['tau']:.2f}",
+                        f"Firmware model: error on the log kept out, fitted on {len(logs) - 1} log(s)"))
     out = Path(args.out)
     actuatorid.save_firmware(result, f"{out}.toml")
-    print(f"wrote {out}.toml (firmware model: simulate with actuatorid.simulate_firmware). No .xml, Isaac Lab, mjlab, Genesis or ranges "
-          f"files: {FIRMWARE_ONLY}. {FIRMWARE_SIM}")
+    print(summary(result["joints"], test, model, other, label, None, [f"{out}.toml (firmware model: simulate with actuatorid.simulate_firmware)"],
+                  [("not written", f".xml, Isaac Lab, mjlab, Genesis and ranges files: {FIRMWARE_ONLY}. {FIRMWARE_SIM}")], None))
     return 0
 
 

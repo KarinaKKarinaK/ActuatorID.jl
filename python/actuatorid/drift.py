@@ -16,10 +16,13 @@ From the command line, against an earlier values or passport file:
     actuatorid-drift last_month_passport.toml today_passport.toml      # two files, no fitting
     actuatorid-drift last_month_passport.toml --logs a.csv b.csv c.csv d.csv --out today   # fits the logs first
 
-It prints one line per value that drifted and exits 1 if any did, 0 if none did.
+It prints a table of every value (before, after, change, verdict), then one line per value that drifted, and
+exits 1 if any did, 0 if none did.
 """
 
 import math
+
+from . import ui
 
 KEYS = ("kp", "kv", "damping", "friction", "limit", "delay", "armature", "acceleration")
 
@@ -63,16 +66,39 @@ def compare(joints, reference, k=2.0, relative=0.15, delay=0.003):
     return rows
 
 
+UNITS = {"kp": "N m/rad", "kv": "N m s/rad", "damping": "N m s/rad", "friction": "N m", "limit": "N m", "delay": "ms",
+         "armature": "kg m^2", "acceleration": "rad/s^2"}
+
+
+def _show(key, value):
+    # delays in ms with one decimal; a fitted 1e-12 is a value at its bound: show 0
+    if key == "delay":
+        return f"{1000 * value:.1f}"
+    return "0" if abs(value) < 1e-9 else f"{value:.4g}"
+
+
 def table(rows, k=2.0):
-    """`compare`'s rows as a markdown table, flagged rows marked DRIFT, unjudged ones '?'."""
-    lines = [f"| Joint | Value | Fitted | Compared | Change | Drift (> {k:g} std. errors, and > 15% or 3 ms) |", "|---|---|---|---|---|---|"]
+    """`compare`'s rows as an aligned table (value, unit, before, after, change, verdict) and a closing line.
+    The verdict is drift, ok, or n/a for a value without a finite error bar, which is not judged.
+
+    Example:
+
+        >>> from actuatorid.drift import table
+        >>> print(table([("elbow_flex", "kp", 18.5, 16.0, 15.6, 0.3, True), ("elbow_flex", "delay", 0.021, 0.020, 5.0, 0.001, False)]))
+          joint       value  unit     before  after  change  verdict
+          ----------  -----  -------  ------  -----  ------  -------
+          elbow_flex  kp     N m/rad      16   18.5    +16%  drift
+          elbow_flex  delay  ms         20.0   21.0     +5%  ok
+        <BLANKLINE>
+        drifted: elbow_flex
+    """
+    body = []
     for name, key, fitted, ref, change, error, drifted in rows:
-        mark = "?" if drifted is None else ("DRIFT" if drifted else "")
-        pct = "" if change is None else f"{change:+.0f}%"
-        lines.append(f"| {name} | {key} | {fitted:.4g} | {ref:.4g} | {pct} | {mark} |")
+        verdict = "n/a" if drifted is None else ("drift" if drifted else "ok")
+        body.append([name, key, UNITS.get(key, ""), _show(key, ref), _show(key, fitted), "" if change is None else f"{change:+.0f}%", ui.mark(verdict)])
     flagged = sorted({row[0] for row in rows if row[6]})
-    lines.append("\n" + (f"drifted: {', '.join(flagged)}" if flagged else "no drift: no value moved beyond both its error bar and 15% (3 ms for the delay)"))
-    return "\n".join(lines)
+    end = f"drifted: {', '.join(flagged)}" if flagged else "no drift: no value moved beyond both its error bar and 15% (3 ms for the delay)"
+    return ui.table(["joint", "value", "unit", "before", "after", "change", "verdict"], body) + "\n\n" + end
 
 
 def load(path):
@@ -142,6 +168,7 @@ def lines(rows, day, k=3.0):
     return out
 
 
+@ui.command
 def main(argv=None):
     """Command line entry point of `actuatorid-drift`: compare today's fit with an earlier one. Returns 1 if a value drifted,
     0 if none did (2 for a usage error), for scripts. Run with `--help` for every option.
@@ -151,19 +178,23 @@ def main(argv=None):
         actuatorid-drift my_arm_passport.toml today_passport.toml
         actuatorid-drift my_arm_passport.toml --logs a.csv b.csv c.csv d.csv --out today || echo "recalibrate"
     """
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Has the arm drifted since an earlier fit?")
+    parser = ui.ArgumentParser(description="Has the arm drifted since an earlier fit? Exits 1 if a value drifted, 0 if none did.", quiet=True,
+                               epilog="examples:\n"
+                                      "  actuatorid-drift my_arm_passport.toml today_passport.toml\n"
+                                      "  actuatorid-drift my_arm.toml --logs a.csv b.csv c.csv d.csv --out today || echo recalibrate\n"
+                                      "  actuatorid-drift my_arm.toml --hf-dataset user/repo --units degrees --episodes 0 1 2 3")
     parser.add_argument("before", help="the earlier values or passport file (actuatorid-calibrate's my_arm.toml, actuatorid-passport's my_arm_passport.toml)")
     parser.add_argument("after", nargs="?", default=None, help="today's values or passport file; or give --logs or --hf-dataset to fit today's first")
-    parser.add_argument("--logs", nargs="+", default=None, help="today's logs, fitted first as actuatorid-calibrate does (the last is kept out)")
-    parser.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset on the Hugging Face Hub first (needs --units)")
-    parser.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset")
-    parser.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use")
-    parser.add_argument("--out", default="today", help="with --logs or --hf-dataset: path of the files the fit writes, without the ending (default: today)")
-    parser.add_argument("--sigmas", type=float, default=3.0, help="drift band, in combined standard errors (default 3)")
-    parser.add_argument("--relative", type=float, default=0.15, help="smallest change that counts, as a share of the earlier value (default 0.15)")
-    parser.add_argument("--delay-ms", type=float, default=3.0, help="smallest delay change that counts, ms (default 3)")
+    fit = parser.add_argument_group("fit today's values first")
+    fit.add_argument("--logs", nargs="+", default=None, help="today's logs, fitted as actuatorid-calibrate does (the last is kept out)")
+    fit.add_argument("--hf-dataset", metavar="REPO", default=None, help="a LeRobot dataset on the Hugging Face Hub (needs --units)")
+    fit.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset")
+    fit.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use")
+    fit.add_argument("--out", default="today", help="path of the files the fit writes, without the ending (default: today)")
+    band = parser.add_argument_group("what counts as drift")
+    band.add_argument("--sigmas", type=float, default=3.0, help="drift band, in combined standard errors (default 3)")
+    band.add_argument("--relative", type=float, default=0.15, help="smallest change that counts, as a share of the earlier value (default 0.15)")
+    band.add_argument("--delay-ms", type=float, default=3.0, help="smallest delay change that counts, ms (default 3)")
     args = parser.parse_args(argv)
     if (args.after is not None) + bool(args.logs) + bool(args.hf_dataset) != 1:
         parser.error("give today's file, --logs or --hf-dataset (one of them)")
@@ -171,11 +202,11 @@ def main(argv=None):
         before, day = load(args.before)
         joints = as_joints(load(args.after)[0]) if args.after else None
     except (OSError, ValueError, KeyError) as problem:
-        parser.error(str(problem))
+        ui.fail(*ui.problem(problem))
     if joints is None:
         from . import calibrate
 
-        forward = [*(args.logs or []), "--out", args.out, "--no-ranges-per-log"]
+        forward = [*(args.logs or []), "--out", args.out, "--no-ranges-per-log"] + (["--quiet"] if args.quiet else [])
         for flag in ("hf_dataset", "units"):
             if getattr(args, flag) is not None:
                 forward += ["--" + flag.replace("_", "-"), getattr(args, flag)]
@@ -188,5 +219,12 @@ def main(argv=None):
         joints = state["result"]["joints"]
     rows = compare(joints, before, k=args.sigmas, relative=args.relative, delay=args.delay_ms / 1000)
     text = lines(rows, day, args.sigmas)
-    print("\n".join(text))
+    print(ui.section(f"Drift since {day} ({args.sigmas:g} sigma band)"))
+    print(table(rows, args.sigmas).rsplit("\n\n", 1)[0])
+    print("\n" + "\n".join(text))
     return 1 if any(r[6] for r in rows) else 0
+
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
