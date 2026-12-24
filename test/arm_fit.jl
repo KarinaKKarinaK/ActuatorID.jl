@@ -214,3 +214,20 @@ end
         @test maximum(result.rmse) < 1e-5
     end
 end
+
+@testset "prior: a flat direction ends at the same values whatever the path" begin
+    # the torque limit is never reached, so only kv + damping shows in the angles: without the
+    # prior each search keeps the split it started from, with it both end at the same split
+    arm, _ = load_arm(joinpath(@__DIR__, "..", "validation", "data", "arm", "arm.toml"))
+    t = collect(0:0.01:0.5)
+    c = repeat(zeros(6)', length(t)); c[t .>= 0.1, 2] .= 0.05
+    truth = fill(JointServo(; kp = 20.0, kv = 0.4, damping = 0.2, limit = 50.0, armature = 0.03), 6)
+    made = simulate_arm(arm, truth, t, c; solver = :semi_implicit)
+    starts = [fill(JointServo(; kp = 20.0, kv = kv, damping = 0.6 - kv, limit = 50.0, armature = 0.03), 6) for kv in (0.5, 0.15)]
+    fits(prior) = [fit_arm(arm, t, c, made; start, prior, prior_at = truth, free = (:kv, :damping), solver = :semi_implicit,
+                           iterations = 50, errors = false).servos[2] for start in starts]
+    plain, pulled = fits(0.0), fits(1e-3)  # exact data: a strong pull costs nothing here
+    @test abs(plain[1].kv - plain[2].kv) > 0.1                               # the logs alone do not decide it
+    @test pulled[1].kv ≈ pulled[2].kv rtol = 1e-3
+    @test pulled[1].kv + pulled[1].damping ≈ 0.6 rtol = 1e-3                 # the sum the logs show is kept
+end

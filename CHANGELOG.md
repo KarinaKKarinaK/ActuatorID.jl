@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `fit_arm` and `fit_acceleration` take `prior` (default 0, off) and `prior_at`: a weak pull toward the start that settles the directions the logs leave flat (kv against damping below the torque limit, a limit never reached, the torque scale of a light joint), where the fitted values otherwise depend on how the package was compiled.
+
 - Koch (Dynamixel) public benchmark: `benchmark/public_arms_dynamixel.py` scores 40 public LeRobot Koch arms against MuJoCo Menagerie's `low_cost_robot_arm` (joint limits off, as most logs rest past them); on the arm joints the median held-out error goes from 47.8 mrad (stock) to 25.3 (own fit), 29.6 with the other arms' median fit. `actuatorid-calibrate --hf-dataset` reads Koch datasets with `--servos dynamixel`, and `--calibration old` maps LeRobot before 0.2's Koch angles to the Menagerie model.
 
 - Command line: aligned tables with units, a closing summary in calibrate and passport, check findings and drift values as tables with ok/warn/fail/drift words; results on stdout, progress and Julia setup on stderr, colour only on a terminal (`NO_COLOR`, `FORCE_COLOR`), `--quiet`, option groups and examples in every `--help`. calibrate also scores `library:sts3215-community` on the log kept out.

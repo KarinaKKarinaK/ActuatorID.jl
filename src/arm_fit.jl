@@ -479,6 +479,12 @@ The search stops after `iterations`, or when a step improves the squared error b
 the share `tolerance`. `errors = false` skips the standard errors (`NaN`), which cost about one
 step of the search.
 
+`prior`, in rad, adds a weak pull toward `prior_at` (default `start`): each value's log, or the
+delay's logit, away from it costs as much as `prior` rad RMS of error on every sample. It
+settles the directions the logs leave flat (kv against damping while the torque limit is never
+reached, a limit never reached, the torque scale of a light joint), where without it the end
+point depends on round-off. `0` (the default) leaves it out.
+
 `window`, in seconds, cuts every longer log into pieces that start from the measured
 angles and speed. The pieces are simulated in parallel (start Julia with `-t auto`), so
 a minute of teleoperation fits about as fast per second as a short test move, and an
@@ -507,7 +513,7 @@ end
 function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptive, step = 0.001,
         start = first_guess(arm, logs[1].t, logs[1].commands, logs[1].angles; hold),
         free = DEFAULT_FREE, tie_armature = false, max_delay = 0.2, iterations = 50, window = Inf, drive_gain = nothing,
-        acceleration = nothing, tolerance = 1e-9, errors = true)
+        acceleration = nothing, tolerance = 1e-9, errors = true, prior = 0.0, prior_at = start)
     n = length(arm)
     for log in logs
         size(log.commands) == size(log.angles) == (length(log.t), n) ||
@@ -556,14 +562,20 @@ function fit_arm(arm::Arm, logs::AbstractVector; hold = false, solver = :adaptiv
     function residual(x)
         servos = decoded(x)
         models = simulated(servos, 1e-6)
-        models === nothing && return fill(oftype(servos[1].kp, 1e3), length(measured))
-        return reduce(vcat, [vec(model) for model in models]) .- measured
+        models === nothing && return fill(oftype(servos[1].kp, 1e3), length(measured) + (iszero(prior) ? 0 : length(x)))
+        misfit = reduce(vcat, [vec(model) for model in models]) .- measured
+        # a weak pull toward the start, in the optimizer's log units: it decides the directions the
+        # logs leave flat (kv against damping below the torque limit, a limit never reached, the
+        # torque scale of a light joint), which otherwise end wherever round-off steers the search
+        iszero(prior) && return misfit
+        return vcat(misfit, (prior * sqrt(length(measured))) .* (x .- anchor))
     end
-    x0 = [arm_encode(name, getfield(start[joint], name), max_delay) for joint in 1:n for name in own]
-    if tied
-        rotors = sort([s.armature for s in start])
-        push!(x0, log(rotors[(n+1)÷2]))
+    function encoded(servos)
+        x = [arm_encode(name, getfield(servos[joint], name), max_delay) for joint in 1:n for name in own]
+        tied && push!(x, log(sort([s.armature for s in servos])[(n+1)÷2]))
+        return x
     end
+    x0, anchor = encoded(start), encoded(something(prior_at, start))
     x, _, converged = levenberg_marquardt(residual, x0; iterations, tolerance, chunk = min(length(x0), 14))
 
     servos = decoded(x)
@@ -634,6 +646,7 @@ finished       # [(limit, error left in rad), ...], best first
 function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.0), screen = 8, iterations = 50, tolerance = 1e-4,
         errors = true, kwargs...)
     logs = collect(logs)
+    anchor = (; prior_at = get(kwargs, :start, nothing))  # with `prior`, every stage pulls toward the caller's start
     error_left(r) = sqrt(sum(abs2, r.rmse) / length(r.rmse))
     # standard errors only for the fit kept, below
     short(a; more...) = fit_arm(arm, logs; kwargs..., tolerance, errors = false, acceleration = a, iterations = min(screen, iterations), more...)
@@ -651,13 +664,13 @@ function fit_acceleration(arm::Arm, logs; candidates = (nothing, 20.0, 40.0, 80.
     finals = length(order) > 1 ? order[1:2] : [best]
     if !allequal(pick)  # every joint with its own limit, from the values found under that limit
         push!(limits, [something(limits[k], Inf) for k in pick])
-        push!(fits, short(limits[end]; start = [fits[k].servos[j] for (j, k) in enumerate(pick)]))
+        push!(fits, short(limits[end]; start = [fits[k].servos[j] for (j, k) in enumerate(pick)], anchor...))
         push!(finals, length(fits))
     end
     left = error_left.(fits)
     # a short fit is too rough to tell these apart: finish them all
     finished = iterations <= screen ? fits[finals] : fetch.([Threads.@spawn fit_arm(arm, logs; kwargs..., tolerance, errors = false,
-        acceleration = limits[k], iterations = iterations - screen, start = fits[k].servos) for k in finals])
+        acceleration = limits[k], iterations = iterations - screen, start = fits[k].servos, anchor...) for k in finals])
     winner = argmin(error_left.(finished))
     best, result = finals[winner], finished[winner]
     if errors  # no further steps, only the standard errors at the values found
