@@ -1,0 +1,74 @@
+model = "firmware"
+
+[registers]
+P = [16, 32, 32, 16, 16, 16]
+D = [32, 32, 32, 32, 32, 32]
+I = [0, 0, 0, 0, 0, 0]
+bias = [16, 16, 16, 16, 16, 16]
+dead_cw = [1, 1, 1, 1, 1, 1]
+dead_ccw = [1, 1, 1, 1, 1, 1]
+torque_limit = [1000, 1000, 1000, 1000, 1000, 500]
+acceleration = [39, 39, 39, 39, 39, 39]
+d_period = 10
+counts = 651.89864690440334
+volts = 7.4000000000000004
+
+[[joint]]
+name = "shoulder_pan"
+tau = 5.725475655
+kemf = 0.1508238553
+damping = 0.7270529438
+friction = 0.154544328
+limit = 5.678006036
+delay = 0.001673545099
+armature = 0.01515368541
+
+[[joint]]
+name = "shoulder_lift"
+tau = 4.922851307
+kemf = 0.4331175915
+damping = 0.283715458
+friction = 1.281807991e-10
+limit = 1.79994574
+delay = 0.01327791982
+armature = 0.01515368541
+
+[[joint]]
+name = "elbow_flex"
+tau = 5.214759279
+kemf = 0.5346148481
+damping = 0.1711343767
+friction = 0.170191326
+limit = 1.742216138
+delay = 0.009435189064
+armature = 0.01515368541
+
+[[joint]]
+name = "wrist_flex"
+tau = 5.098387399
+kemf = 0.1214389538
+damping = 0.6352309878
+friction = 0.1833747619
+limit = 2.00892341
+delay = 1.054084223e-14
+armature = 0.01515368541
+
+[[joint]]
+name = "wrist_roll"
+tau = 9.938292746
+kemf = 1.19917551
+damping = 0.1710708123
+friction = 0.2297311104
+limit = 0.9208293176
+delay = 0.006297394989
+armature = 0.01515368541
+
+[[joint]]
+name = "gripper"
+tau = 17.29427094
+kemf = 1.902196941
+damping = 0.3468572671
+friction = 0.4631772352
+limit = 1.434917257
+delay = 0.009964550483
+armature = 0.01515368541

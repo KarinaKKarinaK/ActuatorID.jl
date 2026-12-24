@@ -43,20 +43,17 @@ within-session and so optimistic.
 |---|---|---|---|---|---|
 | follower day 2 | 1.1 to 1.6 | 8.93 | 8.11 | -0.81 [-1.49, -0.07] | 10.48 / 9.52, -0.96 [-1.69, -0.07] |
 | follower day 1 | 1.1 to 1.6 | 9.30 | 8.68 | -0.62 [-1.11, -0.05] | 11.08 / 10.35, -0.73 [-1.26, -0.04] |
-| leader | 3 to 9.6 | 13.75 | 13.12* | -0.63 [-1.37, +0.21]* | 15.27 / 14.47*, -0.80 [-1.55, +0.16]* |
-| older follower (23 logs) | 1.1 to 1.6 | 4.31 | 4.14* | -0.17 [-0.28, -0.07]* | 5.00 / 4.79*, -0.21 [-0.39, -0.05]* |
+| leader | 3 to 9.6 | 14.11 | 13.37 | -0.75 [-1.32, -0.09] | 15.70 / 14.84, -0.86 [-1.46, -0.11] |
+| older follower (23 logs) | 1.1 to 1.6 | 4.30 | 4.06 | -0.24 [-0.32, -0.17] | 4.98 / 4.68, -0.30 [-0.40, -0.19] |
 
-Session-level bootstrap over the 5 recording sessions: -0.48 mrad [-0.78, -0.10]*, at reversals
--0.57 [-0.94, -0.10]*.
+The two follower rows are reproduced exactly by `locked.jl` with this code from the research fits
+(start 1, no controller scales). The leader and older follower rows are this code's own fits
+(`fit.jl leader`, `fit.jl old`, then `locked.jl leader old`; fits in `benchmark/firmware/fits`).
+An earlier version of these two rows came from research fits that also scaled P, D and bias; they
+are replaced.
 
-The two follower rows are reproduced exactly by `locked.jl` with this code from the research fits.
-
-\* Not the model shipped here. On the leader and the older follower the best of 5 starts was a perturbed
-start (4 and 5), and the research code perturbed three controller scales along with the plant values
-and then held them fixed, so those fits ran P, D and bias at 0.5 to 2 times the register values. The
-shipped model has no such scales. These rows and the session-level figure need `fit.jl leader`,
-`fit.jl old` and `locked.jl` rerun. The follower day 1 and day 2 fits came from start 1, with scales
-of exactly 1.
+Session-level bootstrap over the leader and older follower sessions (3): -0.41 mrad [-0.80, -0.17],
+at reversals -0.45 [-0.89, -0.14].
 
 ## Register changes, no refit (hardware session 2026-12-15, mid pose, 15 s; mrad RMS, all joints / at reversals)
 
@@ -71,10 +68,12 @@ default model cannot represent a register change and keeps its fitted gains.
 | follower day 1 | P halved | 20.63 / 18.01 | 6.74 / 7.84 | 20.28 / 17.72 |
 | follower day 1 | D doubled | 6.18 / 6.61 | 5.08 / 5.67 | 6.25 / 6.78 |
 | follower day 1 | dead zone 3 | 5.07 / 5.27 | 4.47 / 5.02 | 4.90 / 5.16 |
+| older follower | P halved | 20.29 / 17.64 | 6.30 / 7.17 | 20.33 / 17.78 |
+| older follower | D doubled | 6.36 / 6.91 | 4.98 / 5.67 | 6.05 / 6.62 |
+| older follower | dead zone 3 | 5.10 / 5.52 | 4.59 / 5.19 | 4.95 / 5.47 |
 
-Reproduced exactly by `registers.jl` with this code from the research fits. The research fit of the
-older follower (6.29, 5.15 and 4.73 mrad) carries the controller scales described above and is left
-out until it is refitted.
+The day 1 and day 2 rows are reproduced exactly by `registers.jl` with this code from the research
+fits; the older follower rows use this code's own fit (`registers.jl old`).
 
 ## Checks of this code against the research version
 

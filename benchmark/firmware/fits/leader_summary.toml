@@ -1,0 +1,15 @@
+[default]
+train_mrad = 8.262068487
+val_mrad = 6.281205916
+best_start = 1
+starts = 5
+fit_seconds = 134
+acceleration = 40
+
+[firmware]
+train_mrad = 8.102105385
+val_mrad = 6.102523043
+best_start = 5
+starts = 5
+fit_seconds = 419
+

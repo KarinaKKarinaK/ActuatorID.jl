@@ -165,7 +165,7 @@ the firmware ramp.
 
 **Changing a Feetech servo's registers?** `actuatorid calibrate logs/*.csv --actuator firmware --out my_arm` fits an
 opt-in model of the STS3215's own position loop, with P, D, dead zone and torque limit taken from the register values
-(stock STS3215 defaults, or `--registers FILE`) and only the motor fitted. On two follower sessions it was 0.6 to 0.8 mrad closer on the locked test logs, and after halving P
+(stock STS3215 defaults, or `--registers FILE`) and only the motor fitted. It was closer on the locked test logs of all four sessions (0.6 to 0.8 mrad on the follower, 0.75 on the leader, 0.24 on the older follower), and after halving P
 with no refit it predicted the arm at 6.7 to 7.0 mrad against 20.6 for the default model (one run per setting). It has no MuJoCo or Isaac Lab
 actuator form, so nothing is exported ([results](benchmark/results/firmware.md)); to train or run policies on it in MuJoCo,
 `actuatorid.sim.firmware_controller(model, "my_arm.toml")` runs the loop in your step loop, or sim2servo's `--firmware`.
