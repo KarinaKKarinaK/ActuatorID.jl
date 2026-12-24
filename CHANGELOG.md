@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Koch (Dynamixel) public benchmark: `benchmark/public_arms_dynamixel.py` scores 40 public LeRobot Koch arms against MuJoCo Menagerie's `low_cost_robot_arm` (joint limits off, as most logs rest past them); on the arm joints the median held-out error goes from 47.8 mrad (stock) to 25.3 (own fit), 29.6 with the other arms' median fit. `actuatorid-calibrate --hf-dataset` reads Koch datasets with `--servos dynamixel`, and `--calibration old` maps LeRobot before 0.2's Koch angles to the Menagerie model.
+
 - Command line: aligned tables with units, a closing summary in calibrate and passport, check findings and drift values as tables with ok/warn/fail/drift words; results on stdout, progress and Julia setup on stderr, colour only on a terminal (`NO_COLOR`, `FORCE_COLOR`), `--quiet`, option groups and examples in every `--help`. calibrate also scores `library:sts3215-community` on the log kept out.
 - User errors (missing file, bad flags, port not found, firmware file given to export) print `error:` and `hint:` and exit 2 with no traceback; a failed recording on a bad port now exits 2 instead of 1.
 

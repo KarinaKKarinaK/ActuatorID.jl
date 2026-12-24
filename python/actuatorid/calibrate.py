@@ -219,7 +219,8 @@ def main(argv=None, keep=None):
     rec.add_argument("--telemetry", action="store_true", help="with --record on Feetech servos, also log speed, load, voltage, current and "
                         "temperature every tick (a longer read each tick; not yet checked to leave the fit unchanged)")
     rec.add_argument("--servos", choices=["feetech", "dynamixel"], default="feetech",
-                        help="with --record: feetech (SO-100, SO-101, default) or dynamixel (Koch v1.1, X series; not run on hardware)")
+                        help="with --record: feetech (SO-100, SO-101, default) or dynamixel (Koch v1.1, X series; not run on hardware); "
+                        "with --hf-dataset: dynamixel reads a Koch dataset")
     rec.add_argument("--yes", action="store_true", help="with --record, start moving without asking")
     rec.add_argument("--quick", action="store_true", help="with --record: one pose, under a minute of motion, for a drift check with --compare "
                         "against an earlier fit; wider error bars than the full plan")
@@ -228,7 +229,7 @@ def main(argv=None, keep=None):
     fitting.add_argument("--arm", default=None, help="description of the links: a file, or so101, so100, lekiwi, koch (default: so101, or koch with --servos dynamixel)")
     fitting.add_argument("--start", default=None, help="starting values (default: a neutral servo in every joint of that arm)")
     fitting.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, one per joint as 'none/none/40/...', 'none', or 'fit' (default) to choose it on the fitted logs")
-    data.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset of an SO-100 or SO-101 on the Hugging Face Hub, "
+    data.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset of an SO-100 or SO-101 (or a Koch, with --servos dynamixel) on the Hugging Face Hub, "
                         "such as user/repo, instead of logs; needs --units and pip install 'actuatorid[lerobot]'")
     data.add_argument("--episodes", type=int, nargs="+", default=None, help="with --hf-dataset: episodes to use (default: 0 to 3); the last is the test")
     data.add_argument("--units", choices=["degrees", "normalized"], default=None, help="for LeRobot files and --hf-dataset (needed there, "
@@ -266,8 +267,8 @@ def main(argv=None, keep=None):
         args.ranges_per_log = False  # a check, not a fit to keep: skip the per-log fits
     if args.hf_dataset and args.units is None:
         parser.error("--hf-dataset needs --units degrees or --units normalized --range-deg: LeRobot datasets do not record which")
-    if args.hf_dataset and args.servos != "feetech":
-        parser.error("--hf-dataset reads SO-100 and SO-101 datasets only")
+    if args.hf_dataset and args.servos != "feetech" and args.arm.name != "koch.toml":
+        parser.error("--hf-dataset with --servos dynamixel reads Koch datasets only (--arm koch)")
     if args.registers and args.actuator != "firmware":
         parser.error("--registers goes with --actuator firmware")
     if args.actuator == "firmware":

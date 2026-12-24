@@ -74,6 +74,16 @@ with tempfile.TemporaryDirectory() as folder:
     hub.download = fake(dataset(Path(folder) / "old", "v2.0", robot="so100", names=[f"main_{n}" for n in NAMES]))
     assert len(hub.logs("user/repo", NAMES, "degrees", chosen=[0, 1])) == 2
 
+    # a Koch dataset has the SO-101 joint names; read as the joints of koch.toml
+    hub.download = fake(dataset(Path(folder) / "koch", "v2.0", robot="koch", names=[f"main_{n}" for n in NAMES]))
+    assert len(hub.logs("user/repo", hub.KOCH_NAMES, "degrees", chosen=[0, 1])) == 2
+    hub.download = fake(dataset(Path(folder) / "so_as_koch", "v2.0", robot="so100", names=[f"main_{n}" for n in NAMES]))
+    try:
+        hub.logs("user/repo", hub.KOCH_NAMES, "degrees", chosen=[0, 1])
+        raise AssertionError("an SO-100 accepted as a Koch")
+    except ValueError as error:
+        assert "not a Koch" in str(error), error
+
     for robot, names, top, problem in [("koch", None, 95.0, "not an SO-100"), ("bi_so101_follower", None, 95.0, "not an SO-100"),
                                        ("so101", [f"left_{n}.pos" for n in NAMES], 95.0, "joints are"),
                                        ("so101", None, 170.0, "past the -100 to 100"), ("so101", None, 1.9, "looks like radians")]:

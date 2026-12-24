@@ -212,6 +212,19 @@ wrist_roll plus 2.8 deg) only when the names say old and the data fits the range
 prints what it did. `--calibration old` forces the map, `--calibration new` keeps the data as stored.
 `actuatorid-check` reports which convention it finds and takes the same option.
 
+**A Koch dataset?** Add `--servos dynamixel`: the fit then uses the Koch of `koch.toml` (MuJoCo
+Menagerie's `low_cost_robot_arm.xml`), and the dataset's `robot_type` must be `koch` or `koch_follower`.
+
+```sh
+actuatorid-calibrate --hf-dataset user/koch_repo --servos dynamixel --units degrees --calibration old --out my_koch
+```
+
+`--calibration old` maps LeRobot before 0.2's Koch angles to that model (pitch the stored shoulder_lift
+minus 90, elbow the stored elbow_flex minus 90, wrist_pitch and gripper the stored angle negated; see
+`actuatorid/convention.py`). Many Koch logs rest past the model's pitch and elbow limits (it is Alexander
+Koch's arm, not LeRobot's v1.1), so `auto` often cannot tell and keeps the data as stored: pass `old`.
+LeRobot 0.2's Koch datasets have no known place in that model.
+
 ### Check a dataset first
 
 Some data problems no fit can fix. `actuatorid-check` looks for them in plain Python, no Julia:

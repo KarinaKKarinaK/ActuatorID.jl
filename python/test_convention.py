@@ -33,6 +33,18 @@ def test_mapping():
     assert np.allclose(lift, [100, -100])
 
 
+def test_koch():
+    # LeRobot before 0.2's Koch rotated pose (+90 everywhere: upper arm up, forearm forward, gripper down) is the
+    # Menagerie model's zero with the wrist down and the gripper open 90 deg
+    koch = convention.KOCH
+    mapped = convention.to_model([log([[0, 90, 90, 90, 0, 90], [0, 0, 0, 0, 0, 0]])], koch)[0]
+    assert np.allclose(np.degrees(mapped["angles"][0]), [0, 0, 0, -90, 0, -90])
+    assert np.allclose(np.degrees(mapped["angles"][1]), [0, -90, -90, 0, 0, 0])  # stretched out: upper arm forward
+    info = {"features": {"action": {"names": [f"main_{n}" for n in NAMES]}}}
+    found, _ = convention.detect(info, [log([[0, 110, 120, 40, 0, 30]] * 20)], koch)
+    assert found == "old", found  # a usual Koch pose, stored: past pitch's range, inside once mapped
+
+
 def test_names_say():
     assert convention.names_say(OLD_INFO) == "old"
     assert convention.names_say(NEW_INFO) == "new"
@@ -84,6 +96,7 @@ def test_apply():
 
 if __name__ == "__main__":
     test_mapping()
+    test_koch()
     test_names_say()
     test_detect()
     test_apply()

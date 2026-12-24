@@ -1,6 +1,10 @@
-"""Logs from a public LeRobot dataset on the Hugging Face Hub, for SO-100 and SO-101 arms.
+"""Logs from a public LeRobot dataset on the Hugging Face Hub, for SO-100, SO-101 and Koch arms.
 
     actuatorid-calibrate --hf-dataset user/repo --units degrees --out my_arm
+    actuatorid-calibrate --hf-dataset user/koch_repo --servos dynamixel --units degrees --out my_koch
+
+A Koch dataset has LeRobot's SO-101 joint names (shoulder_pan to gripper); they are read in that order
+as the joints of koch.toml (base_rotation to gripper).
 
 Only meta/ and the data files of the chosen episodes are downloaded (no videos), into the
 Hugging Face cache. Both layouts are read: v2.x (one parquet per episode) and v3 (episodes
@@ -19,6 +23,9 @@ import re
 from pathlib import Path
 
 ROBOT_TYPE = re.compile(r"^so[-_]?10[01]([-_].*)?$|^so_(follower|leader)$", re.IGNORECASE)
+KOCH_TYPE = re.compile(r"^koch([-_](follower|v1[-_.]?1))?$", re.IGNORECASE)
+LEROBOT_NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+KOCH_NAMES = ["base_rotation", "pitch", "elbow", "wrist_pitch", "wrist_roll", "gripper"]  # koch.toml
 
 
 def download(repo, patterns):
@@ -37,9 +44,14 @@ def joint_names(feature):
 
 
 def check_info(repo, info, names):
-    """Raise ValueError unless the dataset is a single SO-100 or SO-101 with position commands for `names`."""
+    """Raise ValueError unless the dataset is a single SO-100 or SO-101 with position commands for `names`, or a single
+    Koch for `names` KOCH_NAMES (its joints then have LeRobot's names)."""
     robot = str(info.get("robot_type"))
-    if not ROBOT_TYPE.match(robot) or "koch" in robot.lower():
+    if names == KOCH_NAMES:
+        if not KOCH_TYPE.match(robot):
+            raise ValueError(f"{repo}: robot_type {robot!r} is not a Koch")
+        names = LEROBOT_NAMES
+    elif not ROBOT_TYPE.match(robot) or "koch" in robot.lower():
         raise ValueError(f"{repo}: robot_type {robot!r} is not an SO-100 or SO-101")
     features = info.get("features", {})
     for key in ("action", "observation.state"):
