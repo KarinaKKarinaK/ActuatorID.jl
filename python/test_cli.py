@@ -225,7 +225,7 @@ print("messages: ok")
 
 # one entry point: actuatorid --help lists every command, --version, and the aliases still run
 done = subprocess.run([sys.executable, "-m", "actuatorid.cli", "--help"], capture_output=True, text=True)
-assert done.returncode == 0 and all(f"    {name} " in done.stdout for name in cli.COMMANDS), done.stdout
+assert done.returncode == 0 and all(re.search(rf"^\s+{name}\b", done.stdout, re.M) for name in cli.COMMANDS), done.stdout
 done = subprocess.run([sys.executable, "-m", "actuatorid.cli", "--version"], capture_output=True, text=True)
 assert done.stdout.strip() == f"actuatorid {ui.version()}", done.stdout
 done = subprocess.run([sys.executable, "-m", "actuatorid.cli", "check", "--help"], capture_output=True, text=True)
