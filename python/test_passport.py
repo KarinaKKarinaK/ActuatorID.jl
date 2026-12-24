@@ -5,6 +5,7 @@ The first part needs no Julia. The second fits (set ACTUATORID_JL_PATH to a chec
 """
 
 import math
+import re
 import sys
 import tempfile
 from contextlib import redirect_stdout
@@ -107,7 +108,7 @@ assert list(summary) == NAMES
 for name, values in summary.items():
     assert {"kp", "delay", "friction"} <= set(values) and set(values["heldout"]) == {"none", "fitted", "community", "stock"}, values
     assert values["heldout"]["fitted"] < values["heldout"]["none"], (name, values["heldout"])
-    assert {"kp", "delay", "friction"} <= set(values["stderr"])  # inf on these logs: delays at 0 leave the errors unbounded
+    assert {"kp", "delay", "friction"} <= set(values["stderr"])
 page = Path(f"{out}_passport.html").read_text()
 for part in ("<h2>Fitted values</h2>", "<h2>What this means</h2>", "public arms", "<h2>Since the last passport</h2>", "actuatorid-export isaaclab arm.toml",
              "--create-pr", "Hugging Face dataset user/so101_logs", "stock model", "sts3215-community"):
@@ -117,4 +118,7 @@ assert "what this means (next to 60 public arms):" in text and "hf upload" in te
 assert Path(f"{out}.toml").exists() and Path(f"{out}_isaaclab.py").exists()  # actuatorid-calibrate's files too
 code, text = run(drift.main, [f"{out}_passport.toml", f"{out}_passport.toml"])
 assert code == 0 and text.startswith("no drift"), text
+# a delay at 0 gets no error bar of its own, but leaves the others finite: most values are judged
+judged = int(re.search(r"(\d+) values with error bars compared", text).group(1))
+assert judged >= 7 * len(NAMES) // 2, text
 print("passport: ok")

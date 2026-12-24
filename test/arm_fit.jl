@@ -51,6 +51,27 @@
         @test result.free == [:kp, :limit]
     end
 
+    @testset "a value at its bound does not take the other error bars with it" begin
+        # one value pinned at its bound, two that only show as their sum
+        jacobian = randn(StableRNG(5), 200, 4)
+        jacobian[:, 4] .= jacobian[:, 3]
+        q, residual = [1.0, 2.0, 0.5, 0.5], 0.01 .* randn(StableRNG(6), 200)
+        bars = ActuatorID.errors_from(jacobian, q, residual; robust = false, pinned = [false, true, false, false])
+        @test isfinite(bars[1]) && all(isinf, bars[2:4])
+        # the pinned and unidentifiable values are held fixed: the same as fitting the first alone
+        @test bars[1] ≈ ActuatorID.errors_from(jacobian[:, 1:1], q[1:1], residual; robust = false)[1] rtol = 0.02
+
+        # the same on a whole arm: delays at zero, and a torque limit never reached, so only kv + damping shows
+        window = 1:1000
+        t, commands = log.t[window], log.commands[window, :]
+        start = [JointServo(s.kp, 0.3, s.damping, s.friction, 1e3, 0.0, s.armature) for s in truth]
+        angles = simulate_arm(arm, start, t, commands; angles0 = log.angles[1, :], solver = :semi_implicit)
+        angles .+= 1e-4 .* randn(StableRNG(7), size(angles)...)
+        result = fit_arm(arm, t, commands, angles; start, free = (:kp, :kv, :damping, :delay), solver = :semi_implicit, iterations = 0)
+        @test all(isfinite(result.stderr[i].kp) for i in 1:n)
+        @test all(isinf(result.stderr[i].delay) && isinf(result.stderr[i].kv) && isinf(result.stderr[i].damping) for i in 1:n)
+    end
+
     @testset "a known rotor inertia sets the scale of the first guess" begin
         window = 1:1500
         guess = first_guess(arm, log.t[window], log.commands[window, :], log.angles[window, :]; armature = 0.028)
