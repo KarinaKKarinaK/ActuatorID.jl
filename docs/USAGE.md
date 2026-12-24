@@ -21,7 +21,10 @@ The arm moves around three poses for about three minutes (it stays inside each s
 stored limits, stops if a joint is held back, and always goes home and switches off). Then
 it fits, scores a log it kept out, and writes `my_arm.toml`, `my_arm_model.xml` (the
 calibrated MuJoCo model), `my_arm_isaaclab.py`, `my_arm_mjlab.py` and `my_arm_genesis.py`. The first run
-installs Julia, about one to two minutes once. Already have logs? `actuatorid-calibrate a.csv b.csv
+installs Julia, about one to two minutes once. How much to record: the default routine (about
+two minutes of motion) is enough; on our follower one minute of random moves scored within 0.1 mrad
+of six and a half minutes on the locked test logs, and the whole command took 75 s on 3 threads of a
+Mac mini M4 (`benchmark/data_needed.py`, [results](../benchmark/results/data_needed.md)). Already have logs? `actuatorid-calibrate a.csv b.csv
 ... --out my_arm`. Post your before and after numbers in a
 [results issue](https://github.com/KarinaKKarinaK/ActuatorID.jl/issues/new?template=results.yml);
 the [guide](CALIBRATE.md) has the details.

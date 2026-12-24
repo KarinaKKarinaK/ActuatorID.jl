@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `benchmark/data_needed.py`: how much to record and how long the fit takes. The default `--record` routine (about two minutes) is enough on the follower (more than 2 minutes gains under 0.05 mrad); the command takes about 75 s on 3 cores of an M4. Starting from `library:sts3215-community` or the stock model, or 20 iterations, is no better, so defaults stay (`benchmark/results/data_needed.md`).
 - Command line: one `actuatorid <command>` entry point (`--help`, `--version`), the `actuatorid-*` scripts kept as aliases; `actuatorid setup` installs Julia and compiles once. Julia setup output goes to `~/.cache/actuatorid/julia-setup.log`, shown as stages with elapsed time (`--verbose` shows it raw); Hugging Face progress bars are off, one line per download; the steps of a fit show their time.
 - Fewer flags: `--units` defaults to auto (read from the data), `--out` to the dataset name or `my_arm`, and `--model so101` downloads the official SO-101 model once. `--record` or `--port` without a port lists the serial ports found. Values the logs do not pin are marked; passport prints its comparison with the public arms as one table.
 - The Julia package is pinned to a commit (to the release tag at a release) instead of following main.

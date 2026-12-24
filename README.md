@@ -79,7 +79,8 @@ The arm moves around three poses for about three minutes, then the tool fits, sc
 it kept out, and writes a calibrated MuJoCo model plus Isaac Lab, mjlab and Genesis files. It also writes
 `my_arm_ranges.toml`, each value -/+ 2 standard errors widened to the spread between logs fitted alone, for domain randomization. Already calibrated the
 arm in LeRobot? Add `--lerobot-id my_arm` to record with its ids and limits. Keep a hand
-on the power switch the first time. Without `actuatorid setup` the first fit does the same setup itself.
+on the power switch the first time. Record the default routine, about two minutes of motion; the fit then takes
+about 75 s (3 cores of a Mac mini M4, [data](benchmark/results/data_needed.md)). Without `actuatorid setup` the first fit does the same setup itself.
 `--record` without a port lists the serial ports found. Units of LeRobot data are read from the data
 (`--units` overrides), and `--out` defaults to `my_arm` or the dataset's name.
 `--model so101` downloads the official model once, with its meshes, from the
