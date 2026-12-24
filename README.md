@@ -115,6 +115,15 @@ Pkg.add(url = "https://github.com/KarinaKKarinaK/ActuatorID.jl")
 
 ## Usage
 
+| Command | What it does | Needs |
+|---|---|---|
+| `actuatorid-calibrate` | records or reads logs, fits every joint, writes MuJoCo, Isaac Lab, mjlab and Genesis files | an arm, logs or a Hub dataset |
+| `actuatorid-check` | checks a dataset before fitting: range gaps, joints at a limit, offsets, odd lags | a dataset, no Julia |
+| `actuatorid-passport` | one-page report of an arm, compared with the stock model and 60 public arms | an arm, logs or a Hub dataset |
+| `actuatorid-drift` | what changed between two fits, exit code 1 on drift | two passports or values files |
+| `actuatorid-export` | writes fitted values for Isaac Lab, mjlab or Genesis | a values file, no Julia |
+| `actuatorid-lerobot` | fits a LeRobot parquet file | a parquet file |
+
 **No arm to record?** Use values measured on a real SO-101, in plain Python:
 
 ```python
@@ -160,7 +169,7 @@ in [docs/USAGE.md](docs/USAGE.md).
 
 ## Limits
 
-- Two real arms measured directly, one SO-101 follower and one leader. Others only through public datasets (19 in `benchmark/results/public_arms.md`).
+- Two real arms measured directly, one SO-101 follower and one leader. Others only through public datasets (60 in `benchmark/results/public_arms.md`).
 - Not better on every arm. On 60 public arms the arm's own fit beat the stock model on 56 and the community entry on 40; on teleoperated data with grasping, scored on one episode, a fit can lose (`benchmark/results/public_arms.md`).
 - Not ahead everywhere: BAM's published values beat ours on the follower's elbow (5.0 against 5.6 and 6.3 mrad).
 - On the leader our lead over `mujoco.sysid` without the ramp is smaller (12.5 and 11.6 against 14.7 and 13.3).

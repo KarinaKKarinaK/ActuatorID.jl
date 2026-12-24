@@ -108,15 +108,31 @@ end
 # neighbouring samples err alike, and the textbook error bars come out too narrow.
 # With `robust = true` the correlation is measured from the residual and accounted
 # for (Newey and West 1987).
-function errors_from(jacobian, q, residual; robust = true)
+#
+# `pinned` marks values that sit at a bound of the fit (a delay at zero): they get `Inf`
+# and are held fixed for the others. A combination of values the log cannot tell apart
+# (kv and damping of a joint whose torque limit is never reached: only their sum shows)
+# makes the information matrix singular. Every value with a weight of at least 0.1 in a
+# direction whose eigenvalue is below 1e-12 of the largest is then unidentifiable: it gets
+# `Inf` and is left out, until the rest has a condition number below 1e12.
+function errors_from(jacobian, q, residual; robust = true, pinned = falses(length(q)))
     scale = [value == 0 ? 1.0 : abs(value) for value in q]
     scaled = jacobian .* scale'
     strength = [sqrt(sum(abs2, column)) for column in eachcol(scaled)]
-    known = findall(>(1e-4 * maximum(strength)), strength)
+    known = findall(i -> strength[i] > 1e-4 * maximum(strength) && !pinned[i], eachindex(q))
     errors = fill(Inf, length(q))
+    all(isfinite, scaled[:, known]) || return errors
+    information = scaled[:, known]' * scaled[:, known]
+    while !isempty(known) && cond(information) >= 1e12
+        values, vectors = eigen(Symmetric(information))
+        weak = values .<= 1e-12 * maximum(values)
+        keep = vec(maximum(abs.(vectors[:, weak]); dims = 2, init = 0.0) .< 0.1)
+        all(keep) && (keep[argmax(abs.(vectors[:, 1]))] = false)  # always drop at least one
+        known = known[keep]
+        information = information[keep, keep]
+    end
+    isempty(known) && return errors
     sensitive = scaled[:, known]
-    information = sensitive' * sensitive
-    (all(isfinite, information) && cond(information) < 1e12) || return errors
     bread = inv(information)
     n = length(residual)
     if robust
