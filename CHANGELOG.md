@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `benchmark/sysid_ramp`, blind: `mujoco.sysid` with the ramp limit free finds 40 rad/s² from a start near it (follower test error unchanged, 5.59, 5.46, 4.68) but stays at far starts (15, 24, 133); an outer screen of candidates also picks 40.
 - `passport`: when the logs pin none of the fitted values (usual for teleoperation datasets), the table says so in one line and points to `actuatorid calibrate --record PORT`, instead of a "*" on every value.
 - `benchmark/data_needed.py`: how much to record and how long the fit takes. The default `--record` routine (about two minutes) is enough on the follower (more than 2 minutes gains under 0.05 mrad); the command takes about 75 s on 3 cores of an M4. Starting from `library:sts3215-community` or the stock model, or 20 iterations, is no better, so defaults stay (`benchmark/results/data_needed.md`).
 - Command line: one `actuatorid <command>` entry point (`--help`, `--version`), the `actuatorid-*` scripts kept as aliases; `actuatorid setup` installs Julia and compiles once. Julia setup output goes to `~/.cache/actuatorid/julia-setup.log`, shown as stages with elapsed time (`--verbose` shows it raw); Hugging Face progress bars are off, one line per download; the steps of a fit show their time.

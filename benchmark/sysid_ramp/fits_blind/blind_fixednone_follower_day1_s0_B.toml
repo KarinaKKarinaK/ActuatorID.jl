@@ -1,0 +1,64 @@
+[meta]
+delay_kind = "command"
+note = "ramp fitted, command delay from A, 27908 s"
+
+[[joint]]
+name = "shoulder_pan"
+kp = 134.0406823
+kv = 7.554570078
+damping = 0.01115570779
+friction = 0.3921886164
+limit = 1.271326067
+delay = 0.02476692848
+armature = 0.03725561878
+
+[[joint]]
+name = "shoulder_lift"
+kp = 48.91660416
+kv = 0.5958911373
+damping = 0.697162559
+friction = 0.004004461631
+limit = 2.815031096
+delay = 0.045443514
+armature = 0.03725561878
+
+[[joint]]
+name = "elbow_flex"
+kp = 52.02346545
+kv = 1.049490482
+damping = 0.5883292432
+friction = 0.01734907015
+limit = 2.48057625
+delay = 0.0377231536
+armature = 0.03725561878
+
+[[joint]]
+name = "wrist_flex"
+kp = 75.96099478
+kv = 4.395081696
+damping = 0.00958050146
+friction = 0.4103297395
+limit = 1.267466116
+delay = 0.02440726655
+armature = 0.03725561878
+
+[[joint]]
+name = "wrist_roll"
+kp = 174.9150057
+kv = 10.42202697
+damping = 0.00915883825
+friction = 0.2358555078
+limit = 0.9900320416
+delay = 0.02075758208
+armature = 0.03725561878
+
+[[joint]]
+name = "gripper"
+kp = 180.5825211
+kv = 10.7486098
+damping = 0.01600013674
+friction = 0.2848855726
+limit = 1.01731081
+delay = 0.02107540917
+armature = 0.03725561878
+

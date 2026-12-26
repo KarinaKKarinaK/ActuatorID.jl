@@ -186,3 +186,34 @@ All follower test logs, 42 logs in 8 clusters: ours - sysid mean -0.09 mrad, 95%
 | older26 | sys_older26_s2_B | 5.02 | 4.68 |
 | older26 | sys_older26_s3_B | 6.10 | 5.46 |
 | older26 | sys_older26_s4_B | 5.03 | 4.68 |
+
+## Blind: the limit not handed in
+
+`mujoco.sysid` fits the ramp limit itself: the limit is a sysid parameter (log space, bounds 5 to 200 rad/s²), and a
+`custom_rollout` applies `FirmwareRamp` with each step's value. Same values, bounds, starts and optimizer as
+`fit_sysid.py`. "Shared" is one limit for all joints, "per joint" one each. The outer screen is a full sysid fit at
+each of none, 20, 40 and 80, kept by train error. Test error, mrad:
+
+| Set | ActuatorID | sysid fixed 40 | sysid blind, shared (limit found) | sysid blind, per joint | outer screen picks |
+|---|---|---|---|---|---|
+| follower day 1 | 5.50 | 5.58 | 5.59 (39.7) | 5.63 | 40 (5.58) |
+| follower day 2 | 5.36 | 5.47 | 5.46 (40.2) | 5.42 | 40 (5.47) |
+| older 26 | 4.51 | 4.67 | 4.68 (39.3) | 5.13 | 40 (4.68) |
+| leader (1 log) | 9.76 | 10.18 | 10.83 (54.9) | 10.28 | 40 (10.09) |
+
+- From a start near 40 (31.6, the middle of the bounds) the shared limit lands at 39.3 to 40.2 on every follower
+  set, and test error matches the fixed-40 fit to 0.01 mrad. On the leader it stops at 55, 0.65 mrad worse.
+- From far starts it does not move: on follower day 1, starts at 23.8, 14.8 and 132.7 ended there after 0 or 1
+  iterations ("insufficient reduction"), train error 30, 45 and 7.2 mrad. Error against the limit has one sharp dip
+  at 40 (10: 57, 20: 36, 40: 5.9, 60: 11, 200: 22 mrad) that the local step does not cross. Train error still picks
+  the good start here.
+- Per joint, a few limits run off (115, 96, the 200 bound) and a delay grows to make up for it.
+- The outer screen picks 40 on all four sets.
+
+Per-joint fits and most shared fits use start 0 only; follower day 1 shared has all 5 starts.
+
+```
+export SO101_XML=path/to/so101_new_calib.xml
+python benchmark/sysid_ramp/fit_blind.py follower_day1 0 shared   # MODE shared | joint | fixed:20 | fixed:80 | fixed:none
+python benchmark/sysid_ramp/score_blind.py                        # all tables; fits in benchmark/sysid_ramp/fits_blind
+```
