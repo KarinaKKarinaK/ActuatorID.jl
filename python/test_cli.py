@@ -250,4 +250,7 @@ loose = next_to([{"name": "elbow_flex", "values": {"kp": 15.5, "friction": 0.2, 
                   "stderr": {"kp": float("inf"), "friction": 0.01, "delay": 0.001}}],
                 {"elbow_flex": {"kp": [9.0, 14.0, 17.0], "friction": [0.1, 0.2, 0.3], "delay": [0.01, 0.012, 0.015]}})
 assert "15.5*" in loose and "0.200 " in loose and "* not pinned by these logs" in loose, loose
+none = next_to([{"name": "elbow_flex", "values": {"kp": 15.5, "friction": 0.2, "delay": 0.001},
+                 "stderr": {"kp": float("inf"), "friction": float("inf"), "delay": float("inf")}}], {})
+assert "none of these values is pinned" in none and "--record" in none, none
 print("passport not pinned marker: ok")

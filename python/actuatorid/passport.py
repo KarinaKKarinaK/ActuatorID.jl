@@ -119,11 +119,12 @@ def next_to(joints, spread):
           ----------  ---------  --------  -----  -----------  --------------------------
           elbow_flex       15.0     0.500     23  none         typical, high, high
     """
-    rows, loose = [], False
+    rows, loose, tight = [], False, False
     for joint in joints:
         values, errors, theirs = joint["values"], joint.get("stderr", {}), spread.get(joint["name"], {})
         pinned = {k: math.isfinite(errors.get(k, 0.0)) for k in ("kp", "friction", "delay")}
         loose |= not all(pinned.values())
+        tight |= any(pinned.values())
         mark = {k: "" if pinned[k] else "*" for k in pinned}
         cells = [f"{values.get('kp', math.nan):.1f}{mark['kp']}", f"{values.get('friction', math.nan):.3f}{mark['friction']}",
                  _number(values.get("delay", math.nan), "delay") + mark["delay"]]
@@ -132,8 +133,12 @@ def next_to(joints, spread):
         rows.append([joint["name"], *cells, f"{limit:.0f}" if math.isfinite(limit) else "none", ", ".join(where)])
     table = ui.table(["joint", "stiffness", "friction", "delay", "accel limit", "vs public arms"], rows,
                      units=["", "N m/rad", "N m", "ms", "rad/s^2", "stiffness, friction, delay"])
-    return table + ("\n  " + ui.style("* not pinned by these logs: the best fit, but it could move without changing the error", "dim")
-                    if loose else "")
+    if loose and not tight:
+        note = ("* none of these values is pinned by these logs (usual for teleoperation data): they fit, but others would"
+                " fit as well. For values to rely on, record the routine: actuatorid calibrate --record PORT")
+    else:
+        note = "* not pinned by these logs: the best fit, but it could move without changing the error"
+    return table + ("\n  " + ui.style(note, "dim") if loose else "")
 
 
 def score(arm, names, joints, acceleration, test, model=None, community=True):
