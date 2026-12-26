@@ -91,7 +91,7 @@ def near_tie(finished, names, margin=NEAR_TIE):
         >>> near_tie([([40.0, 40.0], 0.0050), ([inf, inf], 0.0080)], ["elbow_flex", "wrist_flex"]) is None
         True
         >>> near_tie([([40.0, 40.0], 0.0050), ([inf, inf], 0.00505)], ["elbow_flex", "wrist_flex"])[:46]
-        'note: the acceleration limit is a near tie: 40'
+        'the acceleration limit is a near tie: after th'
     """
     from .sim import describe_acceleration
 
@@ -101,7 +101,7 @@ def near_tie(finished, names, margin=NEAR_TIE):
     if high - low > margin * low:
         return None
     joints = [n for n, a, b in zip(names, best, other) if a != b]
-    return (f"note: the acceleration limit is a near tie: {describe_acceleration(best)} leaves {1000 * low:.1f} mrad on the fitted logs, "
+    return (f"the acceleration limit is a near tie: after the full fit {describe_acceleration(best)} leaves {1000 * low:.1f} mrad on the fitted logs, "
             f"{describe_acceleration(other)} {1000 * high:.1f}. The delays and gains of {', '.join(joints)} may change with it; "
             f"rerun with --acceleration {describe_acceleration(other)} to compare")
 
@@ -159,7 +159,7 @@ def fit(args, logs, start):
     with ui.progress(f"fitting {len(logs)} log(s)" + (", choosing the acceleration limit" if choose else "")):
         result = actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=parse_acceleration(args.acceleration))
     if result["tried"]:
-        ui.info(ui.labelled("acceleration", f"{describe_acceleration(result['acceleration'])} rad/s^2 chosen; error left on the fitted logs (mrad): "
+        ui.info(ui.labelled("acceleration", f"{describe_acceleration(result['acceleration'])} rad/s^2 chosen; quick screen, error on the fitted logs (mrad): "
                 + ", ".join(f"{describe_acceleration(a)} {1000 * e:.1f}" for a, e in result["tried"])))
         note = near_tie(result.get("finished", []), [j["name"] for j in result["joints"]])
         if note:
