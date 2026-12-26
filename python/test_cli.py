@@ -254,3 +254,17 @@ none = next_to([{"name": "elbow_flex", "values": {"kp": 15.5, "friction": 0.2, "
                  "stderr": {"kp": float("inf"), "friction": float("inf"), "delay": float("inf")}}], {})
 assert "none of these values is pinned" in none and "--record" in none, none
 print("passport not pinned marker: ok")
+
+# a cached model prints one plain line, not a download line
+import io, contextlib, tempfile, os
+from actuatorid import models, ui
+with tempfile.TemporaryDirectory() as tmp:
+    os.environ["XDG_CACHE_HOME"] = tmp
+    spec = models.MODELS["so101"]
+    root = ui.cache_dir() / "models" / f"so101-{spec['commit'][:7]}"
+    root.mkdir(parents=True); (root / ".complete").touch()
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        path = models.fetch("so101")
+    assert path == root / spec["file"] and "cached" in err.getvalue() and "downloading" not in err.getvalue(), err.getvalue()
+print("cached model line: ok")

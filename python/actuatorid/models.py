@@ -40,10 +40,10 @@ def fetch(name):
     spec = MODELS[name]
     root = ui.cache_dir() / "models" / f"{name}-{spec['commit'][:7]}"
     xml = root / spec["file"]
+    if (root / ".complete").exists():
+        ui.info(f"model {name} ({spec['repo']}, {spec['license']})  cached")
+        return xml
     with ui.progress(f"downloading model {name} ({spec['repo']}, {spec['license']})") as step:
-        if (root / ".complete").exists():
-            step.done = "using cached copy"
-            return xml
         base = f"https://raw.githubusercontent.com/{spec['repo']}/{spec['commit']}/{spec['folder']}/"
         try:
             text = _get(base + spec["file"]).decode()
