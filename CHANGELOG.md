@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.22.0
+
+One `actuatorid` command with clearer output, an opt-in firmware model for Feetech arms, arm passports and drift checks, Koch arms, and a first answer to how long to record.
+
 - `benchmark/sysid_ramp`, blind: `mujoco.sysid` with the ramp limit free finds 40 rad/s² from a start near it (follower test error unchanged, 5.59, 5.46, 4.68) but stays at far starts (15, 24, 133); an outer screen of candidates also picks 40.
 - `passport`: when the logs pin none of the fitted values (usual for teleoperation datasets), the table says so in one line and points to `actuatorid calibrate --record PORT`, instead of a "*" on every value.
 - `benchmark/data_needed.py`: how much to record and how long the fit takes. The default `--record` routine (about two minutes) is enough on the follower (more than 2 minutes gains under 0.05 mrad); the command takes about 75 s on 3 cores of an M4. Starting from `library:sts3215-community` or the stock model, or 20 iterations, is no better, so defaults stay (`benchmark/results/data_needed.md`).
