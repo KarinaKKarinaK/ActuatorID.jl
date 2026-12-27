@@ -924,7 +924,7 @@ Example:
     >>> near_tie([([40.0, 40.0], 0.0050), ([inf, inf], 0.0080)], ["elbow_flex", "wrist_flex"]) is None
     True
     >>> near_tie([([40.0, 40.0], 0.0050), ([inf, inf], 0.00505)], ["elbow_flex", "wrist_flex"])[:46]
-    'note: the acceleration limit is a near tie: 40'
+    'the acceleration limit is a near tie: after th'
 
 ### `actuatorid.calibrate.outside_range`
 
