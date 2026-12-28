@@ -28,20 +28,107 @@ PER_SAMPLE = 0.019         # seconds per sample (row) fitted
 EXE = shutil.which("actuatorid") or str(Path(sys.executable).with_name("actuatorid"))
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
+DOCS_URL = "https://karinakkarinak.github.io/ActuatorID.jl/dev/"
+EXAMPLES = [["Tacoin/so101_pick_place_50", "0 1 2 3"], ["cagataydev/so101-tic-tac-toe", "0 1 2 3"]]
+
+HEADER = f"""
+<div class="aid-header">
+  <h1>ActuatorID</h1>
+  <p class="aid-tagline">Make your simulated SO-100 or SO-101 move like the real one.</p>
+  <p class="aid-badges">
+    <a href="{REPO_URL}"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-ActuatorID.jl-181717?logo=github"></a>
+    <a href="https://pypi.org/project/actuatorid/"><img alt="PyPI" src="https://img.shields.io/pypi/v/actuatorid.svg?label=pip%20install%20actuatorid"></a>
+    <a href="{DOCS_URL}"><img alt="Docs" src="https://img.shields.io/badge/docs-online-2ea44f"></a>
+    <a href="{REPO_URL}/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  </p>
+  <div class="aid-stats">
+    <div><b>51 to 8 mrad</b><span>stock MuJoCo model against a real SO-101, before and after</span></div>
+    <div><b>60 public arms</b><span>fitted values to compare yours with</span></div>
+    <div><b>About 1 to 7 min</b><span>per fit, nothing to install</span></div>
+  </div>
+</div>
+"""
+
+HOW = f"""
+### What it fits
+
+For every joint: position gain, damping, friction, torque limit, rotor inertia, the servo's delay and the
+firmware's acceleration ramp. These are what make the stock model drift away from a real arm, and what a
+policy trained in simulation feels when it reaches the real one.
+
+### How the fit is scored
+
+The last episode (or file) is kept out of the fit. The page reports the error on it, next to the stock MuJoCo
+model and the median of 60 public arms, so you can see whether the fit is worth using.
+
+### What data works best
+
+| Input | What you get |
+|---|---|
+| The recorded routine (`actuatorid calibrate --record PORT`, about three minutes) | the most reliable values |
+| A teleoperation dataset at 30 to 60 fps | useful values; slow, smooth motion pins stiffness and delay less, and the page marks what it cannot pin |
+
+Limits here: 2 to {checks.MAX_EPISODES} episodes, or 2 to {checks.MAX_FILES} files of up to {checks.MAX_FILE_MB} MB,
+and {checks.MAX_SAMPLES} samples per fit. One fit runs at a time, so you may wait in a queue.
+"""
+
+USE = """
+### In MuJoCo
+
+```python
+import mujoco, actuatorid
+model = mujoco.MjModel.from_xml_path("so101_new_calib.xml")
+data = mujoco.MjData(model)
+servos = actuatorid.Servos(model, "my_arm.toml")   # fitted gains, delay and acceleration ramp
+servos.reset(data)
+for action in actions:
+    servos(data, action)
+    mujoco.mj_step(model, data)
+```
+
+### In Isaac Lab, mjlab or Genesis
+
+```sh
+pip install actuatorid
+actuatorid export isaaclab my_arm.toml > my_arm_isaaclab.py    # also: mjlab, genesis
+```
+
+### Domain randomization
+
+`actuatorid calibrate` also writes `my_arm_ranges.toml`, each value within two standard errors, to draw from at every reset.
+
+### Your own arm, recorded
+
+```sh
+pip install "actuatorid[mujoco]"
+actuatorid setup
+actuatorid calibrate --record /dev/ttyACM0 --model so101
+```
+"""
+
 ABOUT = f"""
-# ActuatorID passport
+ActuatorID is an open-source library (MIT) in Julia with a Python package. The code, benchmarks against
+`mujoco.sysid` and BAM, and every number on this page are in the [GitHub repository]({REPO_URL}), each with the
+script that produced it. Documentation: [{DOCS_URL}]({DOCS_URL}).
 
-Fits the gains, torque limit, friction, delay and rotor inertia of every joint of an SO-100 or SO-101 arm from
-logged motion, and scores the fit on a log it never saw, next to the stock MuJoCo model and 60 public arms.
-This page runs [ActuatorID]({REPO_URL}) (`pip install actuatorid`, MIT). It runs on a free 2-core machine,
-one fit at a time, so you may wait in a queue.
+**Privacy.** Nothing you enter is stored or uploaded by this page. The only network use is downloading the public
+dataset you name. Logs are deleted after the fit; results are kept for an hour so you can download them.
 
-**Caveats.** Values fitted from teleoperation at 30 to 60 fps are less pinned than values from a recorded test
-routine: slow, smooth motion says little about stiffness and delay. For your own arm, record the routine with
-`actuatorid calibrate --record PORT` (about three minutes) and upload the CSVs here, or run it locally.
-Values the data cannot pin are marked on the page.
+**Share your values.** The passport page explains how to add your arm to the public values dataset
+[karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values), by pull request.
 
-Nothing you enter is stored or uploaded by this page. Logs are deleted after the fit; results are kept for an hour so you can download them.
+Questions and bug reports: [GitHub issues]({REPO_URL}/issues).
+"""
+
+CSS = """
+.aid-header {text-align: center; padding: 8px 0 4px}
+.aid-header h1 {font-size: 2.4em; margin-bottom: 0}
+.aid-tagline {font-size: 1.15em; opacity: 0.8; margin-top: 4px}
+.aid-badges img {display: inline; margin: 0 2px}
+.aid-stats {display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 12px}
+.aid-stats div {border: 1px solid var(--border-color-primary); border-radius: 8px; padding: 10px 16px; min-width: 200px}
+.aid-stats b {display: block; font-size: 1.2em}
+.aid-stats span {font-size: 0.85em; opacity: 0.75}
 """
 
 
@@ -162,31 +249,48 @@ def fit(source, repo, episode_text, files, arm):
 
 
 def build():
-    with gr.Blocks(title="ActuatorID", delete_cache=(1800, 3600)) as demo:
-        gr.Markdown(ABOUT)
-        with gr.Row():
-            with gr.Column():
-                source = gr.Radio(["Hugging Face dataset", "Upload logs"], value="Hugging Face dataset", label="Input")
-                repo = gr.Textbox(label="LeRobot dataset id (SO-100 or SO-101 follower)", placeholder="user/so101_dataset")
-                episode_text = gr.Textbox(label=f"Episodes (2 to {checks.MAX_EPISODES}, the last is kept out to score the fit)",
-                                          value="0 1 2 3")
-                files = gr.File(label=f"Logs: CSVs from actuatorid calibrate --record, or LeRobot parquet files "
-                                      f"(2 to {checks.MAX_FILES}, up to {checks.MAX_FILE_MB} MB each, the last is kept out)",
-                                file_count="multiple", file_types=list(checks.SUFFIXES), type="filepath", visible=False)
-                arm = gr.Radio(["SO-101", "SO-100"], value="SO-101", label="Arm")
-                button = gr.Button("Fit", variant="primary")
-                gr.Markdown(f"Up to {checks.MAX_SAMPLES} samples per fit (a full recorded routine, or several episodes of a "
-                            "30 fps dataset). Expect one to seven minutes.")
-            with gr.Column():
-                status = gr.Markdown()
-                downloads = gr.File(label="Files", file_count="multiple", interactive=False)
-        passport = gr.HTML()
+    theme = gr.themes.Soft(primary_hue="green", neutral_hue="slate")
+    with gr.Blocks(title="ActuatorID: servo calibration for SO-100 and SO-101", theme=theme, css=CSS,
+                   delete_cache=(1800, 3600)) as demo:
+        gr.HTML(HEADER)
+        with gr.Tabs():
+            with gr.Tab("Fit your arm"):
+                source = gr.State("Hugging Face dataset")
+                with gr.Row(equal_height=False):
+                    with gr.Column(scale=2):
+                        gr.Markdown("### 1. Your data")
+                        with gr.Tabs():
+                            with gr.Tab("LeRobot dataset") as hub_tab:
+                                repo = gr.Textbox(label="Dataset id on the Hugging Face Hub", placeholder="user/so101_dataset",
+                                                  info="A public dataset of an SO-100 or SO-101 follower arm")
+                                episode_text = gr.Textbox(label="Episodes", value="0 1 2 3",
+                                                          info=f"2 to {checks.MAX_EPISODES}, the last one is kept out to score the fit")
+                                gr.Examples(EXAMPLES, [repo, episode_text], label="Try one")
+                            with gr.Tab("Upload logs") as upload_tab:
+                                files = gr.File(label="CSVs from actuatorid calibrate --record, or LeRobot parquet files",
+                                                file_count="multiple", file_types=list(checks.SUFFIXES), type="filepath")
+                                gr.Markdown(f"2 to {checks.MAX_FILES} files, up to {checks.MAX_FILE_MB} MB each. "
+                                            "The last file is kept out to score the fit.")
+                        gr.Markdown("### 2. Your arm")
+                        arm = gr.Radio(["SO-101", "SO-100"], value="SO-101", label="Arm", show_label=False)
+                        button = gr.Button("Fit", variant="primary", size="lg")
+                        gr.Markdown("A fit takes one to seven minutes. Keep this tab open.")
+                    with gr.Column(scale=3):
+                        gr.Markdown("### 3. Results")
+                        status = gr.Markdown("Pick a dataset or upload logs, then press **Fit**.")
+                        downloads = gr.File(label="Download: values (TOML), MuJoCo actuators (XML), passport",
+                                            file_count="multiple", interactive=False)
+                with gr.Accordion("Passport", open=True):
+                    passport = gr.HTML()
+            with gr.Tab("How it works"):
+                gr.Markdown(HOW)
+            with gr.Tab("Use the results"):
+                gr.Markdown(USE)
+            with gr.Tab("About"):
+                gr.Markdown(ABOUT)
 
-        def switch(choice):
-            hub = choice == "Hugging Face dataset"
-            return gr.update(visible=hub), gr.update(visible=hub), gr.update(visible=not hub)
-
-        source.change(switch, source, [repo, episode_text, files])
+        hub_tab.select(lambda: "Hugging Face dataset", None, source)
+        upload_tab.select(lambda: "Upload logs", None, source)
         button.click(fit, [source, repo, episode_text, files, arm], [status, passport, downloads], concurrency_limit=1)
     return demo
 
