@@ -623,6 +623,93 @@ class LoadDependentGain:
             model.actuator_biasprm[actuator, 1] = -gain
 
 
+class Servos:
+    """Fitted servos on any MuJoCo model, in your own step loop: values, delay, firmware ramp and load-dependent gain.
+
+    `values` is a values file, preset or library name, or a dict like `load_values` returns (one
+    draw of `export.sample` too); `names` the joints to drive (default: every joint of `values`
+    the model has, in model order). Each needs a position actuator on the joint of that name.
+    The values go into `model` in place (`export.set_values`); a delay the model's actuator
+    `delay` buffer cannot hold is applied here with `DelayedCommands`, a fitted `acceleration`
+    with `FirmwareRamp`, and `kp_load` with `LoadDependentGain`. For a firmware-model fit use
+    `firmware_controller` instead.
+
+        servos = Servos(model, "my_arm.toml")
+        servos.reset(data)                       # after every reset: holds the current pose
+        while running:
+            servos(data, action)                 # targets, rad, in servos.names order
+            mujoco.mj_step(model, data)
+
+    `servos.reset(data, values=sample(ranges, rng))` puts a new draw in at a reset, for domain
+    randomization.
+
+    Example:
+
+        >>> import mujoco, numpy as np
+        >>> from actuatorid.sim import Servos
+        >>> model = mujoco.MjModel.from_xml_string('''<mujoco><option timestep="0.002"/><worldbody><body>
+        ...   <joint name="elbow" axis="0 1 0"/><geom size="0.02 0.1" type="capsule" mass="0.2"/></body></worldbody>
+        ...   <actuator><position joint="elbow" kp="1"/></actuator></mujoco>''')
+        >>> data = mujoco.MjData(model)
+        >>> values = {"elbow": {"kp": 20.0, "kv": 1.0, "damping": 0.2, "friction": 0.05, "limit": 1.0, "armature": 0.02,
+        ...                     "delay": 0.01, "acceleration": 40.0}}
+        >>> servos = Servos(model, values)
+        >>> servos.names, float(model.actuator_gainprm[0, 0]), servos.delays     # delay: this model has no delay buffer
+        (['elbow'], 20.0, [0.01])
+        >>> servos.reset(data)
+        >>> for _ in range(500):
+        ...     servos(data, [0.5])
+        ...     mujoco.mj_step(model, data)
+        >>> bool(abs(data.qpos[0] - 0.5) < 0.05)                          # there after 1 s
+        True
+    """
+
+    def __init__(self, model, values=SO101_VALUES, names=None):
+        import mujoco
+
+        self.model = model
+        table = load_values(values) if isinstance(values, (str, Path)) else values
+        if names is None:
+            ids = [(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n), n) for n in table]
+            names = [n for j, n in sorted(ids) if j >= 0]
+        if not names:
+            raise ValueError(f"no joint of the values ({', '.join(table)}) is in the model")
+        self.names = list(names)
+        self.address, self.motor = motors(model, self.names)
+        self._set(table)
+        self.started = False
+
+    def _set(self, table):
+        from .export import set_values
+
+        missing = [n for n in self.names if n not in table]
+        if missing:
+            raise ValueError(f"no values for {', '.join(missing)}")
+        delays = set_values(self.model, {n: table[n] for n in self.names})
+        self.delays = [delays[m] for m in self.motor]
+        self.acceleration = np.array([table[n].get("acceleration", np.inf) for n in self.names], dtype=float)
+        self.gain = LoadDependentGain(self.model, {n: table[n] for n in self.names})
+
+    def reset(self, data, start=None, values=None):
+        """Start over from `start` (default: the joints' current angles), with new `values` if given. Call after every reset."""
+        if values is not None:
+            self._set(load_values(values) if isinstance(values, (str, Path)) else values)
+        start = np.array(data.qpos[self.address] if start is None else start, dtype=float)
+        self.ramp = FirmwareRamp(self.acceleration, start, self.model.opt.timestep)
+        self.delayed = DelayedCommands(self.delays, self.model.opt.timestep)
+        self.delayed(start)  # the command held before the reset, as prime does for MuJoCo's own delay
+        data.ctrl[self.motor] = start
+        prime(self.model, data)
+        self.started = True
+
+    def __call__(self, data, targets):
+        """Set `data.ctrl` of the driven actuators from position `targets` (rad, `names` order); call before every mj_step."""
+        if not self.started:
+            self.reset(data)
+        self.gain(self.model, data)
+        data.ctrl[self.motor] = self.delayed(self.ramp(np.asarray(targets, dtype=float)))
+
+
 if __name__ == "__main__":
     if len(sys.argv) not in (3, 4):
         sys.exit("usage: python -m actuatorid.sim model.xml out.xml [values.toml]")

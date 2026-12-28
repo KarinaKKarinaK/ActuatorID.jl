@@ -136,6 +136,7 @@ Pkg.add(url = "https://github.com/KarinaKKarinaK/ActuatorID.jl")
 | `actuatorid check` | checks a dataset before fitting: range gaps, joints at a limit, offsets, odd lags | a dataset, no Julia |
 | `actuatorid passport` | one-page report of an arm, compared with the stock model and 60 public arms | an arm, logs or a Hub dataset |
 | `actuatorid drift` | what changed between two fits, exit code 1 on drift | two passports or values files |
+| `actuatorid compare` | lines up a real log with a simulated one: error, lag, zero offset, sign and gain per joint | two logs, or a log and a model, no Julia |
 | `actuatorid export` | writes fitted values for Isaac Lab, mjlab or Genesis | a values file, no Julia |
 | `actuatorid lerobot` | fits a LeRobot parquet file | a parquet file |
 
@@ -170,6 +171,15 @@ opt-in model of the STS3215's own position loop, with P, D, dead zone and torque
 with no refit it predicted the arm at 6.7 to 7.0 mrad against 20.6 for the default model (one run per setting). It has no MuJoCo or Isaac Lab
 actuator form, so nothing is exported ([results](benchmark/results/firmware.md)); to train or run policies on it in MuJoCo,
 `actuatorid.sim.firmware_controller(model, "my_arm.toml")` runs the loop in your step loop, or sim2servo's `--firmware`.
+
+### For any sim-to-real project
+
+Whatever you train, and on any arm with a MuJoCo model (no Julia for the last three):
+
+- Fit an arm other than the SO-101 from its MJCF: `actuatorid calibrate a.csv b.csv --arm my_arm.xml --out my_arm`
+- Find a joint zero, sign or delay mismatch between your arm and your sim: `actuatorid compare real.csv --model my_arm.xml`
+- Fitted servos in your own MuJoCo loop, delay and ramp included: `servos = actuatorid.Servos(model, "my_arm.toml"); servos(data, action)`
+- A domain randomization draw at each reset: `servos.reset(data, values=ranges.sample(ranges.load("my_arm_ranges.toml"), rng))`
 
 Presets for six more arms, domain randomization ranges, drift checks and the Julia API are
 in [docs/USAGE.md](docs/USAGE.md).

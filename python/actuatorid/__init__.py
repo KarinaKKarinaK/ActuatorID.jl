@@ -4,6 +4,7 @@ Using fitted values needs only Python (no Julia):
 
     from actuatorid.sim import calibrated_model, DelayedCommands
     model, delays = calibrated_model("so101_new_calib.xml")     # values of a real SO-101
+    servos = Servos(model, "my_arm.toml")                        # or any MjModel: servos(data, action) before mj_step
 
 Fitting runs in Julia (ActuatorID.jl), which is installed on the first fit:
 
@@ -18,7 +19,7 @@ import os
 # Set before anything can import juliacall: with more than one Julia thread, a juliacall started without it crashes on the first fit.
 os.environ.setdefault("PYTHON_JULIACALL_HANDLE_SIGNALS", "yes")
 
-from .sim import SO101_ACCELERATION, DelayedCommands, FirmwareRamp, acceleration_limits, apply_values, calibrated_model, load_values, prime, save_values, write_calibrated  # noqa: F401
+from .sim import SO101_ACCELERATION, DelayedCommands, FirmwareRamp, Servos, acceleration_limits, apply_values, calibrated_model, load_values, prime, save_values, write_calibrated  # noqa: F401
 
 _JULIA = ("load_log", "fit", "simulate", "fit_arm", "simulate_arm", "fit_firmware", "simulate_firmware", "save_firmware", "load_firmware", "jl")
 

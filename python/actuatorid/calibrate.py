@@ -229,7 +229,8 @@ def main(argv=None, keep=None):
     output.add_argument("--out", default=None, help="path of the files to write, without the ending (default: the dataset's name, or my_arm)")
     output.add_argument("--model", default=None, help="MuJoCo model of the arm: also write a calibrated copy, next to the values. so101 downloads "
                         "the official one once (TheRobotStudio/SO-ARM100, Apache-2.0); or a path to a model file")
-    fitting.add_argument("--arm", default=None, help="description of the links: a file, or so101, so100, lekiwi, koch (default: so101, or koch with --servos dynamixel)")
+    fitting.add_argument("--arm", default=None, help="description of the links: a file, so101, so100, lekiwi, koch (default: so101, or koch with --servos dynamixel), or any arm's "
+                         "MuJoCo model (.xml): every hinge joint an actuator drives, from a neutral start, and the model's calibrated copy")
     fitting.add_argument("--start", default=None, help="starting values (default: a neutral servo in every joint of that arm)")
     fitting.add_argument("--acceleration", default="fit", help="acceleration limit, rad/s^2, one per joint as 'none/none/40/...', 'none', or 'fit' (default) to choose it on the fitted logs")
     data.add_argument("--hf-dataset", metavar="REPO", default=None, help="fit a LeRobot dataset of an SO-100 or SO-101 (or a Koch, with --servos dynamixel) on the Hugging Face Hub, "
@@ -267,6 +268,8 @@ def main(argv=None, keep=None):
         ui.fail("--record needs the arm's serial port", f"{port_list()}; then: actuatorid calibrate --record PORT")
     from .arms import resolve
 
+    if str(args.arm).endswith(".xml"):
+        args.model = args.model or args.arm  # an arm given by its MJCF: write the calibrated copy of that model too
     args.arm, start_file = resolve(args.arm, args.servos)
     args.start = args.start or start_file
     if args.quick:

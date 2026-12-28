@@ -60,6 +60,7 @@ jobs:
       - run: python python/test_community.py
       - run: python python/test_public_arms.py
       - run: python python/test_drift.py
+      - run: python python/test_helpers.py
       - run: python python/test_record.py
       - run: python python/test_record_dynamixel.py
       - run: python python/test_actuatorid.py

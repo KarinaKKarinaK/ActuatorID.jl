@@ -32,8 +32,44 @@ the [guide](CALIBRATE.md) has the details.
 The links default to the SO-101. For an SO-100 add `--arm so100` (from the MuJoCo Menagerie
 `trs_so_arm100` model, zero moved to the middle of each joint's range as LeRobot calibrates it);
 for LeKiwi's arm `--arm lekiwi`, which is the SO-101 file. `--arm koch` is the Koch (also the
-default with `--servos dynamixel`), and `--arm path/to/arm.toml` takes any description written by
-`validation/mujoco_arm.py`.
+default with `--servos dynamixel`), `--arm path/to/arm.toml` takes any description written by
+`actuatorid.arms.from_mjcf`, and `--arm model.xml` any other arm, from its MuJoCo model
+([below](#any-arm-from-its-mujoco-model)).
+
+## Any arm, from its MuJoCo model
+
+Give `--arm` the arm's MJCF. Every hinge joint an actuator drives is fitted, bodies without
+one are merged into the link they ride on (so other joints count as locked), and the fit
+starts from the same neutral servo in every joint. The logs need columns `t`,
+`command_<joint>` and `angle_<joint>` (rad) under the model's joint names. The calibrated copy
+of the model is written too, as with `--model`.
+
+Worked example: the Koch, from MuJoCo Menagerie's `low_cost_robot_arm.xml`, on the simulated
+Koch logs in `validation/data/koch`:
+
+```sh
+actuatorid calibrate validation/data/koch/log.csv validation/data/koch/log_slow.csv \
+    --arm low_cost_robot_arm/low_cost_robot_arm.xml --out my_koch --acceleration none
+```
+
+This writes `my_koch.toml` (values under `base_rotation`, `pitch`, ...), `my_koch_model.xml`
+(next to the original model, so its meshes resolve) and the exports. On these logs (the
+second is kept out): 0.8 mrad held out against 18.9 for no model, kp 85 to 110 N m/rad
+against the model's true 100, about 80 s on 2 threads with Julia already installed. The same from Python, to keep the files or fit a subset of joints:
+
+```python
+from actuatorid.arms import from_mjcf
+arm, start = from_mjcf("low_cost_robot_arm.xml", "koch_arm.toml", names=["pitch", "elbow"])
+# actuatorid calibrate a.csv b.csv --arm koch_arm.toml --start koch_arm_start.toml
+```
+
+The description `from_mjcf` writes for `low_cost_robot_arm.xml` matches the shipped
+`koch.toml` to the last digit. Each fitted joint must be a hinge on its own body with its
+`pos` at the body's origin; `from_mjcf` says which one is not. The neutral start is a small
+STS3215 servo: for much larger servos pass a `--start` file nearer to yours.
+
+Putting fitted values into any MJCF (joint and position actuator sharing a name) is
+`write_calibrated` or `python -m actuatorid.sim model.xml out.xml values.toml`.
 
 ## Passport: one page per arm
 
@@ -486,6 +522,66 @@ the default model on the locked test logs of two sessions, and after a register 
 6.7 to 7.0 mrad against 20.6 for P halved, 5.1 to 5.2 against 6.2 to 6.4 for D doubled, 4.5 against 5.1
 for a dead zone of 3 (one run per setting). The fit is slower, and both models leave the same 17 to 20 mrad
 on the follower's shoulder_lift in one test log.
+
+## Compare a real log with the simulation
+
+Does the simulation match the arm, and if not, is it the servo model or a calibration
+mistake? `actuatorid compare` lines the two up and says per joint (no Julia):
+
+```sh
+actuatorid compare real.csv sim.csv                                  # two logs, columns t and angle_<joint>, rad
+actuatorid compare real.csv --model my_arm_model.xml                 # replay real.csv's commands in a model
+actuatorid compare real.csv --model so101_new_calib.xml --values my_arm.toml
+```
+
+```
+  joint     error  lined up  lag  offset   gain  likely cause
+             mrad      mrad   ms     deg
+  --------  -----  --------  ---  ------  -----  --------------------
+  turn        114       112   25    -2.2   0.60  scale x0.60
+  shoulder    424       424   25    -0.0  -1.00  sign flipped
+  elbow        69        70   24    +4.0   1.00  zero off by +4.0 deg
+
+the real arm lags the simulation by 25 ms overall; check: turn, shoulder, elbow
+```
+
+- The time offset comes from cross-correlating joint velocities, so an angle offset does not
+  move it. `lag` per joint is how much later the real joint moves: an unmodelled delay.
+- `offset` is the median real minus simulated angle once lined up. Over 0.05 rad (2.9 deg),
+  and larger than the error left once it is removed, it is flagged as a zero error: the arm's
+  calibration (LeRobot's, or the servo's own) and the model put that joint's zero in different
+  places. A negative gain is a flipped sign, a gain outside 0.8 to 1.25 a unit or gear mistake.
+- The table above is the made-up case in `python/test_helpers.py`: the real log 25 ms late,
+  `turn` moving 0.6 as far, `shoulder` flipped, `elbow` 4 deg off.
+- Exits 1 when a joint is flagged, for scripts. From Python:
+  `actuatorid.compare.compare(real, sim)` returns the numbers, `table(...)` the text.
+
+## In your own MuJoCo step loop
+
+`Servos` puts fitted values into any `MjModel` and applies the delay, firmware ramp and
+load-dependent gain each step, so your own sim code needs three lines (no Julia):
+
+```python
+from actuatorid import Servos
+servos = Servos(model, "my_arm.toml")      # any model whose joints and position actuators carry the fitted names
+servos.reset(data)                         # after every reset: holds the current pose
+while running:
+    servos(data, action)                   # rad, in servos.names order
+    mujoco.mj_step(model, data)
+```
+
+The delay goes into MuJoCo's own actuator delay when the model was compiled with a buffer for
+it (`calibrated_model`, MuJoCo 3.5+), else `Servos` holds the commands back itself; both runs
+match to under 1 mrad (`python/test_helpers.py`). For domain randomization, a new draw at each
+reset:
+
+```python
+from actuatorid import ranges
+spread = ranges.load("my_arm_ranges.toml")
+servos.reset(data, values=ranges.sample(spread, rng))
+```
+
+A firmware-model fit runs with `firmware_controller` instead (below).
 
 ## Python
 

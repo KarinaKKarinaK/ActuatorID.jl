@@ -20,6 +20,8 @@ MODULES = [
     ("actuatorid.check", "Check a dataset before fitting, no Julia needed. Command line: `actuatorid-check`."),
     ("actuatorid.passport", "A one-page report of an arm's fit, to keep or share. Command line: `actuatorid-passport`."),
     ("actuatorid.drift", "Has the arm drifted since an earlier fit? Command line: `actuatorid-drift`."),
+    ("actuatorid.compare", "Line up a real log with a simulated one: error, lag, zero offset, sign and gain per joint, no Julia needed. Command line: `actuatorid compare`."),
+    ("actuatorid.arms", "Shipped arm descriptions, and any arm's description and start from its MJCF, for `fit_arm` and `--arm`."),
 ]
 
 

@@ -374,6 +374,51 @@ Example:
     gain = LoadDependentGain(model, "my_arm.toml")
     torque = gain(model, data)            # gravity torque on each joint, N m; gains updated in place
 
+### `actuatorid.sim.Servos`
+
+```python
+class Servos(model, values=SO101_VALUES, names=None)
+```
+
+Fitted servos on any MuJoCo model, in your own step loop: values, delay, firmware ramp and load-dependent gain.
+
+`values` is a values file, preset or library name, or a dict like `load_values` returns (one
+draw of `export.sample` too); `names` the joints to drive (default: every joint of `values`
+the model has, in model order). Each needs a position actuator on the joint of that name.
+The values go into `model` in place (`export.set_values`); a delay the model's actuator
+`delay` buffer cannot hold is applied here with `DelayedCommands`, a fitted `acceleration`
+with `FirmwareRamp`, and `kp_load` with `LoadDependentGain`. For a firmware-model fit use
+`firmware_controller` instead.
+
+    servos = Servos(model, "my_arm.toml")
+    servos.reset(data)                       # after every reset: holds the current pose
+    while running:
+        servos(data, action)                 # targets, rad, in servos.names order
+        mujoco.mj_step(model, data)
+
+`servos.reset(data, values=sample(ranges, rng))` puts a new draw in at a reset, for domain
+randomization.
+
+Example:
+
+    >>> import mujoco, numpy as np
+    >>> from actuatorid.sim import Servos
+    >>> model = mujoco.MjModel.from_xml_string('''<mujoco><option timestep="0.002"/><worldbody><body>
+    ...   <joint name="elbow" axis="0 1 0"/><geom size="0.02 0.1" type="capsule" mass="0.2"/></body></worldbody>
+    ...   <actuator><position joint="elbow" kp="1"/></actuator></mujoco>''')
+    >>> data = mujoco.MjData(model)
+    >>> values = {"elbow": {"kp": 20.0, "kv": 1.0, "damping": 0.2, "friction": 0.05, "limit": 1.0, "armature": 0.02,
+    ...                     "delay": 0.01, "acceleration": 40.0}}
+    >>> servos = Servos(model, values)
+    >>> servos.names, float(model.actuator_gainprm[0, 0]), servos.delays     # delay: this model has no delay buffer
+    (['elbow'], 20.0, [0.01])
+    >>> servos.reset(data)
+    >>> for _ in range(500):
+    ...     servos(data, [0.5])
+    ...     mujoco.mj_step(model, data)
+    >>> bool(abs(data.qpos[0] - 0.5) < 0.05)                          # there after 1 s
+    True
+
 ## `actuatorid.core`
 
 Fitting, in Julia through juliacall. `import actuatorid` exposes `load_log`, `fit`, `simulate`, `fit_arm`, `simulate_arm` and the opt-in firmware model (`fit_firmware`, `simulate_firmware`, `save_firmware`, `load_firmware`); Julia starts on first use.
@@ -1610,3 +1655,152 @@ Example:
 
     actuatorid-drift my_arm_passport.toml today_passport.toml
     actuatorid-drift my_arm_passport.toml --logs a.csv b.csv c.csv d.csv --out today || echo "recalibrate"
+
+## `actuatorid.compare`
+
+Line up a real log with a simulated one: error, lag, zero offset, sign and gain per joint, no Julia needed. Command line: `actuatorid compare`.
+
+### `actuatorid.compare.read`
+
+```python
+def read(path, names=None)
+```
+
+{"t", "angles", "names"} (and "commands" when every joint has one) from a CSV with columns t and angle\_<joint>
+(and command\_<joint>), radians. `names` picks the joints (default: every angle\_ column).
+
+Example:
+
+    >>> import os, tempfile
+    >>> from actuatorid.compare import read
+    >>> path = os.path.join(tempfile.mkdtemp(), "log.csv")
+    >>> _ = open(path, "w").write("t,command_elbow,angle_elbow\n0,0.1,0.0\n0.01,0.1,0.05\n")
+    >>> log = read(path)
+    >>> log["names"], log["angles"].shape, "commands" in log
+    (['elbow'], (2, 1), True)
+
+### `actuatorid.compare.compare`
+
+```python
+def compare(real, sim, names=None, most_lag=0.5, zero=ZERO)
+```
+
+How a simulated run differs from a real log of the same commands, per joint.
+
+`real` and `sim` are CSV paths (see `read`) or dicts with "t" (s) and "angles" (one column
+per joint, rad; "names" too, or pass `names`). Both are put on the real log's sample times.
+The time offset is the shift, up to `most_lag` s, that best lines up the joint velocities of
+the two; positive means the real arm moves after the simulation. Returns {"lag", "names", "rows"}
+with one row per joint: `rms_raw` (as given) and `rms` (lined up), rad; `lag`, that joint's
+own offset, s; `offset`, the median of real minus simulated angle once lined up (with the
+sign flipped back if the gain is negative), rad; `gain`, the slope of real against simulated
+angle (nan for a joint that barely moved); `flags`, plain words for a likely zero error,
+flipped sign or scale mismatch. A zero error is flagged when the offset is over `zero` rad
+and larger than the error left once it is removed.
+
+Example:
+
+    >>> import numpy as np
+    >>> from actuatorid.compare import compare
+    >>> t = np.arange(0, 4, 0.01)
+    >>> move = np.column_stack([np.sin(2 * t), 0.5 * np.sin(3 * t), np.cos(t)])
+    >>> sim = {"t": t, "angles": move, "names": ["pan", "lift", "elbow"]}
+    >>> late = np.column_stack([np.interp(t - 0.03, t, m) for m in move.T])   # the real arm lags 30 ms
+    >>> real = {"t": t, "angles": late * [1, -1, 1] + [0, 0, 0.1]}           # lift flipped, elbow zero 0.1 rad off
+    >>> out = compare(real, sim)
+    >>> round(out["lag"], 2)                                            # s
+    0.03
+    >>> [(r["joint"], r["flags"]) for r in out["rows"]]
+    [('pan', []), ('lift', ['sign flipped']), ('elbow', ['zero off by +5.7 deg'])]
+
+### `actuatorid.compare.table`
+
+```python
+def table(result)
+```
+
+`compare`'s result as a table in mrad, ms and degrees, and a closing line.
+
+Example:
+
+    >>> from actuatorid.compare import table
+    >>> row = {"joint": "elbow", "rms_raw": 0.12, "rms": 0.1, "lag": 0.03, "offset": 0.1, "gain": 1.0, "flags": ["zero off by +5.7 deg"]}
+    >>> print(table({"lag": 0.03, "rows": [row]}))
+      joint  error  lined up  lag  offset  gain  likely cause
+              mrad      mrad   ms     deg
+      -----  -----  --------  ---  ------  ----  --------------------
+      elbow    120       100   30    +5.7  1.00  zero off by +5.7 deg
+    <BLANKLINE>
+    the real arm lags the simulation by 30 ms overall; check: elbow
+
+### `actuatorid.compare.main`
+
+```python
+def main(argv=None)
+```
+
+Command line entry point of `actuatorid compare`: line up a real log with a simulated one and print the table.
+Returns 1 if a joint is flagged, else 0.
+
+Example:
+
+    actuatorid compare real.csv sim.csv
+    actuatorid compare real.csv --model my_arm_model.xml              # replays real.csv's commands in the model
+    actuatorid compare real.csv --model so101_new_calib.xml --values my_arm.toml
+
+## `actuatorid.arms`
+
+Shipped arm descriptions, and any arm's description and start from its MJCF, for `fit_arm` and `--arm`.
+
+### `actuatorid.arms.resolve`
+
+```python
+def resolve(arm=None, servos='feetech', names=None)
+```
+
+(arm description, starting values) for a preset name, an arm description or an MJCF file (see `from_mjcf`);
+no arm: SO-101, or the Koch for Dynamixel. `names` picks the joints of an MJCF (default: every hinge joint
+an actuator drives).
+
+### `actuatorid.arms.links`
+
+```python
+def links(model, names=None)
+```
+
+One link per joint in `names` (default: every hinge joint an actuator drives), in the model's joint order.
+
+Bodies without one of those joints are merged into the link they ride on, so other joints
+count as locked. Each link has name, parent (index in the list, -1 for the world), position
+and rotation in the parent link's frame, axis, mass, com and inertia (about the com, in the
+link frame). The same as validation/mujoco\_arm.py, which wrote the shipped descriptions.
+
+### `actuatorid.arms.from_mjcf`
+
+```python
+def from_mjcf(xml, arm_path, start_path=None, names=None)
+```
+
+Write the arm description (links, for `fit_arm` and `--arm`) and a neutral start of any arm from its MJCF.
+
+`names` picks the joints to fit (default: every hinge joint an actuator drives), each
+a hinge on its own body; other joints are held still. The start gives every joint the
+neutral servo of so101\_start.toml, by joint position (the last one past six joints), as
+koch\_start.toml does for the Koch: a start, not a guess of your servos; the fit moves
+away from it. Returns (arm\_path, start\_path); `start_path` defaults to arm\_path with
+`_start` added.
+
+Example:
+
+    >>> import os, tempfile, tomllib
+    >>> from actuatorid.arms import from_mjcf
+    >>> xml = os.path.join(tempfile.mkdtemp(), "two.xml")
+    >>> _ = open(xml, "w").write('''<mujoco><worldbody><body name="a"><joint name="j1" axis="0 0 1"/>
+    ...   <geom size="0.02 0.1" type="capsule" mass="0.5"/><body pos="0 0 0.2"><joint name="j2" axis="0 1 0"/>
+    ...   <geom size="0.02" mass="0.2"/></body></body></worldbody>
+    ...   <actuator><position joint="j1"/><position joint="j2"/></actuator></mujoco>''')
+    >>> arm, start = from_mjcf(xml, xml.replace(".xml", ".toml"))
+    >>> [(j["name"], j["parent"], j["mass"]) for j in tomllib.load(open(arm, "rb"))["joint"]]
+    [('j1', 0, 0.5), ('j2', 1, 0.2)]
+    >>> [j["name"] for j in tomllib.load(open(start, "rb"))["joint"]]
+    ['j1', 'j2']

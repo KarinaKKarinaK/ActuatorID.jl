@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- For any sim-to-real project, on any arm: `actuatorid calibrate --arm model.xml` fits an arm from its MJCF (`actuatorid.arms.from_mjcf` writes the description and a neutral start; it reproduces the shipped `koch.toml` exactly); `actuatorid compare real.csv sim.csv` (or `--model`) lines up a real log with a simulated one and flags joint zero, sign and scale errors and the lag; `actuatorid.Servos` applies fitted values, delay, firmware ramp and load-dependent gain to any `MjModel` in a step loop, with a new randomization draw at reset. Tests in `python/test_helpers.py`.
+
 ## 0.22.0
 
 One `actuatorid` command with clearer output, an opt-in firmware model for Feetech arms, arm passports and drift checks, Koch arms, and a first answer to how long to record.

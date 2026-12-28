@@ -11,6 +11,7 @@ COMMANDS = {
     "check": ("check", "check a dataset or logs for problems a fit cannot fix, before fitting (no Julia)"),
     "passport": ("passport", "fit, then write a page on the arm to keep or share"),
     "drift": ("drift", "has the arm changed since an earlier fit?"),
+    "compare": ("compare", "line up a real log with a simulated one: per joint error, lag, zero offset, sign and gain (no Julia)"),
     "export": ("export", "fitted values for Isaac Lab, mjlab and Genesis, and randomization ranges (no Julia)"),
     "lerobot": ("lerobot", "from LeRobot episodes to actuator values for a MuJoCo model"),
     "setup": ("cli", "install Julia and compile ActuatorID once, so the first fit starts fast"),
@@ -19,7 +20,8 @@ COMMANDS = {
 EXAMPLES = """examples:
   actuatorid setup
   actuatorid check --hf-dataset user/repo
-  actuatorid calibrate --hf-dataset user/repo --model so101"""
+  actuatorid calibrate --hf-dataset user/repo --model so101
+  actuatorid compare real.csv --model my_arm_model.xml"""
 
 
 def main(argv=None):
