@@ -391,7 +391,7 @@ def main(argv=None, keep=None):
         from .record import PLAN, QUICK, record
 
         plan = QUICK if args.quick else PLAN
-        if args.record.startswith("/dev/") and not Path(args.record).exists():
+        if sys.platform != "win32" and args.record.startswith("/dev/") and not Path(args.record).exists():
             from .record import port_list as ports
 
             raise ui.UserError(f"no serial port {args.record}", ports())

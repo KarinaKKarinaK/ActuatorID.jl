@@ -272,5 +272,6 @@ print("cached model line: ok")
 # a port that does not exist is a user error before the arm is asked to move: exit 2, no prompt, no traceback
 done = subprocess.run([sys.executable, "-m", "actuatorid.cli", "calibrate", "--record", "/dev/no-such-port", "--out", "x"],
                       capture_output=True, text=True, stdin=subprocess.DEVNULL, env={**os.environ, "NO_COLOR": "1"})
-assert done.returncode == 2 and "error: no serial port /dev/no-such-port" in done.stderr and "start?" not in done.stderr, done.stderr
-print("missing port: ok")
+if sys.platform != "win32":  # Windows ports are COM names, so a /dev path is not checked there
+    assert done.returncode == 2 and "error: no serial port /dev/no-such-port" in done.stderr and "start?" not in done.stderr, done.stderr
+    print("missing port: ok")
