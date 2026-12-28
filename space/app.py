@@ -41,7 +41,7 @@ routine: slow, smooth motion says little about stiffness and delay. For your own
 `actuatorid calibrate --record PORT` (about three minutes) and upload the CSVs here, or run it locally.
 Values the data cannot pin are marked on the page.
 
-Nothing you enter is stored or uploaded by this page. Files are deleted after the fit.
+Nothing you enter is stored or uploaded by this page. Logs are deleted after the fit; results are kept for an hour so you can download them.
 """
 
 
@@ -175,8 +175,8 @@ def build():
                                 file_count="multiple", file_types=list(checks.SUFFIXES), type="filepath", visible=False)
                 arm = gr.Radio(["SO-101", "SO-100"], value="SO-101", label="Arm")
                 button = gr.Button("Fit", variant="primary")
-                gr.Markdown(f"Up to {checks.MAX_SAMPLES} samples per fit (four episodes of a 30 fps dataset, or about two "
-                            "minutes of 100 Hz logs). Expect two to five minutes.")
+                gr.Markdown(f"Up to {checks.MAX_SAMPLES} samples per fit (a full recorded routine, or several episodes of a "
+                            "30 fps dataset). Expect one to seven minutes.")
             with gr.Column():
                 status = gr.Markdown()
                 downloads = gr.File(label="Files", file_count="multiple", interactive=False)
