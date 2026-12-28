@@ -157,9 +157,13 @@ def fit(args, logs, start):
     from .sim import describe_acceleration
 
     ui.start_julia()
+    prior = 0.0
+    if getattr(args, "teleop", False) and len(logs) >= 2:
+        start, prior = teleop_start(args, logs, start)
     choose = args.acceleration == "fit"
     with ui.progress(f"fitting {len(logs)} log(s)" + (", choosing the acceleration limit" if choose else "")):
-        result = actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=parse_acceleration(args.acceleration))
+        result = actuatorid.fit_arm(args.arm, logs, start, window=10.0, iterations=40, acceleration=parse_acceleration(args.acceleration),
+                                    prior=prior)
     if result["tried"]:
         ui.info(ui.labelled("acceleration", f"{describe_acceleration(result['acceleration'])} rad/s^2 chosen; quick screen, error on the fitted logs (mrad): "
                 + ", ".join(f"{describe_acceleration(a)} {1000 * e:.1f}" for a, e in result["tried"])))
@@ -167,6 +171,42 @@ def fit(args, logs, start):
         if note:
             ui.note(note)
     return result, result["acceleration"]
+
+
+PRIORS = (0.0, 0.001, 0.003, 0.01, 0.03)  # rad, the weights tried by teleop_start
+
+
+def teleop_start(args, logs, start):
+    """For a Hub (teleoperation) dataset: library:sts3215-community as the start, and the weight of the prior toward it
+    that does best when all logs but the last are fitted and the last one scored. The log kept out of the whole fit is not
+    used. On 60 public arms this beat both the plain fit and the community values (benchmark/results/teleop_prior.md,
+    median held-out error 21.6 mrad against 23.2 and 29.1).
+
+    Example:
+
+        start, prior = teleop_start(args, logs[:-1], start)   # logs fitted; prior in rad, one of PRIORS
+    """
+    import numpy as np
+
+    import actuatorid
+    from .sim import load_values
+
+    community = load_values("library:sts3215-community")
+    if list(community) != list(args.joint_names):  # another arm: keep its own start
+        return start, 0.0
+    start = [{k: v for k, v in community[n].items() if k != "acceleration"} for n in args.joint_names]
+    train, check = logs[:-1], logs[-1]
+    errors = []
+    with ui.progress(f"choosing the prior toward library:sts3215-community ({len(PRIORS)} weights)"):
+        for weight in PRIORS:
+            r = actuatorid.fit_arm(args.arm, train, start, window=10.0, iterations=40, acceleration=parse_acceleration(args.acceleration),
+                                   prior=weight)
+            angles = actuatorid.simulate_arm(args.arm, r["joints"], check["t"], check["commands"], check["angles"][0], acceleration=r["acceleration"])
+            errors.append(float(np.sqrt(np.mean((angles - check["angles"]) ** 2))))
+    prior = PRIORS[int(np.argmin(errors))]
+    ui.info(ui.labelled("start", f"library:sts3215-community, prior {prior} rad (error on the last fitted log, mrad: "
+                        + ", ".join(f"{w} {1000 * e:.1f}" for w, e in zip(PRIORS, errors)) + ")"))
+    return start, prior
 
 
 def fit_each(args, logs, joints, acceleration):
@@ -273,6 +313,8 @@ def main(argv=None, keep=None):
     if str(args.arm).endswith(".xml"):
         args.model = args.model or args.arm  # an arm given by its MJCF: write the calibrated copy of that model too
     args.arm, start_file = resolve(args.arm, args.servos)
+    # a Hub dataset is teleoperation, which leaves values flat: start at the community values, with a prior toward them
+    args.teleop = bool(args.hf_dataset) and args.servos == "feetech" and not args.start
     args.start = args.start or start_file
     if args.quick:
         if not args.record:
@@ -314,6 +356,7 @@ def main(argv=None, keep=None):
     with open(args.start, "rb") as file:
         joints = tomllib.load(file)["joint"]
     names = [j["name"] for j in joints]
+    args.joint_names = names
     start = [{k: v for k, v in j.items() if k != "name"} for j in joints]
     if (bool(args.record) + bool(args.logs) + bool(args.hf_dataset)) != 1:
         parser.error("give either logs, --record PORT or --hf-dataset REPO")

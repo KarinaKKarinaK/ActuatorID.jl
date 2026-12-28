@@ -56,19 +56,43 @@ def setup(argv=None):
 
     Example:
 
-        actuatorid setup            # about 3 minutes on the first run, a few seconds after
+        actuatorid setup            # about a minute with Julia installed (a few more to download it), seconds after
     """
     parser = ui.ArgumentParser(description="Install Julia and compile ActuatorID once, so the first fit starts fast. Needs a network connection.",
                                epilog="examples:\n  actuatorid setup\n  actuatorid setup --verbose", quiet=True, julia=True)
     parser.parse_args(argv)
     ui.header("actuatorid setup")
     ui.start_julia()
+    warm_up()
     from .core import jl
 
     version, threads = str(jl.seval("string(VERSION)")), int(jl.seval("Threads.nthreads()"))
     print(ui.fields([("julia", f"{version}, {threads} threads (PYTHON_JULIACALL_THREADS sets them)"), ("log", str(ui.setup_log())),
                      ("next", "actuatorid calibrate --hf-dataset user/repo --model so101")]))
     return 0
+
+
+# Python packages `calibrate --hf-dataset` and `passport` load. The first import in a new environment
+# takes 15 to 20 s (bytecode and, on macOS, the first check of every new library), so setup pays it.
+WARM = ("numpy", "pandas", "pyarrow.parquet", "huggingface_hub", "mujoco")
+
+
+def warm_up():
+    """Import the Python packages the commands use, once, so the first `calibrate` after setup does not wait on them.
+    Packages not installed are skipped: they belong to an extra (`actuatorid[lerobot]`, `actuatorid[mujoco]`).
+
+    Example:
+
+        from actuatorid.cli import warm_up
+
+        warm_up()        # loading the Python packages the commands use  done 18 s
+    """
+    with ui.progress("loading the Python packages the commands use"):
+        for name in WARM:
+            try:
+                importlib.import_module(name)
+            except ImportError:
+                pass
 
 
 if __name__ == "__main__":

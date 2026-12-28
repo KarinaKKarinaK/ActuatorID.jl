@@ -177,7 +177,8 @@ def fit(repo, flags, fits, timeout=None):
     out = fits / repo.replace("/", "__")
     if not Path(f"{out}.toml").is_file():
         cmd = [sys.executable, "-m", "actuatorid.calibrate", "--hf-dataset", repo, *flags, "--episodes", *map(str, EPISODES),
-               "--ranges-k", "0", "--out", str(out)]
+               "--ranges-k", "0", "--out", str(out),
+               "--start", "actuatorid/so101_start.toml"]  # the plain fit: a neutral start, no prior toward the community values
         try:
             done = subprocess.run(cmd, capture_output=True, text=True, cwd=PYTHON, timeout=timeout)
         except subprocess.TimeoutExpired:

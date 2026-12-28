@@ -121,13 +121,14 @@ def _per_joint(acceleration, joints):
 
 
 _fit_arm = jl.seval("""
-function (path, ts, commands, angles, start, free, tie_armature, hold, window, iterations, acceleration, tolerance, errors, separately)
+function (path, ts, commands, angles, start, free, tie_armature, hold, window, iterations, acceleration, tolerance, errors, separately, prior)
     arm, joints = load_arm(path)
     names = [joint["name"] for joint in joints]
     logs = [(; t = collect(Float64, t), commands = Matrix{Float64}(u), angles = Matrix{Float64}(q)) for (t, u, q) in zip(ts, commands, angles)]
     servos = [JointServo(; (Symbol(k) => Float64(v) for (k, v) in joint)...) for joint in start]
     options = (; start = servos, hold, solver = :semi_implicit, tie_armature, free = Tuple(Symbol.(free)), iterations, window, errors)
     tolerance === nothing || (options = (; options..., tolerance))
+    iszero(prior) || (options = (; options..., prior))
     each(a) = a === nothing ? fill(Inf, length(arm)) : a isa Number ? fill(Float64(a), length(arm)) : collect(Float64, a)
     function fitted(logs)
         if acceleration == "fit"
@@ -146,7 +147,7 @@ end
 
 
 def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, window=float("inf"), iterations=100, acceleration=None,
-            tolerance=None, errors=True, separately=False):
+            tolerance=None, errors=True, separately=False, prior=0.0):
     """Fit the actuators of a whole arm, all joints moving at once.
 
     `arm_toml` describes the links (as `validation/mujoco_arm.py` writes it from a
@@ -161,7 +162,8 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
     servos differ. `tolerance` stops the search once a step improves the squared error by less
     than that share (default: Julia's, 1e-4 when choosing the limit); `errors=False` skips the
     standard errors (nan), which cost about one step of the search. `separately=True` fits every
-    log alone, all at once, and returns a list of such dicts, one per log.
+    log alone, all at once, and returns a list of such dicts, one per log. `prior` (rad, default 0: off)
+    adds a weak pull toward `start`, as Julia's `fit_arm` takes it.
 
     Returns a dict with `joints` (name, fitted values and standard errors of every
     joint), `rmse` per joint in radians, `converged`, and `mujoco_xml`, the joint and
@@ -200,6 +202,7 @@ def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, wind
         None if tolerance is None else float(tolerance),
         bool(errors),
         bool(separately),
+        float(prior),
     )
     out = []
     for names, result, xml, limits, tried, ends in fits:

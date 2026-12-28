@@ -11,6 +11,10 @@
 
 - `read_logs` (so `actuatorid calibrate`) keeps a CSV's `t` as written instead of shifting it to start at 0, so Python and Julia's `load_log_matrix` hand the fit the same arrays. The shift (1e-5 s on two of the leader's 26 logs) was enough for the 8-iteration screen to rank the ramp limits differently from a direct Julia fit. Test: `python/test_read_logs.py`.
 
+- `calibrate`, `passport` and `drift` with `--hf-dataset` (Feetech, no `--start`) start at `library:sts3215-community` with a prior toward it, the weight chosen on the last fitted episode: on 60 public arms the median held-out error drops from 23.2 mrad (plain fit) to 21.6, below the community values' 29.1, and it beats both on most arms (43 and 52 of 60). `benchmark/results/teleop_prior.md`. `--record` and log files are unchanged; the public-arm benchmark keeps its plain fit with an explicit neutral `--start`.
+
+- `actuatorid setup` also loads the Python packages calibrate uses (pandas, pyarrow, huggingface_hub, mujoco), whose first import in a new environment took 17 to 20 s: the first `calibrate` after setup now spends 3 s outside the fit instead of 23. `fit_arm` in Python takes `prior`. Timings and where the first run's time goes: `benchmark/results/first_run.md` (`benchmark/first_run.sh`).
+
 ## 0.22.0
 
 One `actuatorid` command with clearer output, an opt-in firmware model for Feetech arms, arm passports and drift checks, Koch arms, and a first answer to how long to record.

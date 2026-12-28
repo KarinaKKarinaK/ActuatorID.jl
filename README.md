@@ -99,6 +99,8 @@ pip install "actuatorid[lerobot,mujoco]"
 actuatorid calibrate --hf-dataset user/so101_dataset --units degrees --compare so101_new_calib.xml --out their_arm
 ```
 
+A Hub dataset is teleoperation, which leaves some values flat, so the fit starts at `library:sts3215-community` with a weak prior toward it, its weight picked on the last fitted episode (about 50 s more). On 60 public arms the median held-out error is 21.6 mrad against 23.2 for a plain fit and 29.1 for the community values ([data](benchmark/results/teleop_prior.md)); `--start` turns it off, `--record` and log files are unchanged.
+
 One page per arm, to keep or share: `actuatorid passport` records (or reads logs, or a Hub dataset), fits and
 writes `my_arm_passport.html` with the fitted stiffness, friction, delay and acceleration limit per joint, the error
 against the stock model and `library:sts3215-community`, and how each joint compares with 60 public arms. Weeks
@@ -133,7 +135,7 @@ Pkg.add(url = "https://github.com/KarinaKKarinaK/ActuatorID.jl")
 
 | Command | What it does | Needs |
 |---|---|---|
-| `actuatorid setup` | installs Julia and compiles once, about 3 minutes | nothing |
+| `actuatorid setup` | installs Julia, compiles and loads the Python packages once, so the first fit starts as fast as later ones ([timings](benchmark/results/first_run.md)) | nothing |
 | `actuatorid calibrate` | records or reads logs, fits every joint, writes MuJoCo, Isaac Lab, mjlab and Genesis files | an arm, logs or a Hub dataset |
 | `actuatorid check` | checks a dataset before fitting: range gaps, joints at a limit, offsets, odd lags | a dataset, no Julia |
 | `actuatorid passport` | one-page report of an arm, compared with the stock model and 60 public arms | an arm, logs or a Hub dataset |

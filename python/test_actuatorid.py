@@ -136,3 +136,29 @@ for name in arms.ARMS:
     assert angles.shape == commands.shape and np.isfinite(angles).all(), name
     assert np.abs(angles[-1] - commands[-1]).max() < 0.1, (name, angles[-1] - commands[-1])
 print("arm presets simulate:", ", ".join(arms.ARMS))
+
+# Hub (teleop) input: calibrate starts at library:sts3215-community with a prior toward it, its weight chosen on the
+# last fitted log only. Logs simulated from the community values: the start stays the community values, the weight
+# is one of the tried ones.
+from types import SimpleNamespace
+
+from actuatorid import calibrate
+from actuatorid.sim import load_values
+
+community = load_values("library:sts3215-community")
+so101 = Path(calibrate.__file__).parent / "so101.toml"
+rng = np.random.default_rng(3)
+t = np.arange(0, 3.0, 1 / 30)
+teleop_logs = []
+for _ in range(2):
+    commands = np.cumsum(rng.normal(0, 0.02, (len(t), 6)), axis=0)
+    angles = actuatorid.simulate_arm(so101, list(community.values()), t, commands)
+    teleop_logs.append({"t": t, "commands": commands, "angles": angles})
+args = SimpleNamespace(arm=so101, acceleration="none", joint_names=list(community), teleop=True)
+neutral = [dict(kp=17.8, kv=1.0, damping=0.3, friction=0.05, limit=1.5, delay=0.008, armature=0.028)] * 6
+chosen_start, prior = calibrate.teleop_start(args, teleop_logs, neutral)
+assert prior in calibrate.PRIORS, prior
+assert chosen_start[0]["kp"] == community["shoulder_pan"]["kp"] and "acceleration" not in chosen_start[0]
+args.joint_names = ["a"] * 6  # another arm: its own start, no prior
+assert calibrate.teleop_start(args, teleop_logs, neutral) == (neutral, 0.0)
+print("teleop start: community values, prior", prior)
