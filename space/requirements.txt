@@ -1,2 +1,2 @@
-actuatorid[lerobot,mujoco]==0.22.0
+actuatorid[lerobot,mujoco]==0.23.0
 gradio==5.50.0
