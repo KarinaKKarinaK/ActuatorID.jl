@@ -119,9 +119,12 @@ function errors_from(jacobian, q, residual; robust = true, pinned = falses(lengt
     scale = [value == 0 ? 1.0 : abs(value) for value in q]
     scaled = jacobian .* scale'
     strength = [sqrt(sum(abs2, column)) for column in eachcol(scaled)]
-    known = findall(i -> strength[i] > 1e-4 * maximum(strength) && !pinned[i], eachindex(q))
+    # a value whose sensitivity is not finite gets no error bar; it must not take the others with it
+    usable = [isfinite(strength[i]) && !pinned[i] for i in eachindex(q)]
     errors = fill(Inf, length(q))
-    all(isfinite, scaled[:, known]) || return errors
+    any(usable) || return errors
+    strongest = maximum(strength[usable])
+    known = findall(i -> usable[i] && strength[i] > 1e-4 * strongest, eachindex(q))
     information = scaled[:, known]' * scaled[:, known]
     while !isempty(known) && cond(information) >= 1e12
         values, vectors = eigen(Symmetric(information))

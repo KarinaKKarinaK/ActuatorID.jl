@@ -60,6 +60,11 @@
         @test isfinite(bars[1]) && all(isinf, bars[2:4])
         # the pinned and unidentifiable values are held fixed: the same as fitting the first alone
         @test bars[1] ≈ ActuatorID.errors_from(jacobian[:, 1:1], q[1:1], residual; robust = false)[1] rtol = 0.02
+        # a sensitivity that is not finite (NaN) costs that value its error bar, not every value
+        broken = copy(jacobian)
+        broken[7, 2] = NaN
+        bars = ActuatorID.errors_from(broken, q, residual; robust = false, pinned = [false, false, false, false])
+        @test isfinite(bars[1]) && isinf(bars[2])
 
         # the same on a whole arm: delays at zero, and a torque limit never reached, so only kv + damping shows
         window = 1:1000

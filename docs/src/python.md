@@ -483,7 +483,7 @@ Example:
 ### `actuatorid.core.fit_arm`
 
 ```python
-def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, window=float('inf'), iterations=100, acceleration=None, tolerance=None, errors=True, separately=False)
+def fit_arm(arm_toml, logs, start, free=None, tie_armature=True, hold=True, window=float('inf'), iterations=100, acceleration=None, tolerance=None, errors=True, separately=False, prior=0.0)
 ```
 
 Fit the actuators of a whole arm, all joints moving at once.
@@ -500,7 +500,8 @@ number or one per joint) puts the servos' acceleration limit in front of the mot
 servos differ. `tolerance` stops the search once a step improves the squared error by less
 than that share (default: Julia's, 1e-4 when choosing the limit); `errors=False` skips the
 standard errors (nan), which cost about one step of the search. `separately=True` fits every
-log alone, all at once, and returns a list of such dicts, one per log.
+log alone, all at once, and returns a list of such dicts, one per log. `prior` (rad, default 0: off)
+adds a weak pull toward `start`, as Julia's `fit_arm` takes it.
 
 Returns a dict with `joints` (name, fitted values and standard errors of every
 joint), `rmse` per joint in radians, `converged`, and `mujoco_xml`, the joint and
@@ -1043,6 +1044,21 @@ Example:
 
     result, acceleration = fit(args, logs, start)   # args from the actuatorid-calibrate parser
     acceleration                                    # limit per joint, inf for none
+
+### `actuatorid.calibrate.teleop_start`
+
+```python
+def teleop_start(args, logs, start)
+```
+
+For a Hub (teleoperation) dataset: library:sts3215-community as the start, and the weight of the prior toward it
+that does best when all logs but the last are fitted and the last one scored. The log kept out of the whole fit is not
+used. On 60 public arms this beat both the plain fit and the community values (benchmark/results/teleop\_prior.md,
+median held-out error 21.6 mrad against 23.2 and 29.1).
+
+Example:
+
+    start, prior = teleop_start(args, logs[:-1], start)   # logs fitted; prior in rad, one of PRIORS
 
 ### `actuatorid.calibrate.fit_each`
 
