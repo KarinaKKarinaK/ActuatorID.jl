@@ -9,6 +9,8 @@
 
 - `actuatorid policy`: a pretrained SO-101 reach policy (numpy MLP, 2,470 weights, 10 KB) trained in MuJoCo on `library:sts3215-follower` with its firmware ramp and domain randomization. `policy sim --target high` runs it in MuJoCo; `policy run PORT --target high` is a dry run until `--go`, then uses the recorder's limits and safety stops, a lower Torque_Limit and a capped command step. In simulation on 100 held-out reaches it ends within 10 mrad on 88% (fitted values) and 83% (held-out random values), against 5% and 2% for the reference alone or for a policy trained on the stock model (`benchmark/train_reach.py`, `benchmark/results/reach_policy.md`). Not run on a real arm yet.
 
+- `read_logs` (so `actuatorid calibrate`) keeps a CSV's `t` as written instead of shifting it to start at 0, so Python and Julia's `load_log_matrix` hand the fit the same arrays. The shift (1e-5 s on two of the leader's 26 logs) was enough for the 8-iteration screen to rank the ramp limits differently from a direct Julia fit. Test: `python/test_read_logs.py`.
+
 ## 0.22.0
 
 One `actuatorid` command with clearer output, an opt-in firmware model for Feetech arms, arm passports and drift checks, Koch arms, and a first answer to how long to record.

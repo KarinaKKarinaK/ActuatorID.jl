@@ -68,6 +68,9 @@ jobs:
       - run: python python/test_actuatorid.py
         env:
           ACTUATORID_JL_PATH: ${{ github.workspace }}
+      - run: python python/test_read_logs.py
+        env:
+          ACTUATORID_JL_PATH: ${{ github.workspace }}
       - run: python python/test_firmware.py
         env:
           ACTUATORID_JL_PATH: ${{ github.workspace }}

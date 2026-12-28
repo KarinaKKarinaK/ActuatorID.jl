@@ -67,7 +67,9 @@ def read_logs(paths, names, units="degrees", range_deg=None, volts=False):
         missing = [f"{kind}_{n}" for kind in ("command", "angle") for n in names if f"{kind}_{n}" not in data.dtype.names]
         if missing:
             raise ValueError(f"{path}: no columns {', '.join(missing)}")
-        logs.append({"t": data["t"] - data["t"][0], "commands": np.column_stack([data[f"command_{n}"] for n in names]),
+        # t as written, as Julia's load_log_matrix reads it: shifting it to start at 0 changes the round-off, which the
+        # short screen of the acceleration limit amplifies (it flipped the leader's pick between none and 80)
+        logs.append({"t": data["t"], "commands": np.column_stack([data[f"command_{n}"] for n in names]),
                      "angles": np.column_stack([data[f"angle_{n}"] for n in names])})
         if volts and all(f"voltage_{n}" in data.dtype.names for n in names):
             logs[-1]["volts"] = np.column_stack([data[f"voltage_{n}"] for n in names])

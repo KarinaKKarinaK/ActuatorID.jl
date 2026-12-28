@@ -181,7 +181,7 @@ with tempfile.TemporaryDirectory() as folder:
     log = Path(folder) / "log.csv"
     log.write_text("t,command_a,command_b,angle_a,angle_b\n1.0,0.1,0.2,0.0,0.3\n1.5,0.1,0.2,0.05,0.25\n")
     (read,) = read_logs([log], ["a", "b"])
-    assert np.allclose(read["t"], [0.0, 0.5]) and np.allclose(read["angles"][1], [0.05, 0.25])
+    assert np.array_equal(read["t"], [1.0, 1.5]) and np.allclose(read["angles"][1], [0.05, 0.25])
     try:
         read_logs([log], ["a", "c"])
         raise AssertionError("a missing joint must be an error")
