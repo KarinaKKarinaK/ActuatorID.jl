@@ -99,7 +99,7 @@ pip install "actuatorid[lerobot,mujoco]"
 actuatorid calibrate --hf-dataset user/so101_dataset --units degrees --compare so101_new_calib.xml --out their_arm
 ```
 
-A Hub dataset is teleoperation, which leaves some values flat, so the fit starts at `library:sts3215-community` with a weak prior toward it, its weight picked on the last fitted episode (about 50 s more). On 60 public arms the median held-out error is 21.6 mrad against 23.2 for a plain fit and 29.1 for the community values ([data](benchmark/results/teleop_prior.md)); `--start` turns it off, `--record` and log files are unchanged.
+A Hub dataset recorded at 90 fps or less is teleoperation, which leaves some values flat, so the fit starts at `library:sts3215-community` with a weak prior toward it, its weight picked on the last fitted episode (about 50 s more). On 60 public arms the median held-out error is 21.6 mrad against 23.2 for a plain fit and 29.1 for the community values ([data](benchmark/results/teleop_prior.md)); `--start` turns it off, `--record` and log files are unchanged.
 
 One page per arm, to keep or share: `actuatorid passport` records (or reads logs, or a Hub dataset), fits and
 writes `my_arm_passport.html` with the fitted stiffness, friction, delay and acceleration limit per joint, the error

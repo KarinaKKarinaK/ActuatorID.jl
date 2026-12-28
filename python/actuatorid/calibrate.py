@@ -158,7 +158,7 @@ def fit(args, logs, start):
 
     ui.start_julia()
     prior = 0.0
-    if getattr(args, "teleop", False) and len(logs) >= 2:
+    if getattr(args, "teleop", False) and len(logs) >= 2 and sample_rate(logs) <= TELEOP_RATE:
         start, prior = teleop_start(args, logs, start)
     choose = args.acceleration == "fit"
     with ui.progress(f"fitting {len(logs)} log(s)" + (", choosing the acceleration limit" if choose else "")):
@@ -174,6 +174,22 @@ def fit(args, logs, start):
 
 
 PRIORS = (0.0, 0.001, 0.003, 0.01, 0.03)  # rad, the weights tried by teleop_start
+TELEOP_RATE = 90.0  # Hz: at or below, a Hub dataset is teleoperation (30 to 60 fps), where the community start helps
+
+
+def sample_rate(logs):
+    """Median samples per second over all logs.
+
+    Example:
+
+        >>> import numpy as np
+        >>> from actuatorid.calibrate import sample_rate
+        >>> round(sample_rate([{"t": np.arange(0, 2, 1 / 30)}]))
+        30
+    """
+    import numpy as np
+
+    return float(1.0 / np.median(np.concatenate([np.diff(np.asarray(log["t"], dtype=float)) for log in logs])))
 
 
 def teleop_start(args, logs, start):

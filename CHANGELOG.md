@@ -6,6 +6,7 @@
 
 Feedforward commands (`actuatorid compensate`), a pretrained reach policy (`actuatorid policy`), helpers for any arm and any sim-to-real project (`actuatorid compare`, `--arm model.xml`, `Servos`), Hub datasets fitted from the community values with a prior, and Python and Julia reading logs identically.
 
+- The community start and prior apply to Hub datasets at 90 fps or less (teleoperation, where the benchmark was run); faster Hub data keeps the plain fit and its error bars.
 - `actuatorid compare --model --values` replays through `Servos`, so the fitted delay and firmware ramp are in the simulation; before, they were left out and the real arm showed a false 44 ms lag.
 - `calibrate --record` checks the port exists before asking to start, and stops cleanly (exit 2) when there is no one to answer; `policy run` and `--record` without pyserial print how to install it instead of a traceback.
 - Error bars: a value whose sensitivity is not finite now loses only its own error bar. Before, one NaN set every error bar of the fit to infinite (seen on Linux with the community start).

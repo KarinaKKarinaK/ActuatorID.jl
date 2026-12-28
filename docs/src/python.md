@@ -1045,6 +1045,21 @@ Example:
     result, acceleration = fit(args, logs, start)   # args from the actuatorid-calibrate parser
     acceleration                                    # limit per joint, inf for none
 
+### `actuatorid.calibrate.sample_rate`
+
+```python
+def sample_rate(logs)
+```
+
+Median samples per second over all logs.
+
+Example:
+
+    >>> import numpy as np
+    >>> from actuatorid.calibrate import sample_rate
+    >>> round(sample_rate([{"t": np.arange(0, 2, 1 / 30)}]))
+    30
+
 ### `actuatorid.calibrate.teleop_start`
 
 ```python
