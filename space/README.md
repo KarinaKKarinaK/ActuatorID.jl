@@ -4,22 +4,53 @@ colorFrom: green
 colorTo: gray
 sdk: docker
 app_port: 7860
-pinned: false
+pinned: true
 license: mit
-short_description: Actuator passport for an SO-100 or SO-101 arm
+short_description: Calibrate SO-100 and SO-101 servos for MuJoCo sim-to-real
+tags:
+  - robotics
+  - lerobot
+  - so101
+  - so100
+  - so-arm100
+  - mujoco
+  - sim-to-real
+  - system-identification
+  - actuator
+  - servo
+  - feetech
+  - sts3215
+  - calibration
+  - julia
+datasets:
+  - karinakk/actuatorid-values
 ---
 
-# ActuatorID passport
+# ActuatorID: servo calibration for SO-100 and SO-101 arms
 
-Fits the actuator values of every joint of an SO-100 or SO-101 (gains, torque limit, friction, delay, rotor inertia)
-from a public LeRobot dataset or uploaded logs, and shows the passport page with the values and the error on a log
-kept out of the fit. Download the values TOML, the MuJoCo actuators XML and the passport.
+The stock MuJoCo model of the SO-101 is about 50 mrad off a real arm, mostly because of the servos: gain,
+friction, torque limit, delay and the firmware's acceleration ramp. This Space fits those values for every
+joint of your arm and gives you a model that matches it.
 
-Code, docs and the full command line tool: https://github.com/KarinaKKarinaK/ActuatorID.jl
+**How to use it**
 
-Limits on this free Space: one fit at a time, 2 to 6 episodes or 2 to 8 files (20 MB each, 60 MB in all),
-up to 20000 samples (rows) per fit, a full recorded routine. Values from low-fps teleoperation are less pinned than from a recorded routine
-(`actuatorid calibrate --record PORT`).
+1. Enter a public LeRobot dataset of an SO-100 or SO-101 follower (for example `user/so101_pick_place`) and
+   pick 2 to 6 episodes, or upload logs: CSV files from `actuatorid calibrate --record`, or LeRobot parquet files.
+2. Click Fit. A fit takes one to seven minutes, depending on how much data you give it.
+3. Read the passport: each joint's values with error bars, how they compare with 60 public arms, and the error
+   on an episode kept out of the fit.
+4. Download the values (TOML), the MuJoCo actuators (XML) and the passport. Use them in MuJoCo, Isaac Lab, mjlab
+   or Genesis with the `actuatorid` Python package.
 
-Run locally: `docker build -t actuatorid-space . && docker run -p 7860:7860 actuatorid-space`, or
-`pip install -r requirements.txt && actuatorid setup && python app.py`. Test the input checks: `python test_checks.py`.
+**Good to know**
+
+- Teleoperation datasets recorded at 30 fps pin fewer values than the short recorded routine. For values to rely
+  on, record your own arm: `pip install actuatorid`, then `actuatorid calibrate --record PORT --model so101`.
+- One fit runs at a time. Limits: 2 to 6 episodes, or 2 to 8 files (20 MB each, 60 MB in all), up to 20000
+  samples per fit.
+- Nothing you upload is stored or shared: logs are deleted after the fit, and results are kept for an hour so you can download them.
+
+Code, documentation and benchmarks: [github.com/KarinaKKarinaK/ActuatorID.jl](https://github.com/KarinaKKarinaK/ActuatorID.jl).
+Public fitted values of other arms: [karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values).
+
+Run it yourself: `docker build -t actuatorid-space . && docker run -p 7860:7860 actuatorid-space`.
