@@ -13,7 +13,7 @@ OUT = ROOT / "docs" / "src" / "python.md"
 
 MODULES = [
     ("actuatorid.sim", "Fitted values in MuJoCo, no Julia needed."),
-    ("actuatorid.core", "Fitting, in Julia through juliacall. `import actuatorid` exposes `load_log`, `fit`, `simulate`, `fit_arm`, `simulate_arm` and the opt-in firmware model (`fit_firmware`, `simulate_firmware`, `save_firmware`, `load_firmware`); Julia starts on first use."),
+    ("actuatorid.core", "Fitting, in Julia through juliacall. `import actuatorid` exposes `load_log`, `fit`, `simulate`, `fit_arm`, `simulate_arm`, `compensate` and the opt-in firmware model (`fit_firmware`, `simulate_firmware`, `save_firmware`, `load_firmware`); Julia starts on first use."),
     ("actuatorid.export", "Isaac Lab, mjlab and Genesis configs and randomization ranges. Command line: `actuatorid-export`."),
     ("actuatorid.lerobot", "LeRobot datasets and calibration files. Command line: `actuatorid-lerobot`."),
     ("actuatorid.calibrate", "Record, fit and write a calibrated model in one command. Command line: `actuatorid-calibrate`."),
@@ -22,6 +22,7 @@ MODULES = [
     ("actuatorid.drift", "Has the arm drifted since an earlier fit? Command line: `actuatorid-drift`."),
     ("actuatorid.compare", "Line up a real log with a simulated one: error, lag, zero offset, sign and gain per joint, no Julia needed. Command line: `actuatorid compare`."),
     ("actuatorid.arms", "Shipped arm descriptions, and any arm's description and start from its MJCF, for `fit_arm` and `--arm`."),
+    ("actuatorid.feedforward", "Feedforward commands that make the fitted arm follow a path, in simulation. Command line: `actuatorid compensate`."),
 ]
 
 

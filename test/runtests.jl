@@ -14,4 +14,5 @@ using Test
     include("arm_fit.jl")
     include("multi.jl")
     include("firmware.jl")
+    include("compensate.jl")
 end

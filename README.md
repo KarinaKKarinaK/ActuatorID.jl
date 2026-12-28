@@ -7,11 +7,13 @@
 Give it logged motion of your arm, from a LeRobot dataset or a minute of test moves.
 It returns the gains, torque limit, friction, delay and rotor inertia of every joint,
 with error bars, ready for MuJoCo or URDF. Measured values for the SO-101 are included.
+No install needed to try it: [fit an SO-100 or SO-101 dataset in the browser](https://huggingface.co/spaces/karinakk/actuatorid).
 
 [![CI](https://github.com/KarinaKKarinaK/ActuatorID.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/KarinaKKarinaK/ActuatorID.jl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558b2.svg)](https://julialang.org)
 [![PyPI](https://img.shields.io/pypi/v/actuatorid.svg)](https://pypi.org/project/actuatorid/)
+[![Try it on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Space-try%20it%20online-yellow.svg)](https://huggingface.co/spaces/karinakk/actuatorid)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)
 
 [Statement of need](#statement-of-need) · [Quick start](#quick-start) · [Install](#install) · [Usage](#usage) · [Results](#results) · [Limits](#limits) · [Related work](#related-work) · [Getting help](#getting-help) · [Development](#development) · [API docs](https://karinakkarinak.github.io/ActuatorID.jl/dev/) · [References](docs/REFERENCES.md)
@@ -137,6 +139,7 @@ Pkg.add(url = "https://github.com/KarinaKKarinaK/ActuatorID.jl")
 | `actuatorid passport` | one-page report of an arm, compared with the stock model and 60 public arms | an arm, logs or a Hub dataset |
 | `actuatorid drift` | what changed between two fits, exit code 1 on drift | two passports or values files |
 | `actuatorid compare` | lines up a real log with a simulated one: error, lag, zero offset, sign and gain per joint | two logs, or a log and a model, no Julia |
+| `actuatorid compensate` | commands that make the fitted arm follow a path (simulated tracking error, with and without) | a path CSV and a values file |
 | `actuatorid export` | writes fitted values for Isaac Lab, mjlab or Genesis | a values file, no Julia |
 | `actuatorid lerobot` | fits a LeRobot parquet file | a parquet file |
 
@@ -171,6 +174,15 @@ opt-in model of the STS3215's own position loop, with P, D, dead zone and torque
 with no refit it predicted the arm at 6.7 to 7.0 mrad against 20.6 for the default model (one run per setting). It has no MuJoCo or Isaac Lab
 actuator form, so nothing is exported ([results](benchmark/results/firmware.md)); to train or run policies on it in MuJoCo,
 `actuatorid.sim.firmware_controller(model, "my_arm.toml")` runs the loop in your step loop, or sim2servo's `--firmware`.
+
+### Commands that make the arm follow a path
+
+`actuatorid compensate path.csv --values my_arm.toml --out commands.csv` writes the commands that make the fitted
+arm follow a path, correcting for its delay, friction, firmware ramp and torque limit, by differentiating through
+the fitted model. It prints the simulated tracking error per joint with the path sent as is and with the commands.
+In simulation it cuts the error from 68.0 to 18.6 mrad over nine paths (18.9 when played in another day's fit) and
+ties with the iterative learning control behind the 16.9 to 3.8 mrad result above
+([benchmark](benchmark/results/compensate.md)). It has not yet been played on a real arm, where the gain will be smaller.
 
 ### For any sim-to-real project
 

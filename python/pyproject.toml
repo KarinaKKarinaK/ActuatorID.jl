@@ -32,6 +32,7 @@ actuatorid-calibrate = "actuatorid.calibrate:main"
 actuatorid-check = "actuatorid.check:main"
 actuatorid-passport = "actuatorid.passport:main"
 actuatorid-drift = "actuatorid.drift:main"
+actuatorid-compensate = "actuatorid.feedforward:main"
 
 [project.urls]
 Homepage = "https://github.com/KarinaKKarinaK/ActuatorID.jl"

@@ -62,6 +62,7 @@ ArmFitResult
 first_guess
 fit_acceleration
 fit_payload
+compensate
 ```
 
 ## Firmware model (opt-in)

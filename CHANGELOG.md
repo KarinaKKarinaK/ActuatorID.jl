@@ -5,6 +5,8 @@
 - `space/`: a Hugging Face Space (Docker, Gradio) that fits a public SO-100/SO-101 dataset or uploaded logs and shows the passport, with Julia installed and compiled in the image; input checks in `space/checks.py`, tested in CI.
 - For any sim-to-real project, on any arm: `actuatorid calibrate --arm model.xml` fits an arm from its MJCF (`actuatorid.arms.from_mjcf` writes the description and a neutral start; it reproduces the shipped `koch.toml` exactly); `actuatorid compare real.csv sim.csv` (or `--model`) lines up a real log with a simulated one and flags joint zero, sign and scale errors and the lag; `actuatorid.Servos` applies fitted values, delay, firmware ramp and load-dependent gain to any `MjModel` in a step loop, with a new randomization draw at reset. Tests in `python/test_helpers.py`.
 
+- `compensate` (Julia, Python) and `actuatorid compensate path.csv --values my_arm.toml --out commands.csv`: feedforward commands that make the fitted arm follow a path, correcting for delay, friction, the firmware ramp and the torque limit, by Levenberg-Marquardt through `simulate_arm` with ForwardDiff. In simulation 68.0 to 18.6 mrad over nine paths, 18.9 when played in another day's fit; on the real arm's policy path a tie with the iterative learning control of `hardware/sim_to_real_policy.py` (`benchmark/results/compensate.md`). Not yet played on a real arm. `firmware_ramp` now takes ForwardDiff commands.
+
 ## 0.22.0
 
 One `actuatorid` command with clearer output, an opt-in firmware model for Feetech arms, arm passports and drift checks, Koch arms, and a first answer to how long to record.

@@ -76,3 +76,6 @@ jobs:
       - run: python python/test_passport.py
         env:
           ACTUATORID_JL_PATH: ${{ github.workspace }}
+      - run: python python/test_compensate.py
+        env:
+          ACTUATORID_JL_PATH: ${{ github.workspace }}

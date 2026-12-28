@@ -18,6 +18,7 @@ export FrictionNet, LearnedFit, fit_friction, friction
 export Arm, Link, load_arm, with_payload, inverse_dynamics, bias_forces, mass_matrix, firmware_ramp, fit_acceleration
 export JointServo, simulate_arm, load_log_matrix
 export ArmFitResult, fit_arm, fit_payload, first_guess, gravity_amplitude
+export compensate
 export mujoco_xml, urdf_xml, save_servos, load_servos
 export FirmwareRegisters, FirmwareServo, FirmwareFitResult, simulate_firmware, fit_firmware, save_firmware, load_firmware, load_registers
 
@@ -34,6 +35,7 @@ include("design.jl")
 include("learned.jl")
 include("arm.jl")
 include("arm_fit.jl")
+include("compensate.jl")
 include("export.jl")
 include("firmware.jl")
 include("precompile.jl")

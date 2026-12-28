@@ -421,7 +421,7 @@ Example:
 
 ## `actuatorid.core`
 
-Fitting, in Julia through juliacall. `import actuatorid` exposes `load_log`, `fit`, `simulate`, `fit_arm`, `simulate_arm` and the opt-in firmware model (`fit_firmware`, `simulate_firmware`, `save_firmware`, `load_firmware`); Julia starts on first use.
+Fitting, in Julia through juliacall. `import actuatorid` exposes `load_log`, `fit`, `simulate`, `fit_arm`, `simulate_arm`, `compensate` and the opt-in firmware model (`fit_firmware`, `simulate_firmware`, `save_firmware`, `load_firmware`); Julia starts on first use.
 
 ### `actuatorid.core.load_log`
 
@@ -619,6 +619,32 @@ Example:
 
     fitted = actuatorid.load_firmware("my_arm.toml")
     fitted["registers"]["P"], fitted["joints"][0]["values"]["tau"]
+
+### `actuatorid.core.compensate`
+
+```python
+def compensate(arm_toml, joints, t, path, acceleration=None, lower=None, upper=None, margin=0.2, knot=0.04, horizon=0.8, smoothness=1e-06, iterations=30)
+```
+
+Feedforward compensation: the commands that make the simulated arm follow `path` (rad, one row per sample of `t`,
+one column per joint) as closely as it can, making up for the fitted delay, friction, firmware ramp
+(`acceleration`, rad/s^2, one per joint or one number) and torque limit. Commands stay within `lower` and `upper`
+(rad per joint; by default `margin` beyond the path's own range). See the Julia `compensate` for the method.
+Returns a dict: `commands`, `angles` and `rmse` (rad per joint) with them, `raw_angles` and `raw_rmse` with the path
+itself sent, `iterations`, `converged`.
+
+Example:
+
+    import numpy as np
+    import actuatorid
+    from actuatorid.sim import acceleration_limits, load_values
+
+    values = list(load_values("library:sts3215-follower").values())
+    t = np.arange(0, 3, 0.01)
+    path = np.tile([0.0, -0.5, 0.3, 0.0, 0.0, 0.5], (len(t), 1))
+    path[:, 1] += 0.3 * np.sin(2 * np.pi * t)
+    result = actuatorid.compensate("so101.toml", values, t, path, acceleration=acceleration_limits("library:sts3215-follower"))
+    result["raw_rmse"], result["rmse"]          # rad per joint: path sent as is, compensated commands
 
 ## `actuatorid.export`
 
@@ -1804,3 +1830,61 @@ Example:
     [('j1', 0, 0.5), ('j2', 1, 0.2)]
     >>> [j["name"] for j in tomllib.load(open(start, "rb"))["joint"]]
     ['j1', 'j2']
+
+## `actuatorid.feedforward`
+
+Feedforward commands that make the fitted arm follow a path, in simulation. Command line: `actuatorid compensate`.
+
+### `actuatorid.feedforward.read_path`
+
+```python
+def read_path(path, names)
+```
+
+(t, path) from a CSV with `t` and `command_<joint>` for every name, t starting at 0.
+
+Example:
+
+    from actuatorid.feedforward import read_path
+
+    t, path = read_path("mid_random1.csv", ["shoulder_pan", "shoulder_lift"])
+    path.shape                                # (len(t), 2), rad
+
+### `actuatorid.feedforward.write_commands`
+
+```python
+def write_commands(path, t, names, commands)
+```
+
+Write `t` and `command_<joint>` columns, rad, the format `read_path` reads.
+
+### `actuatorid.feedforward.report`
+
+```python
+def report(names, raw_rmse, rmse)
+```
+
+Per joint, the simulated tracking error with the path sent as is and with the compensated commands, as a table.
+
+Example:
+
+    >>> print(report(["elbow_flex"], [0.0123], [0.0031]))
+      joint       path sent  compensated
+                       mrad         mrad
+      ----------  ---------  -----------
+      elbow_flex       12.3          3.1
+      ----------  ---------  -----------
+      all joints       12.3          3.1
+
+### `actuatorid.feedforward.main`
+
+```python
+def main(argv=None)
+```
+
+Command line entry point of `actuatorid compensate` (and `actuatorid-compensate`): write the commands that make the
+simulated arm follow a path, and print its tracking error with them and with the path itself. Run with `--help`.
+
+Example:
+
+    actuatorid compensate path.csv --values my_arm.toml --out commands.csv

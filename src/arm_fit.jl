@@ -123,14 +123,15 @@ size(goal)   # (5001, 6), what the motors track
 ```
 """
 function firmware_ramp(t, commands, angles0, acceleration; step = 0.001)
-    out = similar(commands, Float64)
+    T = promote_type(eltype(commands), Float64)
+    out = similar(commands, T)
     for j in axes(commands, 2)
         a = limit_of(acceleration, j)
         if !isfinite(a)
             out[:, j] .= commands[:, j]
             continue
         end
-        s, v = Float64(ForwardDiff.value(angles0[j])), 0.0
+        s, v = T(ForwardDiff.value(angles0[j])), zero(T)
         out[1, j] = s
         for k in 2:length(t)
             substeps = max(1, round(Int, (t[k] - t[k-1]) / step))
@@ -138,7 +139,12 @@ function firmware_ramp(t, commands, angles0, acceleration; step = 0.001)
             for _ in 1:substeps
                 e = commands[k-1, j] - s
                 # no faster than closes the gap in one step, so it settles instead of chattering
-                v += clamp(sign(e) * min(sqrt(2a * abs(e)), abs(e) / h) - v, -a * h, a * h)
+                # (min written as a branch: sqrt has no derivative at a zero gap, sign none at all)
+                change = (abs(e) <= 2a * h^2 ? e / h : sign(e) * sqrt(2a * abs(e))) - v
+                # ForwardDiff through `commands`: a speed at the acceleration limit is taken as not depending
+                # on them. The exact derivative grows without bound over repeated moves; this one stays
+                # between 0 and 1. The values are unchanged.
+                v = abs(change) <= a * h ? v + change : T(ForwardDiff.value(v + clamp(change, -a * h, a * h)))
                 s += v * h
             end
             out[k, j] = s

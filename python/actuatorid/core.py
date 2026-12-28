@@ -396,3 +396,47 @@ def load_firmware(path):
     names, servos, registers = jl.load_firmware(str(path))
     joints = [{"name": str(n), "values": {f: float(getattr(s, f)) for f in _FIRMWARE}} for n, s in zip(names, servos)]
     return {"joints": joints, "registers": registers_dict(registers)}
+
+
+_compensate = jl.seval("""
+function (path, servos, t, commands, angles0, acceleration, lower, upper, margin, knot, horizon, smoothness, iterations)
+    arm, _ = load_arm(path)
+    servos = [JointServo(; (Symbol(k) => Float64(v) for (k, v) in joint)...) for joint in servos]
+    bound(b) = b === nothing ? nothing : collect(Float64, b)
+    return compensate(arm, servos, collect(Float64, t), Matrix{Float64}(commands); angles0 = collect(Float64, angles0), hold = true,
+                      acceleration, lower = bound(lower), upper = bound(upper), margin, knot, horizon, smoothness, iterations)
+end
+""")
+
+
+def compensate(arm_toml, joints, t, path, acceleration=None, lower=None, upper=None, margin=0.2, knot=0.04, horizon=0.8,
+               smoothness=1e-6, iterations=30):
+    """Feedforward compensation: the commands that make the simulated arm follow `path` (rad, one row per sample of `t`,
+    one column per joint) as closely as it can, making up for the fitted delay, friction, firmware ramp
+    (`acceleration`, rad/s^2, one per joint or one number) and torque limit. Commands stay within `lower` and `upper`
+    (rad per joint; by default `margin` beyond the path's own range). See the Julia `compensate` for the method.
+    Returns a dict: `commands`, `angles` and `rmse` (rad per joint) with them, `raw_angles` and `raw_rmse` with the path
+    itself sent, `iterations`, `converged`.
+
+    Example:
+
+        import numpy as np
+        import actuatorid
+        from actuatorid.sim import acceleration_limits, load_values
+
+        values = list(load_values("library:sts3215-follower").values())
+        t = np.arange(0, 3, 0.01)
+        path = np.tile([0.0, -0.5, 0.3, 0.0, 0.0, 0.5], (len(t), 1))
+        path[:, 1] += 0.3 * np.sin(2 * np.pi * t)
+        result = actuatorid.compensate("so101.toml", values, t, path, acceleration=acceleration_limits("library:sts3215-follower"))
+        result["raw_rmse"], result["rmse"]          # rad per joint: path sent as is, compensated commands
+    """
+    values = [{k: v for k, v in joint.get("values", joint).items() if k in _SERVO} for joint in joints]
+    as_list = jl.seval("(items...) -> collect(Any, items)")
+    path = np.asarray(path, float)
+    bound = lambda b: None if b is None else np.broadcast_to(np.asarray(b, float), (path.shape[1],)).copy()
+    result = _compensate(str(arm_toml), as_list(*[jl.Dict(v) for v in values]), np.asarray(t, float), path, path[0],
+                         _limits(_per_joint(acceleration, len(values))), bound(lower), bound(upper), float(margin), float(knot),
+                         float(horizon), float(smoothness), int(iterations))
+    out = {key: np.asarray(getattr(result, key)) for key in ("commands", "angles", "raw_angles", "rmse", "raw_rmse")}
+    return out | {"iterations": int(result.iterations), "converged": bool(result.converged)}

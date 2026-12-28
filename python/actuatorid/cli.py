@@ -12,6 +12,7 @@ COMMANDS = {
     "passport": ("passport", "fit, then write a page on the arm to keep or share"),
     "drift": ("drift", "has the arm changed since an earlier fit?"),
     "compare": ("compare", "line up a real log with a simulated one: per joint error, lag, zero offset, sign and gain (no Julia)"),
+    "compensate": ("feedforward", "commands that make the fitted arm follow a path, in simulation"),
     "export": ("export", "fitted values for Isaac Lab, mjlab and Genesis, and randomization ranges (no Julia)"),
     "lerobot": ("lerobot", "from LeRobot episodes to actuator values for a MuJoCo model"),
     "setup": ("cli", "install Julia and compile ActuatorID once, so the first fit starts fast"),
