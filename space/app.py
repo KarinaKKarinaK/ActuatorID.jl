@@ -122,7 +122,7 @@ Questions and bug reports: [GitHub issues]({REPO_URL}/issues).
 
 CSS = """
 .aid-header {text-align: center; padding: 8px 0 4px}
-.aid-header h1 {font-size: 2.4em; margin-bottom: 0}
+.aid-header h1 {font-size: 2.4em; margin-bottom: 0; font-weight: 700; letter-spacing: -0.02em}
 .aid-tagline {font-size: 1.15em; opacity: 0.8; margin-top: 4px}
 .aid-badges img {display: inline; margin: 0 2px}
 .aid-stats {display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 12px}
@@ -249,7 +249,9 @@ def fit(source, repo, episode_text, files, arm):
 
 
 def build():
-    theme = gr.themes.Soft(primary_hue="green", neutral_hue="slate")
+    theme = gr.themes.Soft(primary_hue="green", neutral_hue="slate",
+                           font=[gr.themes.GoogleFont("Inter"), "ui-sans-serif", "system-ui", "sans-serif"],
+                           font_mono=[gr.themes.GoogleFont("JetBrains Mono"), "ui-monospace", "monospace"])
     with gr.Blocks(title="ActuatorID: servo calibration for SO-100 and SO-101", theme=theme, css=CSS,
                    delete_cache=(1800, 3600)) as demo:
         gr.HTML(HEADER)
