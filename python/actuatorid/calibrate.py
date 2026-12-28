@@ -375,10 +375,19 @@ def main(argv=None, keep=None):
         from .record import PLAN, QUICK, record
 
         plan = QUICK if args.quick else PLAN
+        if args.record.startswith("/dev/") and not Path(args.record).exists():
+            from .record import port_list as ports
+
+            raise ui.UserError(f"no serial port {args.record}", ports())
         moving = sum(seconds for *_, seconds in plan)
         print(f"the arm on {args.record} will move around {len({p for p, *_ in plan})} pose(s) for about {moving // 60 + 1} minute(s); clear the space around it and stay next to it", file=sys.stderr)
-        if not args.yes and input("start? [y/N] ").strip().lower() != "y":
-            return 1
+        if not args.yes:
+            try:
+                answer = input("start? [y/N] ")
+            except EOFError:  # no one at the keyboard (a pipe or a script): do not move the arm
+                raise ui.UserError("no answer to 'start?', so the arm did not move", "run it in a terminal, or add --yes") from None
+            if answer.strip().lower() != "y":
+                return 1
         try:
             args.logs = [str(p) for p in record(args.record, f"{args.out}_logs", names=names, servos=args.servos, **({"plan": QUICK} if args.quick else {}), **({"telemetry": True} if args.telemetry else {}),
                                                 **({"calibration": calibration} if calibration else {}))]

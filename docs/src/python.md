@@ -1755,6 +1755,19 @@ Example:
     >>> [(r["joint"], r["flags"]) for r in out["rows"]]
     [('pan', []), ('lift', ['sign flipped']), ('elbow', ['zero off by +5.7 deg'])]
 
+### `actuatorid.compare.replay_servos`
+
+```python
+def replay_servos(model, values, names, t, commands, angles0)
+```
+
+Joint angles at the times `t` of `model` driven through `Servos(model, values, names)`, from `angles0` at rest:
+the fitted values with their delay, firmware ramp and load-dependent gain, as `compare --model --values` runs it.
+
+Example:
+
+    angles = replay_servos(mujoco.MjModel.from_xml_path("so101_new_calib.xml"), "my_arm.toml", names, t, commands, angles0)
+
 ### `actuatorid.compare.table`
 
 ```python

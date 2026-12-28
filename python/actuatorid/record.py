@@ -354,7 +354,12 @@ def record(port_name, folder, plan=PLAN, zero=None, names=NAMES, serial_port=Non
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     if serial_port is None:
-        import serial  # pyserial
+        try:
+            import serial  # pyserial
+        except ImportError:
+            from . import ui
+
+            raise ui.UserError("talking to the arm needs pyserial, which is not installed", 'pip install "actuatorid[arm]"') from None
 
         serial_port = serial.Serial(port_name, bus.baud, timeout=0.02)
         time.sleep(0.2)

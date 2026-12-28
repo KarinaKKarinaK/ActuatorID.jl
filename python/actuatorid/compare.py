@@ -145,6 +145,35 @@ def compare(real, sim, names=None, most_lag=0.5, zero=ZERO):
     return {"lag": float(lag), "names": names, "rows": rows}
 
 
+def replay_servos(model, values, names, t, commands, angles0):
+    """Joint angles at the times `t` of `model` driven through `Servos(model, values, names)`, from `angles0` at rest:
+    the fitted values with their delay, firmware ramp and load-dependent gain, as `compare --model --values` runs it.
+
+    Example:
+
+        angles = replay_servos(mujoco.MjModel.from_xml_path("so101_new_calib.xml"), "my_arm.toml", names, t, commands, angles0)
+    """
+    import mujoco
+
+    from .sim import Servos, motors
+
+    servos = Servos(model, values, names)
+    address, _ = motors(model, names)
+    data = mujoco.MjData(model)
+    data.qpos[address] = angles0
+    mujoco.mj_forward(model, data)
+    servos.reset(data)
+    t, commands = np.asarray(t, dtype=float) - t[0], np.asarray(commands, dtype=float)
+    out, sample, h = np.zeros((len(t), len(names))), 0, model.opt.timestep
+    for step in range(int(t[-1] / h) + 2):
+        while sample < len(t) and t[sample] <= step * h + 1e-9:
+            out[sample] = data.qpos[address]
+            sample += 1
+        servos(data, commands[max(sample - 1, 0)])
+        mujoco.mj_step(model, data)
+    return out
+
+
 def table(result):
     """`compare`'s result as a table in mrad, ms and degrees, and a closing line.
 
@@ -198,12 +227,16 @@ def main(argv=None):
     if args.model:
         import mujoco
 
-        from .sim import calibrated_model, replay
+        from .sim import replay
 
         if "commands" not in real:
             parser.error(f"{args.real}: --model needs a command_<joint> column for every joint")
-        model = calibrated_model(args.model, args.values)[0] if args.values else mujoco.MjModel.from_xml_path(args.model)
-        sim = {"t": real["t"], "angles": replay(model, real["names"], real["t"], real["commands"], real["angles"][0]), "names": real["names"]}
+        if args.values:  # the fitted servos as a policy would meet them: values, delay, firmware ramp and load gain
+            angles = replay_servos(mujoco.MjModel.from_xml_path(args.model), args.values, real["names"], real["t"], real["commands"],
+                                   real["angles"][0])
+        else:
+            angles = replay(mujoco.MjModel.from_xml_path(args.model), real["names"], real["t"], real["commands"], real["angles"][0])
+        sim = {"t": real["t"], "angles": angles, "names": real["names"]}
     else:
         sim = read(args.sim, real["names"])
     result = compare(real, sim, real["names"], most_lag=args.most_lag)

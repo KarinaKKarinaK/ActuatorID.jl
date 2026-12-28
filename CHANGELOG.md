@@ -6,6 +6,8 @@
 
 Feedforward commands (`actuatorid compensate`), a pretrained reach policy (`actuatorid policy`), helpers for any arm and any sim-to-real project (`actuatorid compare`, `--arm model.xml`, `Servos`), Hub datasets fitted from the community values with a prior, and Python and Julia reading logs identically.
 
+- `actuatorid compare --model --values` replays through `Servos`, so the fitted delay and firmware ramp are in the simulation; before, they were left out and the real arm showed a false 44 ms lag.
+- `calibrate --record` checks the port exists before asking to start, and stops cleanly (exit 2) when there is no one to answer; `policy run` and `--record` without pyserial print how to install it instead of a traceback.
 - Error bars: a value whose sensitivity is not finite now loses only its own error bar. Before, one NaN set every error bar of the fit to infinite (seen on Linux with the community start).
 - `space/`: a Hugging Face Space (Docker, Gradio) that fits a public SO-100/SO-101 dataset or uploaded logs and shows the passport, with Julia installed and compiled in the image; input checks in `space/checks.py`, tested in CI.
 - For any sim-to-real project, on any arm: `actuatorid calibrate --arm model.xml` fits an arm from its MJCF (`actuatorid.arms.from_mjcf` writes the description and a neutral start; it reproduces the shipped `koch.toml` exactly); `actuatorid compare real.csv sim.csv` (or `--model`) lines up a real log with a simulated one and flags joint zero, sign and scale errors and the lag; `actuatorid.Servos` applies fitted values, delay, firmware ramp and load-dependent gain to any `MjModel` in a step loop, with a new randomization draw at reset. Tests in `python/test_helpers.py`.

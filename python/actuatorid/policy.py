@@ -260,7 +260,10 @@ def run_arm(port_name, target, start="mid", net=None, go=False, serial_port=None
         return metrics(target, t, q, c, r)["final"]
 
     if serial_port is None:
-        import serial  # pyserial
+        try:
+            import serial  # pyserial
+        except ImportError:
+            raise ui.UserError("talking to the arm needs pyserial, which is not installed", 'pip install "actuatorid[arm]"') from None
 
         serial_port = serial.Serial(port_name, Feetech.baud, timeout=0.02)
         time.sleep(0.2)
