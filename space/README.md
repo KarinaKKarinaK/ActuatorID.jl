@@ -22,6 +22,16 @@ tags:
   - sts3215
   - calibration
   - julia
+  - robot-learning
+  - reinforcement-learning
+  - simulation
+  - physics
+  - digital-twin
+  - embodied-ai
+  - imitation-learning
+  - robot-arm
+  - open-source-hardware
+  - gradio
 datasets:
   - karinakk/actuatorid-values
 ---
