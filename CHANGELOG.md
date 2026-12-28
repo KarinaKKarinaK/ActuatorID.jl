@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `space/`: a Hugging Face Space (Docker, Gradio) that fits a public SO-100/SO-101 dataset or uploaded logs and shows the passport, with Julia installed and compiled in the image; input checks in `space/checks.py`, tested in CI.
 - For any sim-to-real project, on any arm: `actuatorid calibrate --arm model.xml` fits an arm from its MJCF (`actuatorid.arms.from_mjcf` writes the description and a neutral start; it reproduces the shipped `koch.toml` exactly); `actuatorid compare real.csv sim.csv` (or `--model`) lines up a real log with a simulated one and flags joint zero, sign and scale errors and the lag; `actuatorid.Servos` applies fitted values, delay, firmware ramp and load-dependent gain to any `MjModel` in a step loop, with a new randomization draw at reset. Tests in `python/test_helpers.py`.
 
 ## 0.22.0

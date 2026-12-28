@@ -1,0 +1,2 @@
+actuatorid[lerobot,mujoco]==0.22.0
+gradio==5.50.0
