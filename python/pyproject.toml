@@ -41,4 +41,4 @@ Documentation = "https://karinakkarinak.github.io/ActuatorID.jl/dev/"
 Changelog = "https://github.com/KarinaKKarinaK/ActuatorID.jl/blob/main/CHANGELOG.md"
 
 [tool.setuptools.package-data]
-actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml", "so101_calibrated.toml", "so101_ranges.toml", "so100.toml", "koch.toml", "koch_start.toml", "public_arms.toml", "presets/*.toml", "library/*.toml"]
+actuatorid = ["juliapkg.json", "so101.toml", "so101_start.toml", "so101_calibrated.toml", "so101_ranges.toml", "so100.toml", "koch.toml", "koch_start.toml", "public_arms.toml", "presets/*.toml", "library/*.toml", "policies/*.npz"]

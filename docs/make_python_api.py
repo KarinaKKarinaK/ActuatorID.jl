@@ -23,6 +23,7 @@ MODULES = [
     ("actuatorid.compare", "Line up a real log with a simulated one: error, lag, zero offset, sign and gain per joint, no Julia needed. Command line: `actuatorid compare`."),
     ("actuatorid.arms", "Shipped arm descriptions, and any arm's description and start from its MJCF, for `fit_arm` and `--arm`."),
     ("actuatorid.feedforward", "Feedforward commands that make the fitted arm follow a path, in simulation. Command line: `actuatorid compensate`."),
+    ("actuatorid.policy", "The pretrained SO-101 reach policy, in MuJoCo and on the arm. Command line: `actuatorid policy`."),
 ]
 
 

@@ -15,6 +15,7 @@ COMMANDS = {
     "compensate": ("feedforward", "commands that make the fitted arm follow a path, in simulation"),
     "export": ("export", "fitted values for Isaac Lab, mjlab and Genesis, and randomization ranges (no Julia)"),
     "lerobot": ("lerobot", "from LeRobot episodes to actuator values for a MuJoCo model"),
+    "policy": ("policy", "run the pretrained SO-101 reach policy in MuJoCo or on the arm (dry run unless --go)"),
     "setup": ("cli", "install Julia and compile ActuatorID once, so the first fit starts fast"),
 }
 

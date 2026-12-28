@@ -64,6 +64,7 @@ jobs:
       - run: python python/test_helpers.py
       - run: python python/test_record.py
       - run: python python/test_record_dynamixel.py
+      - run: python python/test_policy.py
       - run: python python/test_actuatorid.py
         env:
           ACTUATORID_JL_PATH: ${{ github.workspace }}

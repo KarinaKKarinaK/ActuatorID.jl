@@ -149,22 +149,31 @@ def reward(sim, weights, seed, duration=4.0):
     return -1000 * (np.mean((angles - wanted) ** 2) + 0.05 * np.mean(np.diff(actions, axis=0) ** 2))
 
 
-def train(sim, rounds=100, directions=16, best=8, step=0.02, noise=0.03, seed=0):
-    """Augmented random search, version V1-t: try +/- random changes, keep the best directions."""
+def train(sim, rounds=100, directions=16, best=8, step=0.02, noise=0.03, seed=0, score=None, weights=None, map=map, log=None):
+    """Augmented random search, version V1-t: try +/- random changes, keep the best directions.
+
+    `score(sim, weights, episode)` is the reward (default: tracking, `reward`), `weights` the start
+    (default: zeros of this file's policy), `map` runs the rollouts (a pool's starmap-style map for
+    several cores), `log(round, score)` is called after each check. benchmark/train_reach.py uses it
+    for the reach MLP."""
+    score = score or reward
     rng = np.random.default_rng(seed)
-    weights = np.zeros((len(NAMES), len(SCALE)))
-    check = lambda w: np.mean([reward(sim, w, 500 + k) for k in range(3)])  # fixed sequences, none used in training
+    weights = np.zeros((len(NAMES), len(SCALE))) if weights is None else np.asarray(weights, dtype=float)
+    many = lambda ws, episodes: np.array(list(map(score, [sim] * len(ws), ws, episodes)))
+    check = lambda w: np.mean(many([w] * 3, [500 + k for k in range(3)]))  # fixed sequences, none used in training
     best_weights, best_score = weights, check(weights)
     for round_ in range(rounds):
         deltas = rng.standard_normal((directions, *weights.shape))
         episode = 1000 * seed + round_
-        plus = np.array([reward(sim, weights + noise * d, episode) for d in deltas])
-        minus = np.array([reward(sim, weights - noise * d, episode) for d in deltas])
+        both = many([weights + noise * d for d in deltas] + [weights - noise * d for d in deltas], [episode] * (2 * directions))
+        plus, minus = both[:directions], both[directions:]
         keep = np.argsort(-np.maximum(plus, minus))[:best]
         spread = np.std(np.concatenate([plus[keep], minus[keep]])) or 1.0
-        weights = weights + step / (best * spread) * np.einsum("k,kij->ij", plus[keep] - minus[keep], deltas[keep])
-        if round_ % 5 == 4 and (score := check(weights)) > best_score:
-            best_weights, best_score = weights, score
+        weights = weights + step / (best * spread) * np.einsum("k,k...->...", plus[keep] - minus[keep], deltas[keep])
+        if round_ % 5 == 4 and (checked := check(weights)) > best_score:
+            best_weights, best_score = weights, checked
+        if log and round_ % 5 == 4:
+            log(round_ + 1, best_score)
     return best_weights  # the best seen on the check sequences, so training never ends worse than it began
 
 

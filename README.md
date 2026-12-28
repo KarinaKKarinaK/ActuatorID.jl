@@ -142,6 +142,7 @@ Pkg.add(url = "https://github.com/KarinaKKarinaK/ActuatorID.jl")
 | `actuatorid compensate` | commands that make the fitted arm follow a path (simulated tracking error, with and without) | a path CSV and a values file |
 | `actuatorid export` | writes fitted values for Isaac Lab, mjlab or Genesis | a values file, no Julia |
 | `actuatorid lerobot` | fits a LeRobot parquet file | a parquet file |
+| `actuatorid policy` | runs a pretrained SO-101 reach policy in MuJoCo, or on the arm (dry run unless `--go`) | MuJoCo; an arm for `run --go` |
 
 **No arm to record?** Use values measured on a real SO-101, in plain Python:
 
@@ -192,6 +193,13 @@ Whatever you train, and on any arm with a MuJoCo model (no Julia for the last th
 - Find a joint zero, sign or delay mismatch between your arm and your sim: `actuatorid compare real.csv --model my_arm.xml`
 - Fitted servos in your own MuJoCo loop, delay and ramp included: `servos = actuatorid.Servos(model, "my_arm.toml"); servos(data, action)`
 - A domain randomization draw at each reset: `servos.reset(data, values=ranges.sample(ranges.load("my_arm_ranges.toml"), rng))`
+
+**A policy to start from?** `actuatorid policy sim --target high` runs a small pretrained reach policy for the SO-101
+(numpy MLP, 10 KB) in MuJoCo; `actuatorid policy run /dev/ttyACM0 --target high` prints what it would send, and moves
+the arm with `--go`, through the recorder's limits and safety stops. It was trained on the follower's fitted values with
+the firmware ramp and randomization. In simulation it ends within 10 mrad of held-out targets on 88% of reaches, against
+5% for the same reach with no policy or with a policy trained on the stock model (the stock model already follows the path, so that training found nothing to correct), which leaves about 15 mrad of sag on the
+fitted arm ([results](benchmark/results/reach_policy.md)). It has not been run on a real arm yet.
 
 Presets for six more arms, domain randomization ranges, drift checks and the Julia API are
 in [docs/USAGE.md](docs/USAGE.md).

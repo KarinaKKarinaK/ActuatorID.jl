@@ -1888,3 +1888,119 @@ simulated arm follow a path, and print its tracking error with them and with the
 Example:
 
     actuatorid compensate path.csv --values my_arm.toml --out commands.csv
+
+## `actuatorid.policy`
+
+The pretrained SO-101 reach policy, in MuJoCo and on the arm. Command line: `actuatorid policy`.
+
+### `actuatorid.policy.pose`
+
+```python
+def pose(name)
+```
+
+Joint angles (rad, model zero) of a named pose in `actuatorid.record.POSES`: "mid", "high" or "side".
+
+### `actuatorid.policy.parse_target`
+
+```python
+def parse_target(text)
+```
+
+A pose name or six comma-separated angles in rad; raises ui.UserError outside the trained box.
+
+### `actuatorid.policy.MLP`
+
+```python
+class MLP(sizes, params=None, seed=0)
+```
+
+tanh MLP, numpy only: `MLP.load(path)(inputs)`. Parameters are a flat vector for training.
+
+### `actuatorid.policy.Reach`
+
+```python
+class Reach(net, start, target, speed=SPEED)
+```
+
+Commands from measured angles for one reach, the same code in MuJoCo and on the arm.
+
+`Reach(net, start, target)(now, angles)` returns the six position commands (rad) at time `now`
+(s from the start of the reach); `net=None` sends the reference alone.
+
+### `actuatorid.policy.Sim`
+
+```python
+class Sim(xml, values=VALUES, max_delay=0.05)
+```
+
+The SO-101 model in MuJoCo, stock or with fitted values (firmware ramp and delay), ready for `rollout`.
+
+`values=None` is the stock model as downloaded. With values, the delay buffers are sized for
+`max_delay` so `randomize` can draw delays up to it per episode.
+
+### `actuatorid.policy.metrics`
+
+```python
+def metrics(target, t, angles, commands, reference)
+```
+
+Final error (rad, per joint: mean of the last 0.2 s), RMS error to the reference, and peak command step.
+
+### `actuatorid.policy.draw`
+
+```python
+def draw(rng, n)
+```
+
+`n` start and target pairs inside the training box.
+
+### `actuatorid.policy.plan_counts`
+
+```python
+def plan_counts(commands)
+```
+
+Goal counts of each servo for commands in rad (model zero).
+
+### `actuatorid.policy.run_arm`
+
+```python
+def run_arm(port_name, target, start='mid', net=None, go=False, serial_port=None, torque_limit=TORQUE_LIMIT, out=print)
+```
+
+One reach on a real SO-101 follower, through `actuatorid.record.Arm` and its safety checks.
+
+Without `go` nothing is opened or sent: the reach is run in the fitted MuJoCo model from the
+start pose and the goal counts are printed. Returns the final error per joint (rad) of the arm
+(or of the simulation in a dry run).
+
+### `actuatorid.policy.report`
+
+```python
+def report(target, final, out=print, label='final error', extra=())
+```
+
+Print the final error per joint (rad in, mrad out), whether the reach succeeded, then any `extra` (label, text) pairs.
+
+### `actuatorid.policy.main`
+
+```python
+def main(argv=None)
+```
+
+Command line entry point of `actuatorid policy`: run the pretrained SO-101 reach policy in MuJoCo or on the arm.
+
+Example:
+
+    actuatorid policy sim --target high
+    actuatorid policy run /dev/ttyACM0 --target high          # dry run
+    actuatorid policy run /dev/ttyACM0 --target high --go     # moves the arm
+
+### `actuatorid.policy.view`
+
+```python
+def view(sim, angles, t)
+```
+
+Replay the reach in the MuJoCo viewer, in real time, then hold the last pose until the window closes.

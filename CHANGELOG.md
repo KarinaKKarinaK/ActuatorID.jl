@@ -7,6 +7,8 @@
 
 - `compensate` (Julia, Python) and `actuatorid compensate path.csv --values my_arm.toml --out commands.csv`: feedforward commands that make the fitted arm follow a path, correcting for delay, friction, the firmware ramp and the torque limit, by Levenberg-Marquardt through `simulate_arm` with ForwardDiff. In simulation 68.0 to 18.6 mrad over nine paths, 18.9 when played in another day's fit; on the real arm's policy path a tie with the iterative learning control of `hardware/sim_to_real_policy.py` (`benchmark/results/compensate.md`). Not yet played on a real arm. `firmware_ramp` now takes ForwardDiff commands.
 
+- `actuatorid policy`: a pretrained SO-101 reach policy (numpy MLP, 2,470 weights, 10 KB) trained in MuJoCo on `library:sts3215-follower` with its firmware ramp and domain randomization. `policy sim --target high` runs it in MuJoCo; `policy run PORT --target high` is a dry run until `--go`, then uses the recorder's limits and safety stops, a lower Torque_Limit and a capped command step. In simulation on 100 held-out reaches it ends within 10 mrad on 88% (fitted values) and 83% (held-out random values), against 5% and 2% for the reference alone or for a policy trained on the stock model (`benchmark/train_reach.py`, `benchmark/results/reach_policy.md`). Not run on a real arm yet.
+
 ## 0.22.0
 
 One `actuatorid` command with clearer output, an opt-in firmware model for Feetech arms, arm passports and drift checks, Koch arms, and a first answer to how long to record.
