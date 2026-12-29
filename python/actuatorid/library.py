@@ -11,7 +11,8 @@ that takes a values file also takes "library:sts3215-follower":
     actuatorid-export isaaclab library:sts3215-follower --dt 0.005 > so101_actuators.py
 
 Follower and leader are measured on one arm of each kind; "sts3215-community" is the median of
-fits of public SO-100/SO-101 datasets (benchmark/community_library.py). A close start for
+fits of public SO-100/SO-101 datasets (benchmark/community_library.py), "koch-community" the same for
+public Koch v1.1 datasets, Koch joint names (benchmark/koch_library.py). A close start for
 another arm, not a fit of it. The "-noramp" entries are fitted on the same logs with no firmware
 ramp, for simulators that cannot add one (validation/menagerie_plain.py).
 """

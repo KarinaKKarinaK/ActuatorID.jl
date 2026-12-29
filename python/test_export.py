@@ -234,7 +234,7 @@ import tomllib  # noqa: E402
 
 from actuatorid import library  # noqa: E402
 
-assert library.entries() == ["sts3215-community", "sts3215-follower", "sts3215-follower-noramp", "sts3215-leader", "sts3215-leader-noramp"]
+assert library.entries() == ["koch-community", "sts3215-community", "sts3215-follower", "sts3215-follower-noramp", "sts3215-leader", "sts3215-leader-noramp"]
 for role in ("follower", "leader", "follower-noramp", "leader-noramp"):
     meta = library.metadata("sts3215", role)
     source = Path(__file__).parent.parent / meta["source"]
@@ -250,6 +250,13 @@ assert set(meta["licenses"]) <= {"apache-2.0", "mit", "cc0-1.0", "cc-by-4.0"} an
 assert list(community) == ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 assert all(0 < j["kp"] < 1000 and 0 <= j["delay"] < 0.2 and j["kp_load"] == 0 for j in community.values())
 assert library.get("sts3215", role="community") == community
+# the Koch entry: medians of public Koch datasets, made by benchmark/koch_library.py, Koch joint names
+meta, koch = library.metadata("koch", "community"), load_values("library:koch-community")
+assert meta["n_arms"] == len(meta["source"]) == len(set(meta["source"])) >= 10 and meta["heldout_mrad"] > 0
+assert set(meta["licenses"]) <= {"apache-2.0", "mit", "cc0-1.0", "cc-by-4.0"}
+assert list(koch) == ["base_rotation", "pitch", "elbow", "wrist_pitch", "wrist_roll", "gripper"]
+assert all(0 < j["kp"] < 1000 and 0 <= j["delay"] < 0.2 and j["kp_load"] == 0 for j in koch.values())
+assert library.get("koch", role="community") == koch
 assert "BuiltinPositionActuatorCfg" in mjlab("library:sts3215-leader") and "DelayedPDActuatorCfg" in isaaclab("library:sts3215-follower")
 try:
     library.get("sts3215", role="wrist")

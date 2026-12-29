@@ -1,0 +1,87 @@
+# Per joint and value, the median of `actuatorid-calibrate --hf-dataset --servos dynamixel` fits of public Koch
+# v1.1 LeRobot datasets, all apache-2.0 on the Hub. Made by benchmark/koch_library.py;
+# read with "library:koch-community" wherever a values file is taken, with --arm koch (koch.toml joint names).
+# A start for a Koch nobody measured, not a fit of it: 30 fps LeRobot before 0.2 data.
+[metadata]
+servo = "dynamixel xl430/xl330"
+role = "follower"
+arm = "Koch v1.1, public LeRobot datasets"
+method = "median per joint and value of per-dataset fits (episodes 0 to 2 fitted, 3 held out); acceleration: the most common limit among the arms that chose one; LeRobot before 0.2 calibration mapped to the model zeros"
+data = "30 fps teleoperation and some policy rollouts (eval_ datasets), with contact"
+date = "2026-12-29"
+source = ["danaaubakirova/koch_test", "dop0/koch_pick_terminal", "hoffnung1208/koch_test_lego", "hangwu/koch_pick_terminal", "rgarreta/koch_pick_place_lego_v8", "javasoup/koch_test_2025_2", "Dongkkka/koch_arm_gripper_embodiment_dataset", "jianqiang03/koch_test_1", "dboemer/koch_50-samples", "hannesill/koch_pnp_2_blocks_2_bins_200", "ryan-wwj/koch_test", "RobotisSW/koch_test_positional_bias", "Margin2003/koch_test", "Keeyii/koch_25", "gribok201/smolvla_koch4", "WHHHHHHHHH/act_koch_test", "imatrixlee/koch_test", "Allen-488/koch_dataset_50", "shin1107/koch_move_block_with_some_positions", "Lugenbott/koch_1225", "shashank2806/koch_test_8", "jysim/koch_block_2025050614", "lalalala0620/koch_blue_paper_tape", "ssaito/koch_test_104", "summer1000/koch_test_50", "TFBOT2025/eval_koch_test0309", "Aperhay/eval_kochv1.1_lerobot_2.1", "ROI-su7/koch_test01", "lipsop/koch_test", "meteorinc/koch_tea", "Jamesbass/koch_peg6", "chenxing1234567890/eval_koch_test2", "Zhaoting123/koch_cleanDesk_", "renjielv030/koch_test", "ejbtang/koch_test", "arclabmit/eval_koch_act_cubebin_distractors", "thewisp/koch_test", "symkg/koch_test1", "rzc2399/koch_test", "jainamit/koch_realcube1"]
+licenses = ["apache-2.0"]
+n_arms = 40
+heldout_mrad = 42.2  # median over the arms of their episode 3, scored with the median of the other arms
+
+[[joint]]
+name = "base_rotation"
+kp = 15.48265682
+kv = 0.4744003455
+damping = 0.04828842194
+friction = 0.1073380351
+limit = 1.026325117
+delay = 0.003505450267
+armature = 0.000716702567
+kp_load = 0
+acceleration = 80
+
+[[joint]]
+name = "pitch"
+kp = 4.973030029
+kv = 0.1122471101
+damping = 0.06863401826
+friction = 0.162331224
+limit = 0.733444116
+delay = 2.755625261e-06
+armature = 0.000716702567
+kp_load = 0
+acceleration = 80
+
+[[joint]]
+name = "elbow"
+kp = 5.71976863
+kv = 0.04547006355
+damping = 0.03845249623
+friction = 0.1988519394
+limit = 0.9030548957
+delay = 3.064379088e-06
+armature = 0.000716702567
+kp_load = 0
+acceleration = 80
+
+[[joint]]
+name = "wrist_pitch"
+kp = 6.8134028
+kv = 0.2657644994
+damping = 0.04403604824
+friction = 0.1736905372
+limit = 0.8814061345
+delay = 0.000238848137
+armature = 0.000716702567
+kp_load = 0
+acceleration = 80
+
+[[joint]]
+name = "wrist_roll"
+kp = 11.30081478
+kv = 0.3264175569
+damping = 0.05574055992
+friction = 0.1260923411
+limit = 0.8426131192
+delay = 0.01079906453
+armature = 0.000716702567
+kp_load = 0
+acceleration = 80
+
+[[joint]]
+name = "gripper"
+kp = 10.01815325
+kv = 0.4937186674
+damping = 0.08807819744
+friction = 0.4468251092
+limit = 0.6824330057
+delay = 8.139043552e-08
+armature = 0.000716702567
+kp_load = 0
+acceleration = 80

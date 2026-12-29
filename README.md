@@ -161,6 +161,7 @@ prime(model, data)                                   # after every reset
 The values also come per servo model as `library:sts3215-follower` and `library:sts3215-leader`, wherever a
 values file is taken (`-noramp` versions for simulators with no acceleration limit, see Limits), and on the Hugging Face Hub as
 [karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values).
+`library:koch-community` is the median of 40 public Koch v1.1 datasets (Koch joint names, `--arm koch`): 42.2 mrad held out against 56.7 for the stock Menagerie model ([data](benchmark/results/koch-community.md)).
 
 **Check a dataset before fitting:** `actuatorid check --hf-dataset user/repo` flags range gaps, joints at a limit, offsets, odd lags and joints that moved too little to fit (under 20 s or 10 deg), no Julia needed.
 
