@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `actuatorid policy run --weights none` and `policy sim --weights none` run the reference path alone, the baseline to score the policy against.
 - `actuatorid check` reports a motion item: per joint, the seconds the follower moved and the range it covered, with a warning under 20 s or 10 deg, where the fit cannot pin that joint.
 
 ## 0.23.0

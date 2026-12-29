@@ -364,14 +364,14 @@ def main(argv=None):
     for p in (sim, run):
         p.add_argument("--target", required=True, help=f"pose ({', '.join(POSES)}) or {len(NAMES)} angles in rad from the model zero, comma-separated")
         p.add_argument("--start", default="mid", choices=list(POSES), help="start pose (default mid)")
-        p.add_argument("--weights", default=str(WEIGHTS), help="policy file (default: the one shipped)")
+        p.add_argument("--weights", default=str(WEIGHTS), help="policy file (default: the one shipped), or none for the reference path alone, a baseline")
     sim.add_argument("--values", default=VALUES, help=f"fitted values for the model, or 'stock' (default {VALUES})")
     sim.add_argument("--model", default="so101", help="MuJoCo model: so101 (downloaded once) or a file")
     sim.add_argument("--viewer", action="store_true", help="watch it in the MuJoCo viewer")
     run.add_argument("--go", action="store_true", help="really move the arm; without it nothing is sent")
     run.add_argument("--torque-limit", type=int, default=TORQUE_LIMIT, help=f"STS3215 Torque_Limit while running, of 1000 (default {TORQUE_LIMIT})")
     args = parser.parse_args(argv)
-    target, net = parse_target(args.target), MLP.load(args.weights)
+    target, net = parse_target(args.target), None if args.weights == "none" else MLP.load(args.weights)
     if args.where == "sim":
         from .models import resolve
 

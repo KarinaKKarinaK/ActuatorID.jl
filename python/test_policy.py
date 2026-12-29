@@ -159,4 +159,10 @@ for argv, words in ((["sim", "--target", "high"], "final error"), (["run", "/dev
         assert P.main(argv) == 0
     assert words in text.getvalue(), text.getvalue()
 
+# --weights none: the reference path alone, the baseline the policy is compared with
+text = io.StringIO()
+with contextlib.redirect_stdout(text):
+    assert P.main(["run", "/dev/null", "--target", "high", "--weights", "none"]) == 0  # dry run: nothing opened
+assert "simulated final error" in text.getvalue(), text.getvalue()
+
 print("test_policy: ok")
