@@ -4,6 +4,8 @@ Held-out error, mrad RMS, on episode 3 of each dataset (episodes 0 to 2 fitted),
 
 Checked 44 datasets with a permissive license, one per Hub user. Left out: 203 license None, 129 robot_type not koch, 113 another dataset of the same Hub user, 104 LeRobot 0.2 calibration (no place in the model), 99 fewer than 4 episodes, 21 joints, 15 fps 10, 9 fps 5, 3 simulated, 3 no meta/info.json, 2 fps 22, 2 fps 15, 2 over 0.25 rad past the model's joint ranges, 1 fps 20.
 
+Correction (2026-12-30): `taotie1/koch_robot_v21` holds the same data as `danaaubakirova/koch_test` (identical rows below), so the table has 39 distinct arms. Without it, arm joints: median no model 58.4, stock 47.9, others 29.4, own fit 24.5; own fit beats stock on 38 of 39, others beat stock on 39 of 39 (the "others" medians still include the copy). `benchmark/koch_library.py` drops it.
+
 ## All six joints
 
 | Dataset | License | No model | Stock | Others | Own fit |
