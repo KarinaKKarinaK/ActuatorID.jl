@@ -24,6 +24,9 @@ Per joint it reports, from `action` (the command, the leader in teleoperation) a
   = 0, `main_` joint names) or new (zero mid-range), from the names and the ranges (actuatorid.convention).
   With --calibration auto (default) an old dataset is checked mapped to the model's zeros, as
   actuatorid calibrate --hf-dataset fits it.
+- motion: seconds the follower moved (over 3 deg/s) and the range it covered, per joint. WARN under
+  20 s or 10 deg: too little motion to pin that joint's values, so the fit falls back on its start.
+  Thirty seconds of varied moves already fits well (benchmark/results/data_needed.md); `--record` gives two minutes.
 - with --model: share of samples past the model's joint range by more than 0.05 rad, as
   actuatorid calibrate --compare notes it. WARN past 5%, FAIL past 50% (the zeros differ).
 
@@ -53,6 +56,7 @@ OUTSIDE = (0.05, 0.50)  # share of samples past the model's joint range
 MARGIN = 0.05  # rad past the model's joint range before a sample counts
 NEAR_EXTREME, BEYOND, STILL_FRAME, STILL = 1.0, 3.0, 0.5, 3.0  # deg, deg, deg per frame, deg/s
 MOVED = 2.0  # a command range under this is "barely moves": no delay
+MOTION_S, SPAN = 20.0, 10.0  # WARN under: seconds the follower moved, deg it covered (benchmark/results/data_needed.md: 30 s of moves fits well)
 
 
 def default_names(count):
@@ -304,7 +308,10 @@ def analyze(logs, names, fps):
         lag, peak = delay(logs, i, fps) if np.ptp(c) >= MOVED else (math.nan, 0.0)
         rows.append({"name": name, "command": (float(c.min()), float(c.max())), "state": (bottom, top), "gap": gap,
                      "gap_end": "top" if abs(gap_hi) >= abs(gap_lo) else "bottom", "at_limit": float(limited.mean()),
-                     "offset": offset, "lag": lag, "peak": peak, "delay_ms": 1000 * lag / fps, "outside": None})
+                     "offset": offset, "lag": lag, "peak": peak, "delay_ms": 1000 * lag / fps, "outside": None,
+                     "moving_s": float(sum(np.sum(np.abs(np.gradient(log["angles"][:, i], log["t"])) > STILL) * np.median(np.diff(log["t"]))
+                                           for log in logs if len(log["t"]) > 1)),
+                     "span": float(np.percentile(s, 99.5) - np.percentile(s, 0.5))})
     return rows
 
 
@@ -377,6 +384,11 @@ def verdicts(rows, units, proven, why, fps, model=None):
     items.append(("delay", "FAIL" if lead else "WARN" if late else "OK",
                   (text + (". The follower should lag the command: check that action and observation.state are not swapped" if lead else ""))
                   if text else f"every moving joint lags 0 to {LATE_MS:g} ms at {fps:.0f} fps, correlation {WEAK:g} or more"))
+    weak = [r for r in rows if not is_gripper(r["name"]) and (r["moving_s"] < MOTION_S or r["span"] < SPAN)]
+    items.append(("motion", "WARN" if weak else "OK",
+                  "; ".join(f"{r['name']} moved {r['moving_s']:.0f} s over {r['span']:.0f} deg" for r in weak)
+                  + ". Too little motion to pin these joints: record more varied moves, or use actuatorid calibrate --record"
+                  if weak else f"every joint moved {MOTION_S:g} s or more over {SPAN:g} deg or more"))
     if model is not None:
         item("model range", "outside", OUTSIDE, lambda r: f"{100 * r['outside']:.0f}% of samples past {Path(model).name}",
              "The data's zero is probably not the model's (LeRobot before 0.2 calibrated other zeros)")

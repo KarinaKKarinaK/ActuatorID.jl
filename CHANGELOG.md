@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `actuatorid check` reports a motion item: per joint, the seconds the follower moved and the range it covered, with a warning under 20 s or 10 deg, where the fit cannot pin that joint.
+
 ## 0.23.0
 
 Feedforward commands (`actuatorid compensate`), a pretrained reach policy (`actuatorid policy`), helpers for any arm and any sim-to-real project (`actuatorid compare`, `--arm model.xml`, `Servos`), Hub datasets fitted from the community values with a prior, and Python and Julia reading logs identically.

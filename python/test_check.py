@@ -196,6 +196,22 @@ def test_parquet_and_hub():
             hub.download = download
 
 
+def test_motion():
+    with tempfile.TemporaryDirectory() as folder:  # wrist_flex barely moves, the others move for two minutes in all
+        paths = []
+        for seed in (1, 2):
+            columns = {joint: (command(10 * seed + i), follow(command(10 * seed + i))) for i, joint in enumerate(NAMES)}
+            still = 20 + command(10 * seed + 1) / 20  # within 3 deg, mostly slow
+            columns["wrist_flex"] = (still, follow(still))
+            paths.append(write_csv(folder, f"log{seed}", columns))
+        code, text = run(paths)
+        assert code == 0 and status(text, "motion") == "WARN", text
+        assert "wrist_flex moved" in detail(text, "motion") and "shoulder_lift" not in detail(text, "motion"), text
+    with tempfile.TemporaryDirectory() as folder:
+        code, text = run(logs_for(folder))
+        assert status(text, "motion") == "OK", text
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if name.startswith("test_"):

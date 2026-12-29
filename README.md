@@ -137,7 +137,7 @@ Pkg.add(url = "https://github.com/KarinaKKarinaK/ActuatorID.jl")
 |---|---|---|
 | `actuatorid setup` | installs Julia, compiles and loads the Python packages once, so the first fit starts as fast as later ones ([timings](benchmark/results/first_run.md)) | nothing |
 | `actuatorid calibrate` | records or reads logs, fits every joint, writes MuJoCo, Isaac Lab, mjlab and Genesis files | an arm, logs or a Hub dataset |
-| `actuatorid check` | checks a dataset before fitting: range gaps, joints at a limit, offsets, odd lags | a dataset, no Julia |
+| `actuatorid check` | checks a dataset before fitting: range gaps, joints at a limit, offsets, odd lags, too little motion | a dataset, no Julia |
 | `actuatorid passport` | one-page report of an arm, compared with the stock model and 60 public arms | an arm, logs or a Hub dataset |
 | `actuatorid drift` | what changed between two fits, exit code 1 on drift | two passports or values files |
 | `actuatorid compare` | lines up a real log with a simulated one: error, lag, zero offset, sign and gain per joint | two logs, or a log and a model, no Julia |
@@ -162,7 +162,7 @@ The values also come per servo model as `library:sts3215-follower` and `library:
 values file is taken (`-noramp` versions for simulators with no acceleration limit, see Limits), and on the Hugging Face Hub as
 [karinakk/actuatorid-values](https://huggingface.co/datasets/karinakk/actuatorid-values).
 
-**Check a dataset before fitting:** `actuatorid check --hf-dataset user/repo` flags range gaps, joints at a limit, offsets and odd lags, no Julia needed.
+**Check a dataset before fitting:** `actuatorid check --hf-dataset user/repo` flags range gaps, joints at a limit, offsets, odd lags and joints that moved too little to fit (under 20 s or 10 deg), no Julia needed.
 
 **Have a LeRobot dataset?** `actuatorid lerobot file-000.parquet --units normalized --range-deg 200 --out my_arm --model so101_new_calib.xml`
 ([try it in Colab](https://colab.research.google.com/github/KarinaKKarinaK/ActuatorID.jl/blob/main/notebooks/quickstart.ipynb)).
