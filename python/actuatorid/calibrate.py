@@ -193,10 +193,12 @@ def sample_rate(logs):
 
 
 def teleop_start(args, logs, start):
-    """For a Hub (teleoperation) dataset: library:sts3215-community as the start, and the weight of the prior toward it
-    that does best when all logs but the last are fitted and the last one scored. The log kept out of the whole fit is not
-    used. On 60 public arms this beat both the plain fit and the community values (benchmark/results/teleop_prior.md,
-    median held-out error 21.6 mrad against 23.2 and 29.1).
+    """For a Hub (teleoperation) dataset: the community entry of the servos (library:sts3215-community, or
+    library:koch-community with args.servos dynamixel) as the start, and the weight of the prior toward it that does best
+    when all logs but the last are fitted and the last one scored. The log kept out of the whole fit is not used. On 60
+    public SO-101 arms this beat both the plain fit and the community values (benchmark/results/teleop_prior.md, median
+    held-out error 21.6 mrad against 23.2 and 29.1), on 40 Koch arms 37.3 against 40.2 and 42.2
+    (benchmark/results/koch_prior.md).
 
     Example:
 
@@ -207,20 +209,21 @@ def teleop_start(args, logs, start):
     import actuatorid
     from .sim import load_values
 
-    community = load_values("library:sts3215-community")
+    name = "library:koch-community" if getattr(args, "servos", "feetech") == "dynamixel" else "library:sts3215-community"
+    community = load_values(name)
     if list(community) != list(args.joint_names):  # another arm: keep its own start
         return start, 0.0
     start = [{k: v for k, v in community[n].items() if k != "acceleration"} for n in args.joint_names]
     train, check = logs[:-1], logs[-1]
     errors = []
-    with ui.progress(f"choosing the prior toward library:sts3215-community ({len(PRIORS)} weights)"):
+    with ui.progress(f"choosing the prior toward {name} ({len(PRIORS)} weights)"):
         for weight in PRIORS:
             r = actuatorid.fit_arm(args.arm, train, start, window=10.0, iterations=40, acceleration=parse_acceleration(args.acceleration),
                                    prior=weight)
             angles = actuatorid.simulate_arm(args.arm, r["joints"], check["t"], check["commands"], check["angles"][0], acceleration=r["acceleration"])
             errors.append(float(np.sqrt(np.mean((angles - check["angles"]) ** 2))))
     prior = PRIORS[int(np.argmin(errors))]
-    ui.info(ui.labelled("start", f"library:sts3215-community, prior {prior} rad (error on the last fitted log, mrad: "
+    ui.info(ui.labelled("start", f"{name}, prior {prior} rad (error on the last fitted log, mrad: "
                         + ", ".join(f"{w} {1000 * e:.1f}" for w, e in zip(PRIORS, errors)) + ")"))
     return start, prior
 
@@ -330,7 +333,7 @@ def main(argv=None, keep=None):
         args.model = args.model or args.arm  # an arm given by its MJCF: write the calibrated copy of that model too
     args.arm, start_file = resolve(args.arm, args.servos)
     # a Hub dataset is teleoperation, which leaves values flat: start at the community values, with a prior toward them
-    args.teleop = bool(args.hf_dataset) and args.servos == "feetech" and not args.start
+    args.teleop = bool(args.hf_dataset) and not args.start
     args.start = args.start or start_file
     if args.quick:
         if not args.record:

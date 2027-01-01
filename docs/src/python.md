@@ -1066,10 +1066,12 @@ Example:
 def teleop_start(args, logs, start)
 ```
 
-For a Hub (teleoperation) dataset: library:sts3215-community as the start, and the weight of the prior toward it
-that does best when all logs but the last are fitted and the last one scored. The log kept out of the whole fit is not
-used. On 60 public arms this beat both the plain fit and the community values (benchmark/results/teleop\_prior.md,
-median held-out error 21.6 mrad against 23.2 and 29.1).
+For a Hub (teleoperation) dataset: the community entry of the servos (library:sts3215-community, or
+library:koch-community with args.servos dynamixel) as the start, and the weight of the prior toward it that does best
+when all logs but the last are fitted and the last one scored. The log kept out of the whole fit is not used. On 60
+public SO-101 arms this beat both the plain fit and the community values (benchmark/results/teleop\_prior.md, median
+held-out error 21.6 mrad against 23.2 and 29.1), on 40 Koch arms 37.3 against 40.2 and 42.2
+(benchmark/results/koch\_prior.md).
 
 Example:
 

@@ -162,3 +162,12 @@ assert chosen_start[0]["kp"] == community["shoulder_pan"]["kp"] and "acceleratio
 args.joint_names = ["a"] * 6  # another arm: its own start, no prior
 assert calibrate.teleop_start(args, teleop_logs, neutral) == (neutral, 0.0)
 print("teleop start: community values, prior", prior)
+koch = load_values("library:koch-community")  # Koch Hub data (--servos dynamixel): library:koch-community
+koch_args = SimpleNamespace(arm=Path(calibrate.__file__).parent / "koch.toml", acceleration="none", joint_names=list(koch),
+                            teleop=True, servos="dynamixel")
+koch_logs = [{"t": t, "commands": log["commands"], "angles": actuatorid.simulate_arm(koch_args.arm, list(koch.values()), t, log["commands"])}
+             for log in teleop_logs]
+koch_start, koch_prior = calibrate.teleop_start(koch_args, koch_logs, neutral)
+assert koch_prior in calibrate.PRIORS, koch_prior
+assert koch_start[0]["kp"] == koch["base_rotation"]["kp"] and "acceleration" not in koch_start[0]
+print("teleop start, Koch: koch-community values, prior", koch_prior)

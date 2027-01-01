@@ -5,6 +5,7 @@
 - `actuatorid policy run --weights none` and `policy sim --weights none` run the reference path alone, the baseline to score the policy against.
 - `actuatorid check` reports a motion item: per joint, the seconds the follower moved and the range it covered, with a warning under 20 s or 10 deg, where the fit cannot pin that joint.
 - `library:koch-community`: per joint and value, the median of plain fits of 40 public Koch v1.1 LeRobot datasets (Dynamixel). The public Koch table counted one arm twice (two datasets with the same data); corrected to 39 arms. On each arm's held-out episode, scored with the other arms only, 42.2 mrad against 56.7 for the stock Menagerie model and 68.3 for no model (`benchmark/koch_library.py`, `benchmark/results/koch-community.md`). No SO-100 entry: an SO-100-only median ties `library:sts3215-community` on SO-100 arms (`benchmark/results/so100_library.md`).
+- `calibrate`, `passport` and `drift` with `--hf-dataset --servos dynamixel` (Koch, no `--start`) start at `library:koch-community` with the same prior: on 40 public Koch arms the median held-out error drops from 40.2 mrad (plain fit) to 37.3, below the community values' 42.2; it beats plain on 23 of 40 (`benchmark/koch_prior.py`, `benchmark/results/koch_prior.md`). `benchmark/koch_library.py` now passes the neutral `--start` so its fits stay plain.
 
 ## 0.23.0
 
