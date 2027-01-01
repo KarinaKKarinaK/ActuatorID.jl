@@ -71,3 +71,23 @@ AshBastian9/so101_init_5episodes old
 pandaRQ/so100_test old
 charleyong/so100_tic_tac_toe_updated old
 Bryan304/so101_pickplace_real_01_20261127_162330 new
+aaronsu11/so100_pick degrees
+RoboColosseum/so101-cube-drawer degrees
+Haribot099/SO101_3_cameras rejected  # outside the model's joint ranges (shoulder_lift, elbow_flex, wrist_flex)
+nota-gmbh/so101_pick_place degrees
+ycdamn1988/so100_0420_3 rejected  # own held-out error 73.5 mrad, over 3x the median 23.2 of the others
+VoicAndrei/so100_kitchen degrees
+StrandsAgents/so101_arm2_fill_wrist rejected  # outside the model's joint ranges (shoulder_lift)
+yingliu-data/so101_Da_Pinchi_draw rejected  # outside the model's joint ranges (shoulder_lift, elbow_flex, wrist_flex)
+jccj/so100_block_in_cup rejected  # outside the model's joint ranges (shoulder_lift, elbow_flex)
+VoicAndrei/so100_kitchen_hackathon rejected  # fit failed: ['hint: check the path']
+lerobot/svla_so100_sorting degrees
+dragon-95/so100_sorting_2 degrees
+masato-ka/so100_cutlery_handling degrees
+so101-team/so101_vla_all rejected  # outside the model's joint ranges (shoulder_lift, wrist_flex)
+campa-rabb/so100_50ep rejected  # outside the model's joint ranges (shoulder_lift, elbow_flex, wrist_flex)
+lerobot/svla_so100_stacking degrees
+physicalairi/so101_1200ep_dataset_20260803_104129 rejected  # outside the model's joint ranges (shoulder_lift)
+RoboColosseum/so101-upright-bottle degrees
+zacapa/SO101_FMB_ACT_08 degrees
+hbseong/eval_record-pick-and-place-so101_baseline rejected  # own held-out error 76.6 mrad, over 3x the median 23.2 of the others
