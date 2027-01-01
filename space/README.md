@@ -43,6 +43,10 @@ The stock MuJoCo model of the SO-101 is about 50 mrad off a real arm, mostly bec
 friction, torque limit, delay and the firmware's acceleration ramp. This Space fits those values for every
 joint of your arm and gives you a model that matches it.
 
+<p align="center"><img src="https://raw.githubusercontent.com/KarinaKKarinaK/ActuatorID.jl/main/docs/so101_three_arms.gif" width="860" alt="Animated MuJoCo replay of one run of a real SO-101: the real arm, the stock MuJoCo model and the calibrated model move side by side. The stock model's gripper is off by up to 51 mm, the calibrated one by 8 mm."></p>
+
+<p align="center">One real run, kept out of every fit, replayed in MuJoCo: the real arm, the stock model (gold) and the calibrated model (green).</p>
+
 **How to use it**
 
 1. Enter a public LeRobot dataset of an SO-100, SO-101 or Koch v1.1 follower (for example `user/so101_pick_place`) and

@@ -41,6 +41,8 @@ HEADER = f"""
     <a href="{DOCS_URL}"><img alt="Docs" src="https://img.shields.io/badge/docs-online-2ea44f"></a>
     <a href="{REPO_URL}/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   </p>
+  <img class="aid-demo" src="https://raw.githubusercontent.com/KarinaKKarinaK/ActuatorID.jl/main/docs/so101_three_arms.gif" alt="Animated MuJoCo replay of one run of a real SO-101: the real arm, the stock MuJoCo model and the calibrated model move side by side. The stock model's gripper is off by up to 51 mm, the calibrated one by 8 mm.">
+  <p class="aid-caption">One real run, kept out of every fit, replayed in MuJoCo: the real arm, the stock model (gold) and the calibrated model (green).</p>
   <div class="aid-stats">
     <div><b>51 to 8 mrad</b><span>stock MuJoCo model against a real SO-101, before and after</span></div>
     <div><b>60 public arms</b><span>fitted values to compare yours with</span></div>
@@ -125,6 +127,8 @@ CSS = """
 .aid-header h1 {font-size: 2.4em; margin-bottom: 0; font-weight: 700; letter-spacing: -0.02em}
 .aid-tagline {font-size: 1.15em; opacity: 0.8; margin-top: 4px}
 .aid-badges img {display: inline; margin: 0 2px}
+.aid-demo {display: block; width: 100%; max-width: 860px; margin: 12px auto 4px; border-radius: 8px}
+.aid-caption {text-align: center; font-size: 0.9em; opacity: 0.75; margin: 0 0 12px}
 .aid-stats {display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 12px}
 .aid-stats div {border: 1px solid var(--border-color-primary); border-radius: 8px; padding: 10px 16px; min-width: 200px}
 .aid-stats b {display: block; font-size: 1.2em}
