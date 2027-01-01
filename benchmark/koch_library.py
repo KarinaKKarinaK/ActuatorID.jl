@@ -7,7 +7,8 @@ The Koch sibling of benchmark/community_library.py. Datasets are found and check
 does it (LeRobot before 0.2, mapped to the Menagerie model's zeros, one per Hub user, a license in LICENSES), and a
 dataset whose held-out episode has the same commands as one already taken is left out (the same data uploaded twice).
 Each is fitted with `actuatorid-calibrate --hf-dataset REPO --servos dynamixel --units degrees --calibration old
---episodes 0 1 2 3 --ranges-k 0` (episodes 0 to 2 fitted, 3 held out, the neutral start koch_start.toml).
+--episodes 0 1 2 3 --ranges-k 0 --start actuatorid/koch_start.toml` (episodes 0 to 2 fitted, 3 held out, the neutral
+start, so no prior toward the community values).
 
 Episode 3 of every arm is then scored, mrad RMS over the six joints and over the five arm joints:
 
@@ -43,7 +44,8 @@ from public_arms import TEST, one_per_user, outside, rms  # noqa: E402
 
 PYTHON = community.PYTHON
 KEYS = ["none", "stock", "loo", "split", "own"]
-FLAGS = koch.FLAGS + ["--episodes", *map(str, community.EPISODES), "--ranges-k", "0"]
+FLAGS = koch.FLAGS + ["--episodes", *map(str, community.EPISODES), "--ranges-k", "0",
+                       "--start", "actuatorid/koch_start.toml"]  # the plain fit: a neutral start, no prior toward the community values
 ENTRY = PYTHON / "actuatorid" / "library" / "koch-community.toml"
 
 
