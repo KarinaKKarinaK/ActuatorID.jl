@@ -6,8 +6,9 @@ sdk: docker
 app_port: 7860
 pinned: true
 license: mit
-short_description: Calibrate SO-100 and SO-101 servos for MuJoCo sim-to-real
+short_description: SO-100, SO-101 and Koch servo calibration for MuJoCo
 tags:
+  - koch
   - robotics
   - lerobot
   - so101
@@ -36,7 +37,7 @@ datasets:
   - karinakk/actuatorid-values
 ---
 
-# ActuatorID: servo calibration for SO-100 and SO-101 arms
+# ActuatorID: servo calibration for SO-100, SO-101 and Koch arms
 
 The stock MuJoCo model of the SO-101 is about 50 mrad off a real arm, mostly because of the servos: gain,
 friction, torque limit, delay and the firmware's acceleration ramp. This Space fits those values for every
@@ -44,7 +45,7 @@ joint of your arm and gives you a model that matches it.
 
 **How to use it**
 
-1. Enter a public LeRobot dataset of an SO-100 or SO-101 follower (for example `user/so101_pick_place`) and
+1. Enter a public LeRobot dataset of an SO-100, SO-101 or Koch v1.1 follower (for example `user/so101_pick_place`) and
    pick 2 to 6 episodes, or upload logs: CSV files from `actuatorid calibrate --record`, or LeRobot parquet files.
 2. Click Fit. A fit takes one to seven minutes, depending on how much data you give it.
 3. Read the passport: each joint's values with error bars, how they compare with 60 public arms, and the error

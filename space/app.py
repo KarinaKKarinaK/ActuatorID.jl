@@ -1,4 +1,4 @@
-"""ActuatorID Space: an SO-100 or SO-101 passport from a LeRobot dataset or uploaded logs, nothing to install.
+"""ActuatorID Space: an SO-100, SO-101 or Koch passport from a LeRobot dataset or uploaded logs, nothing to install.
 
 Runs `actuatorid passport` in a subprocess, one fit at a time, in a temporary folder that is removed afterwards.
 Nothing is uploaded anywhere: the only network use is downloading the public dataset you name.
@@ -34,7 +34,7 @@ EXAMPLES = [["Tacoin/so101_pick_place_50", "0 1 2 3"], ["cagataydev/so101-tic-ta
 HEADER = f"""
 <div class="aid-header">
   <h1>ActuatorID</h1>
-  <p class="aid-tagline">Make your simulated SO-100 or SO-101 move like the real one.</p>
+  <p class="aid-tagline">Make your simulated SO-100, SO-101 or Koch move like the real one.</p>
   <p class="aid-badges">
     <a href="{REPO_URL}"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-ActuatorID.jl-181717?logo=github"></a>
     <a href="https://pypi.org/project/actuatorid/"><img alt="PyPI" src="https://img.shields.io/pypi/v/actuatorid.svg?label=pip%20install%20actuatorid"></a>
@@ -223,10 +223,12 @@ def fit(source, repo, episode_text, files, arm):
 
         out = job / "out"
         out.mkdir()
-        arm_name = "so100" if arm.startswith("SO-100") else "so101"
+        arm_name = "koch" if arm.startswith("Koch") else "so100" if arm.startswith("SO-100") else "so101"
         command = [EXE, "passport", *args, "--arm", arm_name, "--out", str(out / name)]
         if arm_name == "so101":
             command += ["--model", "so101"]
+        if arm_name == "koch":  # Dynamixel; the public Koch datasets are LeRobot before 0.2, in degrees
+            command += ["--servos", "dynamixel", "--units", "degrees", "--calibration", "old"]
         wait = expected(samples)
         code = None
         for elapsed, lines, code in run(command, environment(job), job):
@@ -252,7 +254,7 @@ def build():
     theme = gr.themes.Soft(primary_hue="green", neutral_hue="slate",
                            font=[gr.themes.GoogleFont("Inter"), "ui-sans-serif", "system-ui", "sans-serif"],
                            font_mono=[gr.themes.GoogleFont("JetBrains Mono"), "ui-monospace", "monospace"])
-    with gr.Blocks(title="ActuatorID: servo calibration for SO-100 and SO-101", theme=theme, css=CSS,
+    with gr.Blocks(title="ActuatorID: servo calibration for SO-100, SO-101 and Koch", theme=theme, css=CSS,
                    delete_cache=(1800, 3600)) as demo:
         gr.HTML(HEADER)
         with gr.Tabs():
@@ -264,7 +266,7 @@ def build():
                         with gr.Tabs():
                             with gr.Tab("LeRobot dataset") as hub_tab:
                                 repo = gr.Textbox(label="Dataset id on the Hugging Face Hub", placeholder="user/so101_dataset",
-                                                  info="A public dataset of an SO-100 or SO-101 follower arm")
+                                                  info="A public dataset of an SO-100, SO-101 or Koch v1.1 follower arm (Koch: recorded with LeRobot before 0.2)")
                                 episode_text = gr.Textbox(label="Episodes", value="0 1 2 3",
                                                           info=f"2 to {checks.MAX_EPISODES}, the last one is kept out to score the fit")
                                 gr.Examples(EXAMPLES, [repo, episode_text], label="Try one")
@@ -274,7 +276,7 @@ def build():
                                 gr.Markdown(f"2 to {checks.MAX_FILES} files, up to {checks.MAX_FILE_MB} MB each. "
                                             "The last file is kept out to score the fit.")
                         gr.Markdown("### 2. Your arm")
-                        arm = gr.Radio(["SO-101", "SO-100"], value="SO-101", label="Arm", show_label=False)
+                        arm = gr.Radio(["SO-101", "SO-100", "Koch v1.1"], value="SO-101", label="Arm", show_label=False)
                         button = gr.Button("Fit", variant="primary", size="lg")
                         gr.Markdown("A fit takes one to seven minutes. Keep this tab open.")
                     with gr.Column(scale=3):
