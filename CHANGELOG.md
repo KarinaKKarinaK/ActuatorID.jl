@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.24.0
+
+Koch support from public data (`library:koch-community`, the community start and prior for Koch Hub datasets, Koch in the Space), a motion check in `actuatorid check`, and a plain-path baseline for the reach policy.
+
 - `actuatorid policy run --weights none` and `policy sim --weights none` run the reference path alone, the baseline to score the policy against.
 - `actuatorid check` reports a motion item: per joint, the seconds the follower moved and the range it covered, with a warning under 20 s or 10 deg, where the fit cannot pin that joint.
 - `library:koch-community`: per joint and value, the median of plain fits of 40 public Koch v1.1 LeRobot datasets (Dynamixel). The public Koch table counted one arm twice (two datasets with the same data); corrected to 39 arms. On each arm's held-out episode, scored with the other arms only, 42.2 mrad against 56.7 for the stock Menagerie model and 68.3 for no model (`benchmark/koch_library.py`, `benchmark/results/koch-community.md`). No SO-100 entry: an SO-100-only median ties `library:sts3215-community` on SO-100 arms (`benchmark/results/so100_library.md`).
